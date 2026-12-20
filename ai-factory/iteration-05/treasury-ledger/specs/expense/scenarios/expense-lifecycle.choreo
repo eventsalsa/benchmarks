@@ -1,0 +1,30 @@
+scenario "expense-reject-with-lines" {
+  flow expense.SubmitExpense by Employee -> succeeded {
+    reaches expense.ExpenseSubmitted
+  }
+  flow expense.AddReceiptLine by Employee -> succeeded {
+    reaches expense.ReceiptLineAdded
+  }
+  flow expense.RejectExpense by FinanceApprover -> succeeded {
+    reaches expense.ExpenseRejected
+  }
+  flow expense.AddReceiptLine by Employee -> rejected
+}
+
+scenario "expense-duplicate-submit-noop" {
+  flow expense.SubmitExpense by Employee -> succeeded {
+    reaches expense.ExpenseSubmitted
+  }
+  flow expense.SubmitExpense by Employee -> noop
+}
+
+scenario "expense-invalid-rejected" {
+  flow expense.SubmitExpense by Employee -> rejected
+}
+
+scenario "expense-self-approval-rejected" {
+  flow expense.SubmitExpense by Employee -> succeeded {
+    reaches expense.ExpenseSubmitted
+  }
+  flow expense.ApproveExpense by FinanceApprover -> rejected
+}

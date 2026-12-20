@@ -1,0 +1,78 @@
+version: 3
+allow:
+  depOnAnyVendor: false
+excludeFiles:
+  - '_test\.go$'
+
+components:
+  shared:
+    in: internal/shared/**
+  expense/domain:
+    in: internal/component/expense/domain/**
+  expense/public:
+    in: internal/component/expense/public/**
+  expense/infra:
+    in: internal/component/expense/infra/**
+  reimbursement/domain:
+    in: internal/component/reimbursement/domain/**
+  reimbursement/public:
+    in: internal/component/reimbursement/public/**
+  reimbursement/infra:
+    in: internal/component/reimbursement/infra/**
+  delivery:
+    in: internal/delivery/**
+  bootstrap:
+    in: internal/bootstrap/**
+  entrypoints:
+    in: cmd/**
+
+deps:
+  expense/domain:
+    mayDependOn:
+      - expense/domain
+      - shared
+  reimbursement/domain:
+    mayDependOn:
+      - reimbursement/domain
+      - shared
+  expense/public:
+    anyVendorDeps: true
+  reimbursement/public:
+    anyVendorDeps: true
+  expense/infra:
+    mayDependOn:
+      - expense/domain
+      - expense/public
+      - shared
+    anyVendorDeps: true
+  reimbursement/infra:
+    mayDependOn:
+      - reimbursement/domain
+      - reimbursement/public
+      - expense/public
+      - shared
+    anyVendorDeps: true
+  delivery:
+    mayDependOn:
+      - expense/public
+      - reimbursement/public
+      - shared
+    anyVendorDeps: true
+  bootstrap:
+    mayDependOn:
+      - shared
+      - expense/domain
+      - expense/public
+      - expense/infra
+      - reimbursement/domain
+      - reimbursement/public
+      - reimbursement/infra
+    anyVendorDeps: true
+  entrypoints:
+    mayDependOn:
+      - bootstrap
+      - delivery
+      - expense/public
+      - reimbursement/public
+      - shared
+    anyVendorDeps: true
