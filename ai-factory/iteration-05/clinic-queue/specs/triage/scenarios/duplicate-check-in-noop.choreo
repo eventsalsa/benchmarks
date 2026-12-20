@@ -1,0 +1,3 @@
+scenario "duplicate-check-in-noop" {
+  flow triage.CheckInPatient by Receptionist -> noop
+}

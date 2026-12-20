@@ -1,0 +1,5 @@
+scenario "hand-over-consultation" {
+  flow consultation.HandOverConsultation by Physician -> succeeded {
+    reaches consultation.ConsultationHandedOver
+  }
+}

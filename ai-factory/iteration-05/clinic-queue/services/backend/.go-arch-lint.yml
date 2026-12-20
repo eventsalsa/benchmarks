@@ -1,0 +1,25 @@
+version: 3
+allow: { depOnAnyVendor: false }
+excludeFiles: [_test\.go$]
+
+components:
+  triage/domain: { in: internal/component/triage/domain/** }
+  triage/public: { in: internal/component/triage/public/** }
+  triage/infra: { in: internal/component/triage/infra/** }
+  consultation/domain: { in: internal/component/consultation/domain/** }
+  consultation/public: { in: internal/component/consultation/public/** }
+  consultation/infra: { in: internal/component/consultation/infra/** }
+  delivery: { in: internal/delivery/** }
+  bootstrap: { in: internal/bootstrap/** }
+  entrypoints: { in: cmd/** }
+
+deps:
+  triage/domain: { mayDependOn: [triage/domain] }
+  consultation/domain: { mayDependOn: [consultation/domain] }
+  triage/public: { mayDependOn: [triage/public], anyVendorDeps: true }
+  consultation/public: { mayDependOn: [consultation/public], anyVendorDeps: true }
+  triage/infra: { mayDependOn: [triage/domain, triage/public, triage/infra], anyVendorDeps: true }
+  consultation/infra: { mayDependOn: [consultation/domain, consultation/public, triage/public, consultation/infra], anyVendorDeps: true }
+  delivery: { mayDependOn: [triage/public, consultation/public], anyVendorDeps: true }
+  bootstrap: { mayDependOn: [triage/domain, triage/public, triage/infra, consultation/domain, consultation/public, consultation/infra], anyVendorDeps: true }
+  entrypoints: { mayDependOn: [bootstrap, delivery, triage/public, consultation/public], anyVendorDeps: true }
