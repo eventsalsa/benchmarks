@@ -92,6 +92,8 @@ func eventIdentity(event domain.Event) (eventKey, string, bool) {
 		return eventKey{name: ev.EventName(), copyID: ev.CopyID, loanID: ev.LoanID}, ev.EventName(), true
 	case eventsv1.CopyQuarantined:
 		return eventKey{name: ev.EventName(), copyID: ev.CopyID, loanID: ev.LoanID}, ev.EventName(), true
+	case eventsv1.DamagedCopyCleared:
+		return eventKey{name: ev.EventName(), copyID: ev.CopyID}, ev.EventName(), true
 	default:
 		return eventKey{}, "", false
 	}

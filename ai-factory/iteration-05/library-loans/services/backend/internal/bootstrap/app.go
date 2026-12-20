@@ -103,7 +103,7 @@ func NewApp(ctx context.Context, cfg Config) (*App, error) {
 	command.MustRegister(commandBus, lendingcqrs.NewCatalogCopyHandler(executor))
 	command.MustRegister(commandBus, lendingcqrs.NewCheckoutCopyHandler(executor))
 	command.MustRegister(commandBus, lendingcqrs.NewReturnCopyHandler(executor))
-	command.MustRegister(commandBus, lendingcqrs.NewDeskReturnCopyHandler(executor))
+	command.MustRegister(commandBus, lendingcqrs.NewClearDamagedCopyHandler(executor))
 	command.MustRegister(commandBus, lendingcqrs.NewRestockCopyHandler(executor))
 	command.MustRegister(commandBus, lendingcqrs.NewQuarantineDamagedCopyHandler(executor))
 

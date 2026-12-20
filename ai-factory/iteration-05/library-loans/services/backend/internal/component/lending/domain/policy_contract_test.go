@@ -49,7 +49,7 @@ func TestRule11ReturnDispositionPolicy(t *testing.T) {
 	}
 }
 
-func TestRule14LoanReturnedContractSurface(t *testing.T) {
+func TestRule15LoanReturnedContractSurface(t *testing.T) {
 	ev := returnedEvent("good")
 	newSpec(t).Given(catalogedEvent(), checkedOutEvent()).
 		When(copyID, validReturn(), domain.DecideReturnCopy).Then(ev)

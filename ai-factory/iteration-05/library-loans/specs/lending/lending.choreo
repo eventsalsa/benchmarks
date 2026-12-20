@@ -5,7 +5,7 @@ context lending {
     table "lending.catalog_copies"
     delivery inline
     operation "upsert"
-    on CopyCataloged, LoanCheckedOut, LoanReturned, CopyRestocked, CopyQuarantined
+    on CopyCataloged, LoanCheckedOut, LoanReturned, CopyRestocked, CopyQuarantined, DamagedCopyCleared
   }
 
   contract lending.integration.loan_returned.v1 {
@@ -71,6 +71,16 @@ context lending {
     }
   }
 
+  event DamagedCopyCleared v1 frozen {
+    aggregate LoanCopy
+    fields {
+      copy_id: string
+      cleared_by: string
+      notes: string
+      cleared_at: string
+    }
+  }
+
   command CatalogCopy public by Librarian {
     aggregate LoanCopy
     rejects "invalid copy metadata", "copy already cataloged"
@@ -89,10 +99,10 @@ context lending {
     emits LoanReturned
   }
 
-  command DeskReturnCopy public by Librarian {
+  command ClearDamagedCopy public by Librarian {
     aggregate LoanCopy
-    rejects "copy not found", "loan not active", "invalid return condition"
-    emits LoanReturned
+    rejects "copy not found", "copy not quarantined", "invalid clearance"
+    emits DamagedCopyCleared
   }
 
   command RestockCopy {

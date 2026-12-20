@@ -40,7 +40,7 @@ func TestEdgeAuth(t *testing.T) {
 		{name: "patron cannot catalog", method: http.MethodPost, path: "/v1/copies", role: "patron", actorID: "patron-1", body: []byte(`{}`), want: http.StatusForbidden},
 		{name: "librarian cannot checkout", method: http.MethodPost, path: "/v1/copies/copy-auth/checkout", role: "librarian", actorID: "librarian-1", body: []byte(`{}`), want: http.StatusForbidden},
 		{name: "librarian cannot patron return", method: http.MethodPost, path: "/v1/copies/copy-auth/return", role: "librarian", actorID: "librarian-1", body: []byte(`{}`), want: http.StatusForbidden},
-		{name: "patron cannot desk return", method: http.MethodPost, path: "/v1/copies/copy-auth/desk-return", role: "patron", actorID: "patron-1", body: []byte(`{}`), want: http.StatusForbidden},
+		{name: "patron cannot clear damaged copy", method: http.MethodPost, path: "/v1/copies/copy-auth/clear-damage", role: "patron", actorID: "patron-1", body: []byte(`{}`), want: http.StatusForbidden},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -95,7 +95,7 @@ func TestEdgeStrictJSONAndValidation(t *testing.T) {
 	}{
 		{name: "checkout", path: "/v1/copies/copy-probe/checkout", role: "patron", actorID: "patron-1"},
 		{name: "return", path: "/v1/copies/copy-probe/return", role: "patron", actorID: "patron-1"},
-		{name: "desk-return", path: "/v1/copies/copy-probe/desk-return", role: "librarian", actorID: "librarian-1"},
+		{name: "clear-damage", path: "/v1/copies/copy-probe/clear-damage", role: "librarian", actorID: "librarian-1"},
 	}
 	for _, endpoint := range endpoints {
 		for _, rawBody := range [][]byte{[]byte("null"), []byte(`{"unknown":true}`)} {
@@ -171,7 +171,7 @@ func TestEdgeBlankCopyIDPathRejected(t *testing.T) {
 	}{
 		{name: "checkout", path: "/v1/copies/%20/checkout", role: "patron", actorID: "patron-1", body: checkoutBody("loan-blank", "patron-1")},
 		{name: "return", path: "/v1/copies/%20/return", role: "patron", actorID: "patron-1", body: returnBody("loan-blank", "patron-1", "good")},
-		{name: "desk-return", path: "/v1/copies/%20/desk-return", role: "librarian", actorID: "librarian-1", body: returnBody("loan-blank", "patron-1", "good")},
+		{name: "clear-damage", path: "/v1/copies/%20/clear-damage", role: "librarian", actorID: "librarian-1", body: clearDamagedBody()},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -180,6 +180,49 @@ func TestEdgeBlankCopyIDPathRejected(t *testing.T) {
 				t.Fatalf("blank path copy_id: status=%d body=%s", status, string(body))
 			}
 		})
+	}
+}
+
+func TestEdgeClearDamagedCopy(t *testing.T) {
+	resetDB(t)
+	baseURL := untracedServer.URL
+	const copyID = "copy-clear-edge"
+	catalogCopy(t, baseURL, "", copyID)
+
+	status, body := postJSON(
+		t, baseURL, "/v1/copies/"+copyID+"/clear-damage", "librarian", "librarian-1", "",
+		clearDamagedBody(),
+	)
+	if status != http.StatusConflict {
+		t.Fatalf("clear available copy: status=%d body=%s", status, string(body))
+	}
+
+	status, body = postJSON(
+		t, baseURL, "/v1/copies/missing-clear/clear-damage", "librarian", "librarian-1", "",
+		clearDamagedBody(),
+	)
+	if status != http.StatusNotFound {
+		t.Fatalf("clear missing copy: status=%d body=%s", status, string(body))
+	}
+
+	mismatch := clearDamagedBody()
+	mismatch["cleared_by"] = "librarian-2"
+	status, body = postJSON(
+		t, baseURL, "/v1/copies/"+copyID+"/clear-damage", "librarian", "librarian-1", "",
+		mismatch,
+	)
+	if status != http.StatusForbidden {
+		t.Fatalf("clear damage actor mismatch: status=%d body=%s", status, string(body))
+	}
+}
+
+func TestEdgeDeskReturnRouteRetired(t *testing.T) {
+	status, body := doRequest(
+		t, untracedServer.URL, http.MethodPost, "/v1/copies/copy-retired/desk-return",
+		"librarian", "librarian-1", "", []byte(`{}`),
+	)
+	if status != http.StatusNotFound && status != http.StatusMethodNotAllowed {
+		t.Fatalf("retired desk-return route: status=%d body=%s", status, string(body))
 	}
 }
 

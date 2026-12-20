@@ -33,16 +33,22 @@ scenario "return-copy-damaged" {
   }
 }
 
-scenario "desk-return-good" {
+scenario "clear-damaged-copy" {
   flow lending.CatalogCopy by Librarian -> succeeded {
     reaches lending.CopyCataloged
   }
   flow lending.CheckoutCopy by Patron -> succeeded {
     reaches lending.LoanCheckedOut
   }
-  flow lending.DeskReturnCopy by Librarian -> succeeded {
-    reaches lending.LoanReturned, lending.CopyRestocked
+  flow lending.ReturnCopy by Patron -> succeeded {
+    reaches lending.LoanReturned, lending.CopyQuarantined
     publishes lending.integration.loan_returned.v1
+  }
+  flow lending.ClearDamagedCopy by Librarian -> succeeded {
+    reaches lending.DamagedCopyCleared
+  }
+  flow lending.CheckoutCopy by Patron -> succeeded {
+    reaches lending.LoanCheckedOut
   }
 }
 

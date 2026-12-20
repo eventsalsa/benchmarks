@@ -70,14 +70,22 @@ func patronReturn(t *testing.T, baseURL, flowKey, copyID, loanID, patronID, cond
 	)
 }
 
-func deskReturn(t *testing.T, baseURL, flowKey, copyID, loanID, returnedBy, condition string) {
+func clearDamagedBody() map[string]string {
+	return map[string]string{
+		"cleared_by": "librarian-1",
+		"notes":      "cleared after repair",
+		"cleared_at": "2026-01-11T10:00:00Z",
+	}
+}
+
+func clearDamagedCopy(t *testing.T, baseURL, flowKey, copyID string) {
 	t.Helper()
 	status, body := postJSON(
-		t, baseURL, "/v1/copies/"+copyID+"/desk-return", "librarian", "librarian-1", flowKey,
-		returnBody(loanID, returnedBy, condition),
+		t, baseURL, "/v1/copies/"+copyID+"/clear-damage", "librarian", "librarian-1", flowKey,
+		clearDamagedBody(),
 	)
 	if status != http.StatusOK {
-		t.Fatalf("desk return %q loan %q: status=%d body=%s", copyID, loanID, status, string(body))
+		t.Fatalf("clear damage %q: status=%d body=%s", copyID, status, string(body))
 	}
 }
 
@@ -148,20 +156,38 @@ func TestScenarioReturnCopyDamaged(t *testing.T) {
 	}
 }
 
-func TestScenarioDeskReturnGood(t *testing.T) {
+func TestScenarioClearDamagedCopy(t *testing.T) {
 	resetDB(t)
 	const (
-		flowKey = "desk-return-good"
-		copyID  = "copy-desk-return-good"
-		loanID  = "loan-desk-return-good"
+		flowKey      = "clear-damaged-copy"
+		copyID       = "copy-clear-damaged"
+		firstLoanID  = "loan-clear-damaged-1"
+		secondLoanID = "loan-clear-damaged-2"
 	)
 
 	catalogCopy(t, tracedServer.URL, flowKey, copyID)
-	checkoutCopy(t, tracedServer.URL, flowKey, copyID, loanID, "patron-1")
-	deskReturn(t, tracedServer.URL, flowKey, copyID, loanID, "patron-1", "good")
-	view := waitForCopyStatus(t, tracedServer.URL, copyID, "available")
-	if view.LastReturnCondition != "good" {
-		t.Fatalf("unexpected desk return view: %+v", view)
+	checkoutCopy(t, tracedServer.URL, flowKey, copyID, firstLoanID, "patron-1")
+	status, body := patronReturn(t, tracedServer.URL, flowKey, copyID, firstLoanID, "patron-1", "damaged")
+	if status != http.StatusOK {
+		t.Fatalf("return damaged: status=%d body=%s", status, string(body))
+	}
+	quarantined := waitForCopyStatus(t, tracedServer.URL, copyID, "quarantined")
+	if quarantined.QuarantineReason != "damaged on return" {
+		t.Fatalf("unexpected quarantine view: %+v", quarantined)
+	}
+
+	clearDamagedCopy(t, tracedServer.URL, flowKey, copyID)
+	status, view, raw := fetchCopy(t, tracedServer.URL, copyID)
+	if status != http.StatusOK || view.Status != "available" || view.QuarantineReason != "" ||
+		view.ActiveLoanID != "" || view.BorrowerID != "" {
+		t.Fatalf("immediate read after clear damage: status=%d view=%+v body=%s", status, view, string(raw))
+	}
+
+	checkoutCopy(t, tracedServer.URL, flowKey, copyID, secondLoanID, "patron-1")
+	status, view, raw = fetchCopy(t, tracedServer.URL, copyID)
+	if status != http.StatusOK || view.Status != "checked_out" ||
+		view.ActiveLoanID != secondLoanID || view.BorrowerID != "patron-1" {
+		t.Fatalf("immediate read after second checkout: status=%d view=%+v body=%s", status, view, string(raw))
 	}
 }
 

@@ -75,6 +75,10 @@ func Evolve(state LoanCopy, event Event) LoanCopy {
 		state.Status = StatusQuarantined
 		state.QuarantineReason = ev.Reason
 		state.UpdatedAt = ev.QuarantinedAt
+	case eventsv1.DamagedCopyCleared:
+		state.Status = StatusAvailable
+		state.QuarantineReason = ""
+		state.UpdatedAt = ev.ClearedAt
 	}
 	return state
 }

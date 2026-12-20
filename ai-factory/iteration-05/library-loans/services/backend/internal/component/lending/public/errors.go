@@ -11,5 +11,7 @@ var (
 	ErrInvalidReturnCondition    = errors.New("invalid return condition")
 	ErrLoanNotActive             = errors.New("loan not active")
 	ErrCopyNotPendingDisposition = errors.New("copy not pending disposition")
+	ErrInvalidClearance          = errors.New("invalid clearance")
+	ErrCopyNotQuarantined        = errors.New("copy not quarantined")
 	ErrConcurrencyConflict       = errors.New("concurrency conflict")
 )

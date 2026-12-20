@@ -2,7 +2,6 @@ package http
 
 import (
 	"net/http"
-	"strings"
 
 	"eventsalsa.dev/cqrs/query"
 
@@ -30,6 +29,12 @@ type returnCopyRequest struct {
 	Condition  string `json:"condition"`
 	ReturnedAt string `json:"returned_at"`
 	ReturnedBy string `json:"returned_by"`
+}
+
+type clearDamagedCopyRequest struct {
+	ClearedBy string `json:"cleared_by"`
+	Notes     string `json:"notes"`
+	ClearedAt string `json:"cleared_at"`
 }
 
 func (s *Server) catalogCopy(w http.ResponseWriter, r *http.Request) {
@@ -110,23 +115,23 @@ func (s *Server) returnCopy(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusOK)
 }
 
-func (s *Server) deskReturnCopy(w http.ResponseWriter, r *http.Request) {
-	var req returnCopyRequest
+func (s *Server) clearDamagedCopy(w http.ResponseWriter, r *http.Request) {
+	var req clearDamagedCopyRequest
 	if err := decodeJSON(r, &req); err != nil {
 		writeError(w, err)
 		return
 	}
 	caller := actorFromContext(r.Context())
-	returnedBy := strings.TrimSpace(req.ReturnedBy)
-	if returnedBy == "" {
-		returnedBy = caller.id
+	clearedBy, err := caller.claimActorID(req.ClearedBy)
+	if err != nil {
+		writeError(w, err)
+		return
 	}
-	cmd := cmdsv1.DeskReturnCopy{
-		CopyID:     r.PathValue("copyId"),
-		LoanID:     req.LoanID,
-		ReturnedBy: returnedBy,
-		Condition:  req.Condition,
-		ReturnedAt: req.ReturnedAt,
+	cmd := cmdsv1.ClearDamagedCopy{
+		CopyID:    r.PathValue("copyId"),
+		ClearedBy: clearedBy,
+		Notes:     req.Notes,
+		ClearedAt: req.ClearedAt,
 	}
 	if err := s.commands.Dispatch(r.Context(), cmd); err != nil {
 		writeError(w, err)

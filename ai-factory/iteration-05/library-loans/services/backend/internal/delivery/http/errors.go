@@ -42,7 +42,8 @@ func statusForError(err error) int {
 		return http.StatusRequestEntityTooLarge
 	case errors.Is(err, lendingpublic.ErrInvalidCopyMetadata),
 		errors.Is(err, lendingpublic.ErrInvalidLoanRequest),
-		errors.Is(err, lendingpublic.ErrInvalidReturnCondition):
+		errors.Is(err, lendingpublic.ErrInvalidReturnCondition),
+		errors.Is(err, lendingpublic.ErrInvalidClearance):
 		return http.StatusBadRequest
 	case errors.Is(err, lendingpublic.ErrCopyNotFound):
 		return http.StatusNotFound
@@ -50,6 +51,7 @@ func statusForError(err error) int {
 		errors.Is(err, lendingpublic.ErrCopyNotAvailable),
 		errors.Is(err, lendingpublic.ErrLoanNotActive),
 		errors.Is(err, lendingpublic.ErrCopyNotPendingDisposition),
+		errors.Is(err, lendingpublic.ErrCopyNotQuarantined),
 		errors.Is(err, lendingpublic.ErrConcurrencyConflict):
 		return http.StatusConflict
 	default:

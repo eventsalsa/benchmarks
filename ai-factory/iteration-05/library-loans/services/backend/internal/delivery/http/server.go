@@ -24,7 +24,7 @@ func NewServer(commands *command.Bus, queries *query.Bus) *Server {
 	mux.Handle("POST /v1/copies", withActorRole(http.HandlerFunc(server.catalogCopy), roleLibrarian))
 	mux.Handle("POST /v1/copies/{copyId}/checkout", withActorRole(http.HandlerFunc(server.checkoutCopy), rolePatron))
 	mux.Handle("POST /v1/copies/{copyId}/return", withActorRole(http.HandlerFunc(server.returnCopy), rolePatron))
-	mux.Handle("POST /v1/copies/{copyId}/desk-return", withActorRole(http.HandlerFunc(server.deskReturnCopy), roleLibrarian))
+	mux.Handle("POST /v1/copies/{copyId}/clear-damage", withActorRole(http.HandlerFunc(server.clearDamagedCopy), roleLibrarian))
 	mux.Handle("GET /v1/copies", withActorRole(http.HandlerFunc(server.listCopies), roleLibrarian, rolePatron))
 	mux.Handle("GET /v1/copies/{copyId}", withActorRole(http.HandlerFunc(server.getCopy), roleLibrarian, rolePatron))
 	server.handler = mux

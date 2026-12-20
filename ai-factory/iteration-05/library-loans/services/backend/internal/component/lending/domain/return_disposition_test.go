@@ -64,13 +64,9 @@ func TestRule06And07ReturnValidationAndMissingCopy(t *testing.T) {
 	}
 	for _, cmd := range invalidReturns {
 		given.When(copyID, cmd, domain.DecideReturnCopy).ThenErrorIs(domain.ErrInvalidReturnCondition)
-		desk := domain.DeskReturnCopy{CopyID: cmd.CopyID, LoanID: cmd.LoanID, ReturnedBy: cmd.ReturnedBy, Condition: cmd.Condition, ReturnedAt: cmd.ReturnedAt}
-		given.When(copyID, desk, domain.DecideDeskReturnCopy).ThenErrorIs(domain.ErrInvalidReturnCondition)
 	}
 
 	newSpec(t).When(copyID, validReturn(), domain.DecideReturnCopy).ThenErrorIs(domain.ErrCopyNotFound)
-	desk := domain.DeskReturnCopy{CopyID: copyID, LoanID: loanID, ReturnedBy: librID, Condition: "good", ReturnedAt: "2026-01-10T10:00:00Z"}
-	newSpec(t).When(copyID, desk, domain.DecideDeskReturnCopy).ThenErrorIs(domain.ErrCopyNotFound)
 }
 
 func TestRule08IdempotentRepeatReturn(t *testing.T) {
@@ -80,7 +76,6 @@ func TestRule08IdempotentRepeatReturn(t *testing.T) {
 		{catalogedEvent(), checkedOutEvent(), returnedEvent("good"), restockedEvent()},
 		{catalogedEvent(), checkedOutEvent(), returnedEvent("damaged"), quarantinedEvent()},
 	}
-	desk := domain.DeskReturnCopy{CopyID: copyID, LoanID: loanID, ReturnedBy: librID, Condition: "good", ReturnedAt: "2026-01-10T10:00:00Z"}
 	for _, history := range histories {
 		expected := foldState(history...)
 		spec.Given(history...).When(copyID, validReturn(), domain.DecideReturnCopy).
@@ -88,13 +83,6 @@ func TestRule08IdempotentRepeatReturn(t *testing.T) {
 			ThenState(func(s domain.LoanCopy) {
 				if s != expected {
 					t.Fatalf("repeat return mutated state: got=%+v want=%+v", s, expected)
-				}
-			})
-		spec.Given(history...).When(copyID, desk, domain.DecideDeskReturnCopy).
-			ThenNoEvents().
-			ThenState(func(s domain.LoanCopy) {
-				if s != expected {
-					t.Fatalf("desk repeat return mutated state: got=%+v want=%+v", s, expected)
 				}
 			})
 	}
@@ -120,10 +108,6 @@ func TestRule09And10ReturnActiveLoanAndBorrower(t *testing.T) {
 	wrongBorrower := validReturn()
 	wrongBorrower.ReturnedBy = patron2ID
 	active.When(copyID, wrongBorrower, domain.DecideReturnCopy).ThenErrorIs(domain.ErrLoanNotActive)
-
-	desk := domain.DeskReturnCopy{CopyID: copyID, LoanID: loanID, ReturnedBy: librID, Condition: "damaged", ReturnedAt: "2026-01-10T10:00:00Z"}
-	active.When(copyID, desk, domain.DecideDeskReturnCopy).
-		Then(eventsv1.LoanReturned{CopyID: copyID, LoanID: loanID, ReturnedBy: librID, Condition: "damaged", ReturnedAt: "2026-01-10T10:00:00Z"})
 
 	notCheckedOut := spec.Given(catalogedEvent())
 	notCheckedOut.When(copyID, validReturn(), domain.DecideReturnCopy).ThenErrorIs(domain.ErrLoanNotActive)

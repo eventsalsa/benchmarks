@@ -73,6 +73,10 @@ func refusalSentinel(err error) (error, bool) {
 		return lendingpublic.ErrLoanNotActive, true
 	case errors.Is(err, domain.ErrCopyNotPendingDisposition), errors.Is(err, lendingpublic.ErrCopyNotPendingDisposition):
 		return lendingpublic.ErrCopyNotPendingDisposition, true
+	case errors.Is(err, domain.ErrInvalidClearance), errors.Is(err, lendingpublic.ErrInvalidClearance):
+		return lendingpublic.ErrInvalidClearance, true
+	case errors.Is(err, domain.ErrCopyNotQuarantined), errors.Is(err, lendingpublic.ErrCopyNotQuarantined):
+		return lendingpublic.ErrCopyNotQuarantined, true
 	default:
 		return nil, false
 	}
