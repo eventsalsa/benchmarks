@@ -2,8 +2,6 @@
 
 Evaluation benchmarks for `eventsalsa` components, choreography tooling (`choreo`), and the `kit` spec-driven AI Factory workflow.
 
-> **Note:** This repository uses Git **SHA-256** object format.
-
 ## Layout
 
 - `ai-factory/` — End-to-end "AI Factory" benchmarks (spec → build → deterministic gates → independent oracle). This is a benchmark category name, not a separate CLI pack — runs exercise the standard `eventsalsa` `kit` baseline (`eventsalsa-spec-workflow` + `eventsalsa-oracle`).

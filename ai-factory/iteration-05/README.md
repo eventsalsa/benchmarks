@@ -6,7 +6,7 @@ Tracking issue: [eventsalsa/eventsalsa#156](https://github.com/eventsalsa/events
 
 - `eventsalsa v0.0.11` (`eventsalsa init -packs recommended -addons monorepo`)
 - `choreo v0.0.15` / `choreo/trace v0.0.7`
-- Git SHA-256 isolated worktrees (`self` Coordinators driving `grok-bridge` `deepseek-flash` builders + independent `read_only` Oracles)
+- Isolated worktrees (`self` Coordinators driving `grok-bridge` `deepseek-flash` builders + independent `read_only` Oracles)
 - Wave 1 (Greenfield) + Wave 2 (Day-2 Evolution) completed in ~38 min wall time
 
 ## Scorecard
