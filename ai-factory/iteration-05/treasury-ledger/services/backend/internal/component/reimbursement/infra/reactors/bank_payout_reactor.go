@@ -3,6 +3,7 @@ package reactors
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"time"
 
 	"eventsalsa.dev/consumer"
@@ -13,6 +14,7 @@ import (
 
 	"github.com/eventsalsa/benchmarks/ai-factory/iteration-05/treasury-ledger/services/backend/internal/component/reimbursement/domain"
 	reimbursementv1 "github.com/eventsalsa/benchmarks/ai-factory/iteration-05/treasury-ledger/services/backend/internal/component/reimbursement/domain/events/v1"
+	reimbursementv2 "github.com/eventsalsa/benchmarks/ai-factory/iteration-05/treasury-ledger/services/backend/internal/component/reimbursement/domain/events/v2"
 )
 
 type BankTransferFunc func(ctx context.Context, req domain.BankPayoutRequest) (domain.BankPayoutResult, error)
@@ -40,9 +42,20 @@ func (r *BankPayoutReactor) Name() string {
 }
 
 func (r *BankPayoutReactor) React(ctx context.Context, event store.PersistedEvent) error {
-	var requested reimbursementv1.PayoutRequested
-	if err := json.Unmarshal(event.Payload, &requested); err != nil {
-		return failure.Permanent(err)
+	var requested reimbursementv2.PayoutRequested
+	switch event.EventVersion {
+	case 1:
+		var legacy reimbursementv1.PayoutRequested
+		if err := json.Unmarshal(event.Payload, &legacy); err != nil {
+			return failure.Permanent(err)
+		}
+		requested = reimbursementv2.Upcast(legacy)
+	case 2:
+		if err := json.Unmarshal(event.Payload, &requested); err != nil {
+			return failure.Permanent(err)
+		}
+	default:
+		return failure.Permanent(fmt.Errorf("unsupported PayoutRequested event version %d", event.EventVersion))
 	}
 	result, err := r.transfer(ctx, domain.BankPayoutRequest{
 		ReimbursementID: requested.ReimbursementID,

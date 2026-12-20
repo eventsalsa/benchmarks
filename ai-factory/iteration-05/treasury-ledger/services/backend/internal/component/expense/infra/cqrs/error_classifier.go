@@ -33,5 +33,6 @@ func isDomainRejection(err error) bool {
 		errors.Is(err, domain.ErrExpenseAlreadyRejected) ||
 		errors.Is(err, domain.ErrSelfRejectionForbidden) ||
 		errors.Is(err, domain.ErrEmptyReason) ||
-		errors.Is(err, domain.ErrExpenseAlreadyApproved)
+		errors.Is(err, domain.ErrExpenseAlreadyApproved) ||
+		errors.Is(err, domain.ErrInvalidCostCenter)
 }

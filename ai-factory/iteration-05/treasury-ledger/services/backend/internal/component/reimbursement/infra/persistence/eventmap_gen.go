@@ -12,6 +12,7 @@ import (
 	"eventsalsa.dev/store"
 
 	v1 "github.com/eventsalsa/benchmarks/ai-factory/iteration-05/treasury-ledger/services/backend/internal/component/reimbursement/domain/events/v1"
+	v2 "github.com/eventsalsa/benchmarks/ai-factory/iteration-05/treasury-ledger/services/backend/internal/component/reimbursement/domain/events/v2"
 )
 
 // Option is a functional option for configuring event metadata.
@@ -51,6 +52,8 @@ func EventTypeOf(e any) (string, error) {
 	case v1.PayoutFailed, *v1.PayoutFailed:
 		return "PayoutFailed", nil
 	case v1.PayoutRequested, *v1.PayoutRequested:
+		return "PayoutRequested", nil
+	case v2.PayoutRequested, *v2.PayoutRequested:
 		return "PayoutRequested", nil
 	case v1.PayoutSucceeded, *v1.PayoutSucceeded:
 		return "PayoutSucceeded", nil
@@ -137,6 +140,8 @@ func getEventVersion(e any) int {
 		return 1
 	case v1.PayoutRequested, *v1.PayoutRequested:
 		return 1
+	case v2.PayoutRequested, *v2.PayoutRequested:
+		return 2
 	case v1.PayoutSucceeded, *v1.PayoutSucceeded:
 		return 1
 	default:
@@ -189,6 +194,12 @@ func FromESEvent(pe store.PersistedEvent) (any, error) {
 			var e v1.PayoutRequested
 			if err := json.Unmarshal(pe.Payload, &e); err != nil {
 				return nil, fmt.Errorf("failed to unmarshal PayoutRequested v1: %w", err)
+			}
+			return v2.Upcast(e), nil
+		case 2:
+			var e v2.PayoutRequested
+			if err := json.Unmarshal(pe.Payload, &e); err != nil {
+				return nil, fmt.Errorf("failed to unmarshal PayoutRequested v2: %w", err)
 			}
 			return e, nil
 		default:
@@ -325,6 +336,55 @@ func FromPayoutRequestedV1(pe store.PersistedEvent) (v1.PayoutRequested, error) 
 	var e v1.PayoutRequested
 	if err := json.Unmarshal(pe.Payload, &e); err != nil {
 		return v1.PayoutRequested{}, fmt.Errorf("failed to unmarshal PayoutRequested v1: %w", err)
+	}
+
+	return e, nil
+}
+
+// ToPayoutRequestedV2 converts a domain event to a store.Event.
+func ToPayoutRequestedV2(streamType string, streamID string, e v2.PayoutRequested, opts ...Option) (store.Event, error) {
+	options := &eventOptions{}
+	for _, opt := range opts {
+		opt(options)
+	}
+
+	payload, err := json.Marshal(e)
+	if err != nil {
+		return store.Event{}, fmt.Errorf("failed to marshal PayoutRequested: %w", err)
+	}
+
+	metadata := options.metadata
+	if metadata == nil {
+		metadata = []byte("{}")
+	}
+
+	return store.Event{
+		StreamType:   streamType,
+		StreamID:     streamID,
+		EventType:    "PayoutRequested",
+		EventVersion: 2,
+		EventID:      uuid.New(),
+		Payload:      payload,
+		Metadata:     metadata,
+		CausationID:  options.causationID,
+		TraceID:      options.traceID,
+		CreatedAt:    time.Now(),
+	}, nil
+}
+
+// FromPayoutRequestedV2 converts a persisted event to a domain event.
+// Returns an error if the event type or version doesn't match.
+func FromPayoutRequestedV2(pe store.PersistedEvent) (v2.PayoutRequested, error) {
+	if pe.EventType != "PayoutRequested" {
+		return v2.PayoutRequested{}, fmt.Errorf("expected event type PayoutRequested, got %s", pe.EventType)
+	}
+	if pe.EventVersion != 2 {
+		return v2.PayoutRequested{}, fmt.Errorf("expected event version 2, got %d", pe.EventVersion)
+	}
+
+	var e v2.PayoutRequested
+	if err := json.Unmarshal(pe.Payload, &e); err != nil {
+		return v2.PayoutRequested{}, fmt.Errorf("failed to unmarshal PayoutRequested v2: %w", err)
 	}
 
 	return e, nil

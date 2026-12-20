@@ -10,7 +10,7 @@ context expense {
     on ExpenseSubmitted, ReceiptLineAdded, ExpenseApproved, ExpenseRejected
   }
 
-  contract expense.integration.expense_approved.v1 {
+  contract expense.integration.expense_approved.v1 deprecated {
     name "Expense Approved v1"
     fields {
       expense_id: uuid
@@ -18,6 +18,19 @@ context expense {
       approver_id: uuid
       currency: string
       total_cents: int64
+      approved_at: timestamp
+    }
+  }
+
+  contract expense.integration.expense_approved.v2 {
+    name "Expense Approved v2"
+    fields {
+      expense_id: uuid
+      employee_id: uuid
+      approver_id: uuid
+      currency: string
+      total_cents: int64
+      cost_center: string
       approved_at: timestamp
     }
   }
@@ -55,6 +68,19 @@ context expense {
     }
   }
 
+  event ExpenseApproved v2 frozen upcasts v1 {
+    aggregate Expense
+    fields {
+      expense_id: uuid
+      employee_id: uuid
+      approver_id: uuid
+      currency: string
+      total_cents: int64
+      cost_center: string
+      approved_at: timestamp
+    }
+  }
+
   event ExpenseRejected v1 frozen {
     aggregate Expense
     fields {
@@ -79,7 +105,7 @@ context expense {
 
   command ApproveExpense public by FinanceApprover {
     aggregate Expense
-    rejects "expense not found", "expense already rejected", "self approval forbidden"
+    rejects "expense not found", "expense already rejected", "self approval forbidden", "invalid cost center"
     emits ExpenseApproved
   }
 
@@ -90,6 +116,6 @@ context expense {
   }
 
   on ExpenseApproved {
-    publishes expense.integration.expense_approved.v1 via "ExpenseApproved Outbound ACL"
+    publishes expense.integration.expense_approved.v2 via "ExpenseApproved Outbound ACL"
   }
 }

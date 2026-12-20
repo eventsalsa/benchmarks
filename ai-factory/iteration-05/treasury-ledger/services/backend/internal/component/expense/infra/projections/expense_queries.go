@@ -18,7 +18,7 @@ func GetExpense(ctx context.Context, tx pgx.Tx, expenseID string) (expensequerie
 	)
 	err := tx.QueryRow(ctx, `
 		SELECT expense_id, employee_id, status, currency, description, total_cents,
-		       approver_id, approved_at, rejection_reason, rejected_at, version
+		       approver_id, approved_at, cost_center, rejection_reason, rejected_at, version
 		FROM expense.expense_summaries
 		WHERE expense_id = $1
 	`, expenseID).Scan(
@@ -30,6 +30,7 @@ func GetExpense(ctx context.Context, tx pgx.Tx, expenseID string) (expensequerie
 		&out.TotalCents,
 		&out.ApproverID,
 		&approvedAt,
+		&out.CostCenter,
 		&out.RejectionReason,
 		&rejectedAt,
 		&out.Version,

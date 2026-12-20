@@ -48,7 +48,7 @@ func NewRouter(
 		Logger:              watermill.NopLogger{},
 	}
 	router.AddMiddleware(poisonQueue, retry.Middleware, middleware.Recoverer)
-	router.AddNoPublisherHandler(handlerName, expenseevents.TopicExpenseApprovedV1, subscriber, handler)
+	router.AddNoPublisherHandler(handlerName, expenseevents.TopicExpenseApprovedV2, subscriber, handler)
 	return router, nil
 }
 

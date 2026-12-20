@@ -3,6 +3,7 @@ package projections
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 
 	"github.com/jackc/pgx/v5"
 
@@ -11,6 +12,7 @@ import (
 
 	"github.com/eventsalsa/benchmarks/ai-factory/iteration-05/treasury-ledger/services/backend/internal/component/expense/domain"
 	expensev1 "github.com/eventsalsa/benchmarks/ai-factory/iteration-05/treasury-ledger/services/backend/internal/component/expense/domain/events/v1"
+	expensev2 "github.com/eventsalsa/benchmarks/ai-factory/iteration-05/treasury-ledger/services/backend/internal/component/expense/domain/events/v2"
 )
 
 type ExpenseSummaries struct{}
@@ -73,15 +75,26 @@ func (p *ExpenseSummaries) applyReceiptLineAdded(ctx context.Context, tx pgx.Tx,
 }
 
 func (p *ExpenseSummaries) applyApproved(ctx context.Context, tx pgx.Tx, event store.PersistedEvent) error {
-	var ev expensev1.ExpenseApproved
-	if err := json.Unmarshal(event.Payload, &ev); err != nil {
-		return err
+	var ev expensev2.ExpenseApproved
+	switch event.EventVersion {
+	case 1:
+		var legacy expensev1.ExpenseApproved
+		if err := json.Unmarshal(event.Payload, &legacy); err != nil {
+			return err
+		}
+		ev = expensev2.Upcast(legacy)
+	case 2:
+		if err := json.Unmarshal(event.Payload, &ev); err != nil {
+			return err
+		}
+	default:
+		return fmt.Errorf("unsupported ExpenseApproved event version %d", event.EventVersion)
 	}
 	_, err := tx.Exec(ctx, `
 		UPDATE expense.expense_summaries
-		SET status = $2, approver_id = $3, approved_at = $4, version = $5
-		WHERE expense_id = $1 AND version < $5
-	`, ev.ExpenseID, string(domain.StatusApproved), ev.ApproverID, ev.ApprovedAt, event.StreamVersion)
+		SET status = $2, approver_id = $3, approved_at = $4, cost_center = $5, version = $6
+		WHERE expense_id = $1 AND version < $6
+	`, ev.ExpenseID, string(domain.StatusApproved), ev.ApproverID, ev.ApprovedAt, ev.CostCenter, event.StreamVersion)
 	return err
 }
 

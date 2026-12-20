@@ -10,6 +10,7 @@ import (
 	"eventsalsa.dev/store"
 
 	v1 "github.com/eventsalsa/benchmarks/ai-factory/iteration-05/treasury-ledger/services/backend/internal/component/expense/domain/events/v1"
+	v2 "github.com/eventsalsa/benchmarks/ai-factory/iteration-05/treasury-ledger/services/backend/internal/component/expense/domain/events/v2"
 )
 
 // TestEventTypeOf tests the EventTypeOf function.
@@ -29,6 +30,18 @@ func TestEventTypeOf(t *testing.T) {
 		{
 			name:      "ExpenseApprovedV1Pointer",
 			event:     &v1.ExpenseApproved{},
+			wantType:  "ExpenseApproved",
+			wantError: false,
+		},
+		{
+			name:      "ExpenseApprovedV2",
+			event:     v2.ExpenseApproved{},
+			wantType:  "ExpenseApproved",
+			wantError: false,
+		},
+		{
+			name:      "ExpenseApprovedV2Pointer",
+			event:     &v2.ExpenseApproved{},
 			wantType:  "ExpenseApproved",
 			wantError: false,
 		},
@@ -181,9 +194,9 @@ func TestFromESEvents(t *testing.T) {
 	}
 
 	// Verify type
-	_, ok := domainEvents[0].(v1.ExpenseApproved)
+	_, ok := domainEvents[0].(v2.ExpenseApproved)
 	if !ok {
-		t.Errorf("Expected %T, got %T", v1.ExpenseApproved{}, domainEvents[0])
+		t.Errorf("Expected %T, got %T", v2.ExpenseApproved{}, domainEvents[0])
 	}
 }
 
@@ -202,7 +215,7 @@ func TestFromESEventAs(t *testing.T) {
 		EventID:        uuid.New(),
 	}
 
-	typed, err := FromESEventAs[v1.ExpenseApproved](pe)
+	typed, err := FromESEventAs[v2.ExpenseApproved](pe)
 	if err != nil {
 		t.Fatalf("FromESEventAs concrete type failed: %v", err)
 	}
@@ -212,8 +225,8 @@ func TestFromESEventAs(t *testing.T) {
 	if err != nil {
 		t.Fatalf("FromESEventAs[any] failed: %v", err)
 	}
-	if _, ok := anyEvent.(v1.ExpenseApproved); !ok {
-		t.Errorf("Expected %T, got %T", v1.ExpenseApproved{}, anyEvent)
+	if _, ok := anyEvent.(v2.ExpenseApproved); !ok {
+		t.Errorf("Expected %T, got %T", v2.ExpenseApproved{}, anyEvent)
 	}
 
 	type wrongEvent struct{}

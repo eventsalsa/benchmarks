@@ -12,7 +12,7 @@ import (
 
 const (
 	snapshotEveryN     = 5
-	snapshotSchemaVer  = 1
+	snapshotSchemaVer  = 2
 	snapshotsTableName = "expense.snapshots"
 )
 
@@ -45,10 +45,13 @@ func NewRepository(
 			Projections: []cqrspostgres.Projection{projection},
 		},
 		Snapshot: cqrspostgres.SnapshotConfig[domain.State]{
-			Store:                   snapStore,
-			Codec:                   snapshot.JSON[domain.State](),
-			Policy:                  snapshot.EveryNEvents(snapshotEveryN),
-			SchemaVersion:           snapshotSchemaVer,
+			Store:         snapStore,
+			Codec:         snapshot.JSON[domain.State](),
+			Policy:        snapshot.EveryNEvents(snapshotEveryN),
+			SchemaVersion: snapshotSchemaVer,
+			Upcasters: map[int]snapshot.Upcaster{
+				1: UpcastSnapshotV1ToV2,
+			},
 			FailOnSnapshotSaveError: false,
 		},
 	})

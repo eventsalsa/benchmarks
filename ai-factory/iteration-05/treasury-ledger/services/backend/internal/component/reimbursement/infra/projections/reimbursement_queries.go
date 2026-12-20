@@ -22,7 +22,7 @@ func GetReimbursement(
 		requestedAt pgtype.Timestamptz
 	)
 	err := tx.QueryRow(ctx, `
-		SELECT reimbursement_id, expense_id, employee_id, currency, amount_cents, status,
+		SELECT reimbursement_id, expense_id, employee_id, currency, amount_cents, cost_center, status,
 		       bank_reference, settled_at, failure_reason, failed_at, requested_at, version
 		FROM reimbursement.reimbursement_summaries
 		WHERE reimbursement_id = $1
@@ -32,6 +32,7 @@ func GetReimbursement(
 		&out.EmployeeID,
 		&out.Currency,
 		&out.AmountCents,
+		&out.CostCenter,
 		&out.Status,
 		&out.BankReference,
 		&settledAt,

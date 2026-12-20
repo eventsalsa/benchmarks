@@ -24,6 +24,7 @@ func NewApproveExpenseHandler(
 		return inner.Handle(ctx, domain.ApproveExpense{
 			ExpenseID:  cmd.ExpenseID,
 			ApproverID: cmd.ApproverID,
+			CostCenter: cmd.CostCenter,
 			ApprovedAt: clock().UTC(),
 		})
 	})

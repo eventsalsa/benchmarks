@@ -13,6 +13,7 @@ func TestRule1And13ExpenseApprovedPolicyKeysByExpenseID(t *testing.T) {
 		ApproverID: "fin-9",
 		Currency:   "GBP",
 		TotalCents: 4_200,
+		CostCenter: "CC-ENG-100",
 		ApprovedAt: approvedAt,
 	}
 	cmd := ExpenseApprovedPolicy(notice)
@@ -21,6 +22,9 @@ func TestRule1And13ExpenseApprovedPolicyKeysByExpenseID(t *testing.T) {
 	}
 	if cmd.ExpenseID != "exp-42" || cmd.EmployeeID != "emp-7" || cmd.Currency != "GBP" || cmd.AmountCents != 4_200 {
 		t.Fatalf("unexpected RequestPayout translation: %+v", cmd)
+	}
+	if cmd.CostCenter != "CC-ENG-100" {
+		t.Fatalf("CostCenter = %q, want CC-ENG-100", cmd.CostCenter)
 	}
 	if !cmd.RequestedAt.Equal(approvedAt) {
 		t.Fatalf("RequestedAt = %v, want %v", cmd.RequestedAt, approvedAt)

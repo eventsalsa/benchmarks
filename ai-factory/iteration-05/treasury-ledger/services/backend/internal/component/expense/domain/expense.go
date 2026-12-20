@@ -4,6 +4,7 @@ import (
 	"time"
 
 	v1 "github.com/eventsalsa/benchmarks/ai-factory/iteration-05/treasury-ledger/services/backend/internal/component/expense/domain/events/v1"
+	v2 "github.com/eventsalsa/benchmarks/ai-factory/iteration-05/treasury-ledger/services/backend/internal/component/expense/domain/events/v2"
 )
 
 const StreamType = "expense"
@@ -33,6 +34,7 @@ type State struct {
 	Lines             map[string]ReceiptLine `json:"lines,omitempty"`
 	ApproverID        string                 `json:"approver_id,omitempty"`
 	ApprovedAt        time.Time              `json:"approved_at,omitempty"`
+	CostCenter        string                 `json:"cost_center,omitempty"`
 	RejectedBy        string                 `json:"rejected_by,omitempty"`
 	RejectionReason   string                 `json:"rejection_reason,omitempty"`
 	RejectedAt        time.Time              `json:"rejected_at,omitempty"`
@@ -57,8 +59,12 @@ func Evolve(state State, event any) State {
 	case *v1.ReceiptLineAdded:
 		return applyReceiptLineAdded(state, *e)
 	case v1.ExpenseApproved:
-		return applyApproved(state, e)
+		return applyApproved(state, v2.Upcast(e))
 	case *v1.ExpenseApproved:
+		return applyApproved(state, v2.Upcast(*e))
+	case v2.ExpenseApproved:
+		return applyApproved(state, e)
+	case *v2.ExpenseApproved:
 		return applyApproved(state, *e)
 	case v1.ExpenseRejected:
 		return applyRejected(state, e)
@@ -93,10 +99,11 @@ func applyReceiptLineAdded(state State, e v1.ReceiptLineAdded) State {
 	return state
 }
 
-func applyApproved(state State, e v1.ExpenseApproved) State {
+func applyApproved(state State, e v2.ExpenseApproved) State {
 	state.Status = StatusApproved
 	state.ApproverID = e.ApproverID
 	state.ApprovedAt = e.ApprovedAt
+	state.CostCenter = e.CostCenter
 	return state
 }
 

@@ -11,7 +11,7 @@ import (
 	"eventsalsa.dev/cqrs"
 	"eventsalsa.dev/cqrs/command"
 
-	expenseevents "github.com/eventsalsa/benchmarks/ai-factory/iteration-05/treasury-ledger/services/backend/internal/component/expense/public/events"
+	expenseeventsv2 "github.com/eventsalsa/benchmarks/ai-factory/iteration-05/treasury-ledger/services/backend/internal/component/expense/public/events/v2"
 	"github.com/eventsalsa/benchmarks/ai-factory/iteration-05/treasury-ledger/services/backend/internal/component/reimbursement/domain"
 )
 
@@ -29,7 +29,7 @@ func NewExpenseApprovedSubscriber(bus *command.Bus) *ExpenseApprovedSubscriber {
 }
 
 func (s *ExpenseApprovedSubscriber) Handle(msg *message.Message) error {
-	ev := &expenseevents.ExpenseApprovedV1{}
+	ev := &expenseeventsv2.ExpenseApprovedV2{}
 	if err := proto.Unmarshal(msg.Payload, ev); err != nil {
 		return failure.Permanent(fmt.Errorf("decode expense approved contract: %w", err))
 	}
@@ -48,6 +48,7 @@ func (s *ExpenseApprovedSubscriber) Handle(msg *message.Message) error {
 		ApproverID: ev.GetApproverId(),
 		Currency:   ev.GetCurrency(),
 		TotalCents: ev.GetTotalCents(),
+		CostCenter: ev.GetCostCenter(),
 		ApprovedAt: approvedAt.AsTime(),
 	})
 	return s.bus.Dispatch(ctx, cmd)

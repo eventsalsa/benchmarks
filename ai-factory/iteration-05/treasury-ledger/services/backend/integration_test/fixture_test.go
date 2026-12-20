@@ -43,8 +43,8 @@ import (
 
 const (
 	traceStateMetadataKey      = "choreo_trace_state"
-	expenseApprovedContract    = "expense.integration.expense_approved.v1"
-	expenseApprovedV1Name      = "Expense Approved v1"
+	expenseApprovedContract    = "expense.integration.expense_approved.v2"
+	expenseApprovedV2Name      = "Expense Approved v2"
 	expenseApprovedOutboundACL = "ExpenseApproved Outbound ACL"
 	expenseApprovedInboundACL  = "ExpenseApproved Inbound ACL"
 	expenseApprovedPolicyName  = "ExpenseApprovedPolicy"
@@ -383,7 +383,7 @@ type tracingPublisher struct {
 }
 
 func (p *tracingPublisher) Publish(topic string, messages ...*message.Message) error {
-	if topic == expenseevents.TopicExpenseApprovedV1 {
+	if topic == expenseevents.TopicExpenseApprovedV2 {
 		for _, msg := range messages {
 			if err := p.recordPublish(msg); err != nil {
 				return err
@@ -413,7 +413,7 @@ func (p *tracingPublisher) recordPublish(msg *message.Message) error {
 	ieCtx, _ := p.rec.BoundedContext("expense").RecordStepCtx(aclCtx, &choreo.Step{
 		Kind:         choreo.KindBoundary,
 		BoundaryRole: choreo.BoundaryIntegrationEvent,
-		Name:         expenseApprovedV1Name,
+		Name:         expenseApprovedV2Name,
 		Contract:     expenseApprovedContract,
 		Mapping:      "Published integration contract",
 	})

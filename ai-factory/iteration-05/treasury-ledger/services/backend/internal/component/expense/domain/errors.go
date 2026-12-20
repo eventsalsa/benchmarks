@@ -18,4 +18,5 @@ var (
 	ErrSelfRejectionForbidden = errors.New("self rejection forbidden")
 	ErrEmptyReason            = errors.New("empty reason")
 	ErrExpenseAlreadyApproved = errors.New("expense already approved")
+	ErrInvalidCostCenter      = errors.New("invalid cost center")
 )

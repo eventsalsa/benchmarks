@@ -8,6 +8,7 @@ type ApprovedExpenseNotice struct {
 	ApproverID string
 	Currency   string
 	TotalCents int64
+	CostCenter string
 	ApprovedAt time.Time
 }
 
@@ -18,6 +19,7 @@ func ExpenseApprovedPolicy(notice ApprovedExpenseNotice) RequestPayout {
 		EmployeeID:      notice.EmployeeID,
 		Currency:        notice.Currency,
 		AmountCents:     notice.TotalCents,
+		CostCenter:      notice.CostCenter,
 		RequestedAt:     notice.ApprovedAt,
 	}
 }

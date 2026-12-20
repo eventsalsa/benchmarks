@@ -42,4 +42,7 @@ func TestStateReplayMatchesSnapshotRoundTrip(t *testing.T) {
 	if restored.Status != StatusApproved || restored.TotalCents != 1_750 || len(restored.Lines) != 2 {
 		t.Fatalf("unexpected replayed state: %+v", restored)
 	}
+	if restored.CostCenter != "UNASSIGNED" {
+		t.Fatalf("v1 ExpenseApproved cost_center = %q, want UNASSIGNED", restored.CostCenter)
+	}
 }

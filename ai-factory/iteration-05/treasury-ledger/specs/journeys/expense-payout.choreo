@@ -7,7 +7,7 @@ scenario "expense-payout-happy" {
   }
   flow expense.ApproveExpense by FinanceApprover -> succeeded {
     reaches expense.ExpenseApproved, reimbursement.PayoutRequested, reimbursement.PayoutSucceeded
-    publishes expense.integration.expense_approved.v1
+    publishes expense.integration.expense_approved.v2
     calls BankPayoutGateway
   }
 }
@@ -18,7 +18,7 @@ scenario "expense-payout-duplicate-approve-noop" {
   }
   flow expense.ApproveExpense by FinanceApprover -> succeeded {
     reaches expense.ExpenseApproved, reimbursement.PayoutRequested, reimbursement.PayoutSucceeded
-    publishes expense.integration.expense_approved.v1
+    publishes expense.integration.expense_approved.v2
     calls BankPayoutGateway
   }
   flow expense.ApproveExpense by FinanceApprover -> noop
@@ -30,7 +30,7 @@ scenario "expense-payout-declined" {
   }
   flow expense.ApproveExpense by FinanceApprover -> succeeded {
     reaches expense.ExpenseApproved, reimbursement.PayoutRequested, reimbursement.PayoutFailed
-    publishes expense.integration.expense_approved.v1
+    publishes expense.integration.expense_approved.v2
     calls BankPayoutGateway
   }
 }

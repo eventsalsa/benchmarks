@@ -36,12 +36,21 @@ func TestExpensePayoutHappyScenario(t *testing.T) {
 		t.Fatalf("add line status = %d, want 200", status)
 	}
 
-	status, _ = app.do(flowCtx, http.MethodPost, "/v1/expenses/"+expenseID+"/approve", approverID, "FinanceApprover", nil)
+	status, _ = app.do(flowCtx, http.MethodPost, "/v1/expenses/"+expenseID+"/approve", approverID, "FinanceApprover", map[string]any{
+		"cost_center": "CC-ENG-100",
+	})
 	if status != http.StatusOK {
 		t.Fatalf("approve status = %d, want 200", status)
 	}
 
 	reimbursement := app.waitForReimbursement(expenseID, employeeID, "Employee", "succeeded")
+	if reimbursement.CostCenter != "CC-ENG-100" {
+		t.Fatalf("reimbursement cost_center = %q, want CC-ENG-100", reimbursement.CostCenter)
+	}
+	expense := app.waitForExpense(expenseID, employeeID, "Employee", "approved")
+	if expense.CostCenter != "CC-ENG-100" {
+		t.Fatalf("expense cost_center = %q, want CC-ENG-100", expense.CostCenter)
+	}
 	if reimbursement.ExpenseID != expenseID {
 		t.Fatalf("reimbursement expense_id = %q, want %q", reimbursement.ExpenseID, expenseID)
 	}
@@ -87,13 +96,17 @@ func TestExpensePayoutDuplicateApproveNoopScenario(t *testing.T) {
 		t.Fatalf("submit status = %d, want 200", status)
 	}
 
-	status, _ = app.do(flowCtx, http.MethodPost, "/v1/expenses/"+expenseID+"/approve", approverID, "FinanceApprover", nil)
+	approveBody := map[string]any{"cost_center": "CC-ENG-100"}
+	status, _ = app.do(flowCtx, http.MethodPost, "/v1/expenses/"+expenseID+"/approve", approverID, "FinanceApprover", approveBody)
 	if status != http.StatusOK {
 		t.Fatalf("first approve status = %d, want 200", status)
 	}
-	app.waitForReimbursement(expenseID, employeeID, "Employee", "succeeded")
+	reimbursement := app.waitForReimbursement(expenseID, employeeID, "Employee", "succeeded")
+	if reimbursement.CostCenter != "CC-ENG-100" {
+		t.Fatalf("reimbursement cost_center = %q, want CC-ENG-100", reimbursement.CostCenter)
+	}
 
-	status, _ = app.do(flowCtx, http.MethodPost, "/v1/expenses/"+expenseID+"/approve", approverID, "FinanceApprover", nil)
+	status, _ = app.do(flowCtx, http.MethodPost, "/v1/expenses/"+expenseID+"/approve", approverID, "FinanceApprover", approveBody)
 	if status != http.StatusOK {
 		t.Fatalf("duplicate approve status = %d, want 200", status)
 	}
@@ -110,6 +123,9 @@ func TestExpensePayoutDuplicateApproveNoopScenario(t *testing.T) {
 	expense := app.waitForExpense(expenseID, employeeID, "Employee", "approved")
 	if expense.Status != "approved" {
 		t.Fatalf("expense status = %q, want approved", expense.Status)
+	}
+	if expense.CostCenter != "CC-ENG-100" {
+		t.Fatalf("expense cost_center = %q, want CC-ENG-100", expense.CostCenter)
 	}
 }
 
@@ -132,12 +148,17 @@ func TestExpensePayoutDeclinedScenario(t *testing.T) {
 		t.Fatalf("submit status = %d, want 200", status)
 	}
 
-	status, _ = app.do(flowCtx, http.MethodPost, "/v1/expenses/"+expenseID+"/approve", approverID, "FinanceApprover", nil)
+	status, _ = app.do(flowCtx, http.MethodPost, "/v1/expenses/"+expenseID+"/approve", approverID, "FinanceApprover", map[string]any{
+		"cost_center": "CC-ENG-100",
+	})
 	if status != http.StatusOK {
 		t.Fatalf("approve status = %d, want 200", status)
 	}
 
 	reimbursement := app.waitForReimbursement(expenseID, employeeID, "Employee", "failed")
+	if reimbursement.CostCenter != "CC-ENG-100" {
+		t.Fatalf("reimbursement cost_center = %q, want CC-ENG-100", reimbursement.CostCenter)
+	}
 	if reimbursement.FailureReason != "insufficient funds" {
 		t.Fatalf("failure_reason = %q, want %q", reimbursement.FailureReason, "insufficient funds")
 	}
@@ -153,5 +174,8 @@ func TestExpensePayoutDeclinedScenario(t *testing.T) {
 	expense := app.waitForExpense(expenseID, employeeID, "Employee", "approved")
 	if expense.Status != "approved" {
 		t.Fatalf("expense status = %q, want approved", expense.Status)
+	}
+	if expense.CostCenter != "CC-ENG-100" {
+		t.Fatalf("expense cost_center = %q, want CC-ENG-100", expense.CostCenter)
 	}
 }

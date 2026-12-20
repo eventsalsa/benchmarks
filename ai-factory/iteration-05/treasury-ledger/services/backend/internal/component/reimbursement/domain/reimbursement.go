@@ -4,6 +4,7 @@ import (
 	"time"
 
 	v1 "github.com/eventsalsa/benchmarks/ai-factory/iteration-05/treasury-ledger/services/backend/internal/component/reimbursement/domain/events/v1"
+	v2 "github.com/eventsalsa/benchmarks/ai-factory/iteration-05/treasury-ledger/services/backend/internal/component/reimbursement/domain/events/v2"
 )
 
 const StreamType = "reimbursement"
@@ -22,6 +23,7 @@ type State struct {
 	EmployeeID    string    `json:"employee_id,omitempty"`
 	Currency      string    `json:"currency,omitempty"`
 	AmountCents   int64     `json:"amount_cents"`
+	CostCenter    string    `json:"cost_center,omitempty"`
 	Status        Status    `json:"status,omitempty"`
 	RequestedAt   time.Time `json:"requested_at,omitempty"`
 	BankReference string    `json:"bank_reference,omitempty"`
@@ -41,8 +43,12 @@ func (s State) Exists() bool {
 func Evolve(state State, event any) State {
 	switch e := event.(type) {
 	case v1.PayoutRequested:
-		return applyRequested(state, e)
+		return applyRequested(state, v2.Upcast(e))
 	case *v1.PayoutRequested:
+		return applyRequested(state, v2.Upcast(*e))
+	case v2.PayoutRequested:
+		return applyRequested(state, e)
+	case *v2.PayoutRequested:
 		return applyRequested(state, *e)
 	case v1.PayoutSucceeded:
 		return applySucceeded(state, e)
@@ -57,12 +63,13 @@ func Evolve(state State, event any) State {
 	}
 }
 
-func applyRequested(state State, e v1.PayoutRequested) State {
+func applyRequested(state State, e v2.PayoutRequested) State {
 	state.ID = e.ReimbursementID
 	state.ExpenseID = e.ExpenseID
 	state.EmployeeID = e.EmployeeID
 	state.Currency = e.Currency
 	state.AmountCents = e.AmountCents
+	state.CostCenter = e.CostCenter
 	state.RequestedAt = e.RequestedAt
 	state.Status = StatusRequested
 	return state

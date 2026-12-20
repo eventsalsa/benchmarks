@@ -20,6 +20,19 @@ context reimbursement {
     }
   }
 
+  event PayoutRequested v2 frozen upcasts v1 {
+    aggregate Reimbursement
+    fields {
+      reimbursement_id: uuid
+      expense_id: uuid
+      employee_id: uuid
+      currency: string
+      amount_cents: int64
+      cost_center: string
+      requested_at: timestamp
+    }
+  }
+
   event PayoutSucceeded v1 frozen {
     aggregate Reimbursement
     fields {
@@ -42,7 +55,7 @@ context reimbursement {
 
   command RequestPayout {
     aggregate Reimbursement
-    rejects "invalid amount", "invalid currency"
+    rejects "invalid amount", "invalid currency", "invalid cost center"
     emits PayoutRequested
   }
 
@@ -59,7 +72,7 @@ context reimbursement {
   }
 
   policy ExpenseApprovedPolicy {
-    on contract expense.integration.expense_approved.v1 via "ExpenseApproved Inbound ACL" {
+    on contract expense.integration.expense_approved.v2 via "ExpenseApproved Inbound ACL" {
       dispatches RequestPayout
     }
   }

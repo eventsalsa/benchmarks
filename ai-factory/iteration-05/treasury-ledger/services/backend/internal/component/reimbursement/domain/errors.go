@@ -10,4 +10,5 @@ var (
 	ErrEmptyBankReference     = errors.New("empty bank reference")
 	ErrPayoutAlreadySucceeded = errors.New("payout already succeeded")
 	ErrEmptyFailureReason     = errors.New("empty failure reason")
+	ErrInvalidCostCenter      = errors.New("invalid cost center")
 )

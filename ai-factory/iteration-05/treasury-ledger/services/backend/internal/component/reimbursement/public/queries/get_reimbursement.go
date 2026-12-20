@@ -17,6 +17,7 @@ type ReimbursementSummaryV1 struct {
 	EmployeeID      string     `json:"employee_id"`
 	Currency        string     `json:"currency"`
 	AmountCents     int64      `json:"amount_cents"`
+	CostCenter      string     `json:"cost_center,omitempty"`
 	Status          string     `json:"status"`
 	BankReference   string     `json:"bank_reference,omitempty"`
 	SettledAt       *time.Time `json:"settled_at,omitempty"`

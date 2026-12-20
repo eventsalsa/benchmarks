@@ -10,6 +10,7 @@ import (
 	"eventsalsa.dev/store"
 
 	v1 "github.com/eventsalsa/benchmarks/ai-factory/iteration-05/treasury-ledger/services/backend/internal/component/reimbursement/domain/events/v1"
+	v2 "github.com/eventsalsa/benchmarks/ai-factory/iteration-05/treasury-ledger/services/backend/internal/component/reimbursement/domain/events/v2"
 )
 
 // TestEventTypeOf tests the EventTypeOf function.
@@ -41,6 +42,18 @@ func TestEventTypeOf(t *testing.T) {
 		{
 			name:      "PayoutRequestedV1Pointer",
 			event:     &v1.PayoutRequested{},
+			wantType:  "PayoutRequested",
+			wantError: false,
+		},
+		{
+			name:      "PayoutRequestedV2",
+			event:     v2.PayoutRequested{},
+			wantType:  "PayoutRequested",
+			wantError: false,
+		},
+		{
+			name:      "PayoutRequestedV2Pointer",
+			event:     &v2.PayoutRequested{},
 			wantType:  "PayoutRequested",
 			wantError: false,
 		},

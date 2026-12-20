@@ -30,6 +30,10 @@ type addReceiptLineRequest struct {
 	AmountCents int64  `json:"amount_cents"`
 }
 
+type approveExpenseRequest struct {
+	CostCenter string `json:"cost_center"`
+}
+
 type rejectExpenseRequest struct {
 	Reason string `json:"reason"`
 }
@@ -106,9 +110,14 @@ func (s *Server) handleApproveExpense(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	expenseID := strings.TrimSpace(r.PathValue("id"))
+	var req approveExpenseRequest
+	if !decodeOptionalJSONBody(w, r, &req) {
+		return
+	}
 	cmd := expensecommands.ApproveExpenseV1{
 		ExpenseID:  expenseID,
 		ApproverID: actor.ID,
+		CostCenter: req.CostCenter,
 	}
 	if err := s.commandBus.Dispatch(WithActor(r.Context(), actor), cmd); err != nil {
 		writeError(w, err)

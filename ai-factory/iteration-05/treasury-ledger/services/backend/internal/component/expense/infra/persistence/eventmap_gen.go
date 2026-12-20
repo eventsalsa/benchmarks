@@ -12,6 +12,7 @@ import (
 	"eventsalsa.dev/store"
 
 	v1 "github.com/eventsalsa/benchmarks/ai-factory/iteration-05/treasury-ledger/services/backend/internal/component/expense/domain/events/v1"
+	v2 "github.com/eventsalsa/benchmarks/ai-factory/iteration-05/treasury-ledger/services/backend/internal/component/expense/domain/events/v2"
 )
 
 // Option is a functional option for configuring event metadata.
@@ -49,6 +50,8 @@ func WithMetadata(metadata []byte) Option {
 func EventTypeOf(e any) (string, error) {
 	switch e.(type) {
 	case v1.ExpenseApproved, *v1.ExpenseApproved:
+		return "ExpenseApproved", nil
+	case v2.ExpenseApproved, *v2.ExpenseApproved:
 		return "ExpenseApproved", nil
 	case v1.ExpenseRejected, *v1.ExpenseRejected:
 		return "ExpenseRejected", nil
@@ -137,6 +140,8 @@ func getEventVersion(e any) int {
 	switch e.(type) {
 	case v1.ExpenseApproved, *v1.ExpenseApproved:
 		return 1
+	case v2.ExpenseApproved, *v2.ExpenseApproved:
+		return 2
 	case v1.ExpenseRejected, *v1.ExpenseRejected:
 		return 1
 	case v1.ExpenseSubmitted, *v1.ExpenseSubmitted:
@@ -182,6 +187,12 @@ func FromESEvent(pe store.PersistedEvent) (any, error) {
 			var e v1.ExpenseApproved
 			if err := json.Unmarshal(pe.Payload, &e); err != nil {
 				return nil, fmt.Errorf("failed to unmarshal ExpenseApproved v1: %w", err)
+			}
+			return v2.Upcast(e), nil
+		case 2:
+			var e v2.ExpenseApproved
+			if err := json.Unmarshal(pe.Payload, &e); err != nil {
+				return nil, fmt.Errorf("failed to unmarshal ExpenseApproved v2: %w", err)
 			}
 			return e, nil
 		default:
@@ -291,6 +302,55 @@ func FromExpenseApprovedV1(pe store.PersistedEvent) (v1.ExpenseApproved, error) 
 	var e v1.ExpenseApproved
 	if err := json.Unmarshal(pe.Payload, &e); err != nil {
 		return v1.ExpenseApproved{}, fmt.Errorf("failed to unmarshal ExpenseApproved v1: %w", err)
+	}
+
+	return e, nil
+}
+
+// ToExpenseApprovedV2 converts a domain event to a store.Event.
+func ToExpenseApprovedV2(streamType string, streamID string, e v2.ExpenseApproved, opts ...Option) (store.Event, error) {
+	options := &eventOptions{}
+	for _, opt := range opts {
+		opt(options)
+	}
+
+	payload, err := json.Marshal(e)
+	if err != nil {
+		return store.Event{}, fmt.Errorf("failed to marshal ExpenseApproved: %w", err)
+	}
+
+	metadata := options.metadata
+	if metadata == nil {
+		metadata = []byte("{}")
+	}
+
+	return store.Event{
+		StreamType:   streamType,
+		StreamID:     streamID,
+		EventType:    "ExpenseApproved",
+		EventVersion: 2,
+		EventID:      uuid.New(),
+		Payload:      payload,
+		Metadata:     metadata,
+		CausationID:  options.causationID,
+		TraceID:      options.traceID,
+		CreatedAt:    time.Now(),
+	}, nil
+}
+
+// FromExpenseApprovedV2 converts a persisted event to a domain event.
+// Returns an error if the event type or version doesn't match.
+func FromExpenseApprovedV2(pe store.PersistedEvent) (v2.ExpenseApproved, error) {
+	if pe.EventType != "ExpenseApproved" {
+		return v2.ExpenseApproved{}, fmt.Errorf("expected event type ExpenseApproved, got %s", pe.EventType)
+	}
+	if pe.EventVersion != 2 {
+		return v2.ExpenseApproved{}, fmt.Errorf("expected event version 2, got %d", pe.EventVersion)
+	}
+
+	var e v2.ExpenseApproved
+	if err := json.Unmarshal(pe.Payload, &e); err != nil {
+		return v2.ExpenseApproved{}, fmt.Errorf("failed to unmarshal ExpenseApproved v2: %w", err)
 	}
 
 	return e, nil

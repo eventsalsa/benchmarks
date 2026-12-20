@@ -25,5 +25,6 @@ func isDomainRejection(err error) bool {
 		errors.Is(err, domain.ErrPayoutAlreadyFailed) ||
 		errors.Is(err, domain.ErrEmptyBankReference) ||
 		errors.Is(err, domain.ErrPayoutAlreadySucceeded) ||
-		errors.Is(err, domain.ErrEmptyFailureReason)
+		errors.Is(err, domain.ErrEmptyFailureReason) ||
+		errors.Is(err, domain.ErrInvalidCostCenter)
 }
