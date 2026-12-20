@@ -1,0 +1,14 @@
+syntax = "proto3";
+
+package triage.v1;
+
+option go_package = "github.com/eventsalsa/clinic-queue/services/backend/internal/component/triage/public/events;events";
+
+import "google/protobuf/timestamp.proto";
+
+message PatientTriagedV1 {
+  string ticket_id = 1;
+  string patient_id = 2;
+  string priority = 3;
+  google.protobuf.Timestamp assessed_at = 4;
+}

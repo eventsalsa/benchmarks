@@ -1,0 +1,12 @@
+scenario "walk-in-care" {
+  flow triage.CheckInPatient by Receptionist -> succeeded {
+    reaches triage.PatientCheckedIn
+  }
+  flow triage.AssessTriage by Nurse -> succeeded {
+    reaches triage.PatientTriaged, consultation.ConsultationStarted
+    publishes triage.integration.patient_triaged.v1
+  }
+  flow consultation.CompleteConsultation by Physician -> succeeded {
+    reaches consultation.ConsultationCompleted
+  }
+}

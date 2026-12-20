@@ -1,0 +1,3 @@
+scenario "assess-before-check-in-rejected" {
+  flow triage.AssessTriage by Nurse -> rejected
+}

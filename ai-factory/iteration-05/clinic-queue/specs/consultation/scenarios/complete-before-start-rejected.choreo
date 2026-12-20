@@ -1,0 +1,3 @@
+scenario "complete-before-start-rejected" {
+  flow consultation.CompleteConsultation by Physician -> rejected
+}

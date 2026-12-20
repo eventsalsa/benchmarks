@@ -1,0 +1,5 @@
+scenario "erase-patient-contact" {
+  flow triage.ErasePatientContact by Receptionist -> succeeded {
+    reaches triage.PatientContactErased
+  }
+}

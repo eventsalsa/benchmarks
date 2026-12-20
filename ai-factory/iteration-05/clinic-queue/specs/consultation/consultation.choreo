@@ -1,0 +1,66 @@
+context consultation {
+  aggregate Consultation
+
+  projection consultations {
+    table "consultations"
+    delivery inline
+    operation "upsert"
+    on ConsultationStarted, ConsultationHandedOver, ConsultationCompleted
+  }
+
+  event ConsultationStarted v1 frozen {
+    aggregate Consultation
+    fields {
+      consultation_id: uuid
+      ticket_id: uuid
+      patient_id: uuid
+      priority: string
+      started_at: timestamp
+    }
+  }
+
+  event ConsultationCompleted v1 frozen {
+    aggregate Consultation
+    fields {
+      consultation_id: uuid
+      physician_id: string
+      disposition: string
+      completed_at: timestamp
+    }
+  }
+
+  event ConsultationHandedOver v1 frozen {
+    aggregate Consultation
+    fields {
+      consultation_id: uuid
+      from_physician_id: string
+      to_physician_id: string
+      reason: string
+      handed_over_at: timestamp
+    }
+  }
+
+  command StartConsultation {
+    aggregate Consultation
+    rejects "invalid consultation start"
+    emits ConsultationStarted
+  }
+
+  command HandOverConsultation public by Physician {
+    aggregate Consultation
+    rejects "consultation not started", "consultation already completed", "invalid handover"
+    emits ConsultationHandedOver
+  }
+
+  command CompleteConsultation public by Physician {
+    aggregate Consultation
+    rejects "consultation not started", "consultation already completed", "invalid disposition or physician"
+    emits ConsultationCompleted
+  }
+
+  policy TriagedPatientPolicy {
+    on contract triage.integration.patient_triaged.v1 via "PatientTriaged Inbound ACL" {
+      dispatches StartConsultation
+    }
+  }
+}

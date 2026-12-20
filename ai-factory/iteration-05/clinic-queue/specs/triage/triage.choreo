@@ -1,0 +1,75 @@
+context triage {
+  aggregate TriageTicket
+
+  projection triage_queue {
+    table "triage_queue"
+    delivery inline
+    operation "upsert"
+    on PatientCheckedIn, PatientTriaged, PatientContactErased
+  }
+
+  contract triage.integration.patient_triaged.v1 {
+    fields {
+      ticket_id: uuid
+      patient_id: uuid
+      priority: string
+      assessed_at: timestamp
+    }
+  }
+
+  event PatientCheckedIn v1 frozen {
+    aggregate TriageTicket
+    fields {
+      ticket_id: uuid
+      patient_id: uuid
+      patient_name: string
+      contact_phone: string @encrypt(erasable, by: patient_id)
+      complaint: string
+      checked_in_at: timestamp
+    }
+  }
+
+  event PatientTriaged v1 frozen {
+    aggregate TriageTicket
+    fields {
+      ticket_id: uuid
+      patient_id: uuid
+      priority: string
+      heart_rate_bpm: int64
+      temperature_c10: int64
+      assessed_by: string
+      assessed_at: timestamp
+    }
+  }
+
+  event PatientContactErased v1 frozen {
+    aggregate TriageTicket
+    fields {
+      ticket_id: uuid
+      patient_id: uuid
+      erased_at: timestamp
+    }
+  }
+
+  command CheckInPatient public by Receptionist {
+    aggregate TriageTicket
+    rejects "missing ticket_id, patient_id, patient_name, contact_phone, or complaint", "ticket already checked in with different patient or complaint", "patient contact already erased"
+    emits PatientCheckedIn
+  }
+
+  command AssessTriage public by Nurse {
+    aggregate TriageTicket
+    rejects "ticket not checked in", "ticket already triaged", "invalid priority or vitals"
+    emits PatientTriaged
+  }
+
+  command ErasePatientContact public by Receptionist {
+    aggregate TriageTicket
+    rejects "ticket not checked in", "invalid erasure timestamp"
+    emits PatientContactErased
+  }
+
+  on PatientTriaged {
+    publishes triage.integration.patient_triaged.v1 via "PatientTriaged Outbound ACL"
+  }
+}
