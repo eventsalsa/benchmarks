@@ -1,0 +1,17 @@
+syntax = "proto3";
+
+package expense.v1;
+
+import "google/protobuf/timestamp.proto";
+
+option go_package = "github.com/eventsalsa/benchmarks/ai-factory/iteration-05/treasury-ledger/services/backend/internal/component/expense/public/events;expenseevents";
+
+// ExpenseApprovedV1 is the immutable published contract for expense.integration.expense_approved.v1.
+message ExpenseApprovedV1 {
+  string expense_id = 1;
+  string employee_id = 2;
+  string approver_id = 3;
+  string currency = 4;
+  int64 total_cents = 5;
+  google.protobuf.Timestamp approved_at = 6;
+}

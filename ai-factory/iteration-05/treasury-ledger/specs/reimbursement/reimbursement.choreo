@@ -1,0 +1,86 @@
+context reimbursement {
+  aggregate Reimbursement
+
+  projection reimbursement_summaries {
+    table "reimbursement.reimbursement_summaries"
+    delivery inline
+    operation "upsert"
+    on PayoutRequested, PayoutSucceeded, PayoutFailed
+  }
+
+  event PayoutRequested v1 frozen {
+    aggregate Reimbursement
+    fields {
+      reimbursement_id: uuid
+      expense_id: uuid
+      employee_id: uuid
+      currency: string
+      amount_cents: int64
+      requested_at: timestamp
+    }
+  }
+
+  event PayoutRequested v2 frozen upcasts v1 {
+    aggregate Reimbursement
+    fields {
+      reimbursement_id: uuid
+      expense_id: uuid
+      employee_id: uuid
+      currency: string
+      amount_cents: int64
+      cost_center: string
+      requested_at: timestamp
+    }
+  }
+
+  event PayoutSucceeded v1 frozen {
+    aggregate Reimbursement
+    fields {
+      reimbursement_id: uuid
+      expense_id: uuid
+      bank_reference: string
+      settled_at: timestamp
+    }
+  }
+
+  event PayoutFailed v1 frozen {
+    aggregate Reimbursement
+    fields {
+      reimbursement_id: uuid
+      expense_id: uuid
+      failure_reason: string
+      failed_at: timestamp
+    }
+  }
+
+  command RequestPayout {
+    aggregate Reimbursement
+    rejects "invalid amount", "invalid currency", "invalid cost center"
+    emits PayoutRequested
+  }
+
+  command MarkPayoutSucceeded {
+    aggregate Reimbursement
+    rejects "payout not found", "payout already failed", "empty bank reference"
+    emits PayoutSucceeded
+  }
+
+  command MarkPayoutFailed {
+    aggregate Reimbursement
+    rejects "payout not found", "payout already succeeded", "empty failure reason"
+    emits PayoutFailed
+  }
+
+  policy ExpenseApprovedPolicy {
+    on contract expense.integration.expense_approved.v2 via "ExpenseApproved Inbound ACL" {
+      dispatches RequestPayout
+    }
+  }
+
+  policy BankPayoutPolicy {
+    on PayoutRequested {
+      calls BankPayoutGateway via "BankPayoutGateway Transfer ACL"
+      dispatches MarkPayoutSucceeded, MarkPayoutFailed
+    }
+  }
+}
