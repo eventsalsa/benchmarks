@@ -1,0 +1,77 @@
+scenario "catalog-and-checkout" {
+  flow lending.CatalogCopy by Librarian -> succeeded {
+    reaches lending.CopyCataloged
+  }
+  flow lending.CheckoutCopy by Patron -> succeeded {
+    reaches lending.LoanCheckedOut
+  }
+}
+
+scenario "return-copy-good" {
+  flow lending.CatalogCopy by Librarian -> succeeded {
+    reaches lending.CopyCataloged
+  }
+  flow lending.CheckoutCopy by Patron -> succeeded {
+    reaches lending.LoanCheckedOut
+  }
+  flow lending.ReturnCopy by Patron -> succeeded {
+    reaches lending.LoanReturned, lending.CopyRestocked
+    publishes lending.integration.loan_returned.v1
+  }
+}
+
+scenario "return-copy-damaged" {
+  flow lending.CatalogCopy by Librarian -> succeeded {
+    reaches lending.CopyCataloged
+  }
+  flow lending.CheckoutCopy by Patron -> succeeded {
+    reaches lending.LoanCheckedOut
+  }
+  flow lending.ReturnCopy by Patron -> succeeded {
+    reaches lending.LoanReturned, lending.CopyQuarantined
+    publishes lending.integration.loan_returned.v1
+  }
+}
+
+scenario "clear-damaged-copy" {
+  flow lending.CatalogCopy by Librarian -> succeeded {
+    reaches lending.CopyCataloged
+  }
+  flow lending.CheckoutCopy by Patron -> succeeded {
+    reaches lending.LoanCheckedOut
+  }
+  flow lending.ReturnCopy by Patron -> succeeded {
+    reaches lending.LoanReturned, lending.CopyQuarantined
+    publishes lending.integration.loan_returned.v1
+  }
+  flow lending.ClearDamagedCopy by Librarian -> succeeded {
+    reaches lending.DamagedCopyCleared
+  }
+  flow lending.CheckoutCopy by Patron -> succeeded {
+    reaches lending.LoanCheckedOut
+  }
+}
+
+scenario "duplicate-return-noop" {
+  flow lending.CatalogCopy by Librarian -> succeeded {
+    reaches lending.CopyCataloged
+  }
+  flow lending.CheckoutCopy by Patron -> succeeded {
+    reaches lending.LoanCheckedOut
+  }
+  flow lending.ReturnCopy by Patron -> succeeded {
+    reaches lending.LoanReturned, lending.CopyRestocked
+    publishes lending.integration.loan_returned.v1
+  }
+  flow lending.ReturnCopy by Patron -> noop
+}
+
+scenario "checkout-unavailable-rejected" {
+  flow lending.CatalogCopy by Librarian -> succeeded {
+    reaches lending.CopyCataloged
+  }
+  flow lending.CheckoutCopy by Patron -> succeeded {
+    reaches lending.LoanCheckedOut
+  }
+  flow lending.CheckoutCopy by Patron -> rejected
+}
