@@ -1,0 +1,119 @@
+context lending {
+  aggregate LoanCopy
+
+  projection catalog_copies {
+    table "lending.catalog_copies"
+    delivery inline
+    operation "upsert"
+    on CopyCataloged, LoanCheckedOut, LoanReturned, CopyRestocked, CopyQuarantined
+  }
+
+  contract lending.integration.loan_returned.v1 {
+    name "Loan Returned v1"
+    fields {
+      copy_id: string
+      loan_id: string
+      returned_by: string
+      condition: string
+      returned_at: string
+    }
+  }
+
+  event CopyCataloged v1 frozen {
+    aggregate LoanCopy
+    fields {
+      copy_id: string
+      isbn: string
+      title: string
+      cataloged_by: string
+      cataloged_at: string
+    }
+  }
+
+  event LoanCheckedOut v1 frozen {
+    aggregate LoanCopy
+    fields {
+      copy_id: string
+      loan_id: string
+      patron_id: string
+      checked_out_at: string
+      due_at: string
+    }
+  }
+
+  event LoanReturned v1 frozen {
+    aggregate LoanCopy
+    fields {
+      copy_id: string
+      loan_id: string
+      returned_by: string
+      condition: string
+      returned_at: string
+    }
+  }
+
+  event CopyRestocked v1 frozen {
+    aggregate LoanCopy
+    fields {
+      copy_id: string
+      loan_id: string
+      restocked_at: string
+    }
+  }
+
+  event CopyQuarantined v1 frozen {
+    aggregate LoanCopy
+    fields {
+      copy_id: string
+      loan_id: string
+      reason: string
+      quarantined_at: string
+    }
+  }
+
+  command CatalogCopy public by Librarian {
+    aggregate LoanCopy
+    rejects "invalid copy metadata", "copy already cataloged"
+    emits CopyCataloged
+  }
+
+  command CheckoutCopy public by Patron {
+    aggregate LoanCopy
+    rejects "copy not found", "copy not available", "invalid loan request"
+    emits LoanCheckedOut
+  }
+
+  command ReturnCopy public by Patron {
+    aggregate LoanCopy
+    rejects "copy not found", "loan not active", "invalid return condition"
+    emits LoanReturned
+  }
+
+  command DeskReturnCopy public by Librarian {
+    aggregate LoanCopy
+    rejects "copy not found", "loan not active", "invalid return condition"
+    emits LoanReturned
+  }
+
+  command RestockCopy {
+    aggregate LoanCopy
+    rejects "copy not found", "copy not pending disposition"
+    emits CopyRestocked
+  }
+
+  command QuarantineDamagedCopy {
+    aggregate LoanCopy
+    rejects "copy not found", "copy not pending disposition"
+    emits CopyQuarantined
+  }
+
+  on LoanReturned {
+    publishes lending.integration.loan_returned.v1 via "LoanReturned Outbound ACL"
+  }
+
+  policy ReturnDispositionPolicy {
+    on LoanReturned {
+      dispatches RestockCopy, QuarantineDamagedCopy
+    }
+  }
+}

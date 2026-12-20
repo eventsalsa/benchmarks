@@ -1,0 +1,50 @@
+version: 3
+allow:
+  depOnAnyVendor: false
+excludeFiles:
+  - _test\.go$
+
+components:
+  lending/domain:
+    in: internal/component/lending/domain/**
+  lending/public:
+    in: internal/component/lending/public/**
+  lending/infra:
+    in: internal/component/lending/infra/**
+  delivery:
+    in: internal/delivery/**
+  bootstrap:
+    in: internal/bootstrap/**
+  migrations:
+    in: migrations/**
+  entrypoints:
+    in: cmd/**
+
+deps:
+  lending/domain:
+    mayDependOn:
+      - lending/domain
+  lending/infra:
+    mayDependOn:
+      - lending/domain
+      - lending/public
+      - lending/infra
+    anyVendorDeps: true
+  delivery:
+    mayDependOn:
+      - lending/public
+    anyVendorDeps: true
+  bootstrap:
+    mayDependOn:
+      - lending/domain
+      - lending/public
+      - lending/infra
+      - delivery
+      - migrations
+    anyVendorDeps: true
+  entrypoints:
+    mayDependOn:
+      - bootstrap
+      - delivery
+      - lending/public
+    anyVendorDeps: true
