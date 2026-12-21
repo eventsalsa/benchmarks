@@ -1,0 +1,5 @@
+scenario "patient-visit" {
+  flow reception.RegisterPatient by Receptionist -> succeeded {
+    reaches reception.PatientRegistered
+  }
+}

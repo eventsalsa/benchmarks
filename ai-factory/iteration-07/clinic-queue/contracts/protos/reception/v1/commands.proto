@@ -1,0 +1,89 @@
+syntax = "proto3";
+
+package reception.v1;
+
+option go_package = "github.com/eventsalsa/benchmarks/clinic-queue/services/backend/internal/component/reception/public;public";
+
+import "google/protobuf/timestamp.proto";
+
+message RegisterPatient {
+  string patient_id = 1;
+  string full_name = 2;
+  string contact_phone = 3;
+  google.protobuf.Timestamp registered_at = 4;
+}
+
+message UpdatePatientContact {
+  string patient_id = 1;
+  string contact_phone = 2;
+  google.protobuf.Timestamp updated_at = 3;
+}
+
+message ErasePatient {
+  string patient_id = 1;
+  google.protobuf.Timestamp erased_at = 2;
+}
+
+message CheckInPatient {
+  string entry_id = 1;
+  string patient_id = 2;
+  string priority = 3;
+  string visit_reason = 4;
+  google.protobuf.Timestamp checked_in_at = 5;
+}
+
+message CallNextPatient {
+  string entry_id = 1;
+  string room = 2;
+  google.protobuf.Timestamp called_at = 3;
+}
+
+message CancelQueueEntry {
+  string entry_id = 1;
+  string reason_code = 2;
+  google.protobuf.Timestamp cancelled_at = 3;
+}
+
+message MarkNoShow {
+  string entry_id = 1;
+  google.protobuf.Timestamp marked_at = 2;
+}
+
+message IssueKioskTokenRequest {
+  string kiosk_id = 1;
+}
+
+message IssueKioskTokenResponse {
+  string kiosk_id = 1;
+  string token = 2;
+  int32 key_version = 3;
+}
+
+message RotateKioskTokenRequest {
+  string kiosk_id = 1;
+}
+
+message RotateKioskTokenResponse {
+  string kiosk_id = 1;
+  string token = 2;
+  int32 key_version = 3;
+}
+
+message GetKioskTokenRequest {
+  string kiosk_id = 1;
+}
+
+message GetKioskTokenResponse {
+  string kiosk_id = 1;
+  string token = 2;
+  int32 key_version = 3;
+}
+
+message RevokeKioskTokenRequest {
+  string kiosk_id = 1;
+}
+
+message RevokeKioskTokenResponse {
+  string kiosk_id = 1;
+  bool revoked = 2;
+}

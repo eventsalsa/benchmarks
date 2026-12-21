@@ -1,0 +1,41 @@
+scenario "start-consultation" {
+  flow consultation.StartConsultation by Clinician -> succeeded {
+    reaches consultation.ConsultationStarted
+  }
+}
+
+scenario "start-consultation-noop" {
+  flow consultation.StartConsultation by Clinician -> noop
+}
+
+scenario "start-consultation-rejected" {
+  flow consultation.StartConsultation by Clinician -> rejected
+}
+
+scenario "record-clinical-note" {
+  flow consultation.RecordClinicalNote by Clinician -> succeeded {
+    reaches consultation.ClinicalNoteRecorded
+  }
+}
+
+scenario "record-clinical-note-noop" {
+  flow consultation.RecordClinicalNote by Clinician -> noop
+}
+
+scenario "record-clinical-note-rejected" {
+  flow consultation.RecordClinicalNote by Clinician -> rejected
+}
+
+scenario "complete-consultation" {
+  flow consultation.CompleteConsultation by Clinician -> succeeded {
+    reaches consultation.ConsultationCompleted
+  }
+}
+
+scenario "complete-consultation-noop" {
+  flow consultation.CompleteConsultation by Clinician -> noop
+}
+
+scenario "complete-consultation-rejected" {
+  flow consultation.CompleteConsultation by Clinician -> rejected
+}
