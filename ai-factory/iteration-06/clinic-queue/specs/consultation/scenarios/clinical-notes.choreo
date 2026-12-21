@@ -1,0 +1,3 @@
+scenario "consultation-notes-rejected" {
+  flow consultation.RecordClinicalNotes by Clinician -> rejected
+}

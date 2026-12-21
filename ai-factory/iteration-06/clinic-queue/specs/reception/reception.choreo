@@ -1,0 +1,75 @@
+context reception {
+  aggregate Patient {
+    snapshot every 10
+  }
+
+  aggregate ClinicQueue {
+    snapshot every 10
+  }
+
+  projection patient_directory {
+    delivery inline
+    on PatientRegistered
+  }
+
+  projection queue_board {
+    delivery inline
+    on PatientCheckedIn, PatientCalled
+  }
+
+  contract reception.integration.patient_called.v1
+
+  event PatientRegistered v1 frozen {
+    aggregate Patient
+    fields {
+      patient_id: uuid
+      full_name: string @encrypt(erasable)
+      email: string @encrypt(erasable)
+      phone: string @encrypt(erasable)
+      registered_at: timestamp
+    }
+  }
+
+  event PatientCheckedIn v1 frozen {
+    aggregate ClinicQueue
+    fields {
+      clinic_id: uuid
+      visit_id: uuid
+      patient_id: uuid
+      checked_in_at: timestamp
+    }
+  }
+
+  event PatientCalled v1 frozen {
+    aggregate ClinicQueue
+    fields {
+      clinic_id: uuid
+      visit_id: uuid
+      patient_id: uuid
+      room: string
+      called_at: timestamp
+    }
+  }
+
+  command RegisterPatient public by Receptionist {
+    aggregate Patient
+    rejects "missing patient details", "duplicate patient contact", "patient already registered"
+    emits PatientRegistered
+  }
+
+  command CheckInPatient public by Receptionist {
+    aggregate ClinicQueue
+    rejects "invalid check-in", "unknown patient"
+    emits PatientCheckedIn
+  }
+
+  command CallNextPatient public by Receptionist {
+    aggregate ClinicQueue
+    rejects "invalid room", "queue is empty"
+    emits PatientCalled
+  }
+
+  on PatientCalled {
+    publishes reception.integration.patient_called.v1 via "PatientCalled Outbound ACL"
+  }
+}

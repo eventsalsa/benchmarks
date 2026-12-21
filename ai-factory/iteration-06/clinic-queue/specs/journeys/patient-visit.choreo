@@ -1,0 +1,16 @@
+scenario "patient-visit-idempotent-checkin" {
+  flow reception.RegisterPatient by Receptionist -> succeeded {
+    reaches reception.PatientRegistered
+  }
+  flow reception.CheckInPatient by Receptionist -> succeeded {
+    reaches reception.PatientCheckedIn
+  }
+  flow reception.CheckInPatient by Receptionist -> noop
+  flow reception.CallNextPatient by Receptionist -> succeeded {
+    reaches reception.PatientCalled, consultation.ConsultationOpened
+    publishes reception.integration.patient_called.v1
+  }
+  flow consultation.RecordClinicalNotes by Clinician -> succeeded {
+    reaches consultation.ClinicalNotesRecorded
+  }
+}

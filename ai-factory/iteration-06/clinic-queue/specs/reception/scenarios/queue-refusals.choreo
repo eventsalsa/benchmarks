@@ -1,0 +1,7 @@
+scenario "check-in-unknown-patient-rejected" {
+  flow reception.CheckInPatient by Receptionist -> rejected
+}
+
+scenario "call-empty-queue-rejected" {
+  flow reception.CallNextPatient by Receptionist -> rejected
+}
