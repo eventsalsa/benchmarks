@@ -1,0 +1,18 @@
+scenario "overdue-return-notifies-reservation" {
+  flow lending.RegisterCopy by Librarian -> succeeded {
+    reaches lending.CopyRegistered
+    publishes lending.integration.copy_registered.v1
+  }
+  flow lending.CheckoutCopy by Patron -> succeeded {
+    reaches lending.CopyCheckedOut
+    publishes lending.integration.copy_checked_out.v1
+  }
+  flow lending.ReserveCopy by Patron -> succeeded {
+    reaches lending.CopyReserved
+    publishes lending.integration.copy_reserved.v1
+  }
+  flow lending.ReturnCopy by Patron -> succeeded {
+    reaches lending.LoanReturned, lending.LateFeeAssessed, lending.ReservationReady
+    publishes lending.integration.loan_returned.v1, lending.integration.late_fee_assessed.v1, lending.integration.reservation_ready.v1
+  }
+}

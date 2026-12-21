@@ -35,3 +35,25 @@ message LateFeeAssessed {
   int64 amount_cents = 5;
   string assessed_at = 6;
 }
+
+message CopyReserved {
+  string copy_id = 1;
+  string reservation_id = 2;
+  string patron_id = 3;
+  int64 queue_position = 4;
+  string reserved_at = 5;
+}
+
+message ReservationCancelled {
+  string copy_id = 1;
+  string reservation_id = 2;
+  string patron_id = 3;
+  string cancelled_at = 4;
+}
+
+message ReservationReady {
+  string copy_id = 1;
+  string reservation_id = 2;
+  string patron_id = 3;
+  string ready_at = 4;
+}

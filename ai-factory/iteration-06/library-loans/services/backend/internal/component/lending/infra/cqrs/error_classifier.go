@@ -44,6 +44,18 @@ func mapDomainError(err error) error {
 		return public.ErrInvalidReturn
 	case errors.Is(err, domain.ErrLoanNotActive):
 		return public.ErrLoanNotActive
+	case errors.Is(err, domain.ErrCopyReservedByOther):
+		return public.ErrCopyReservedByOther
+	case errors.Is(err, domain.ErrInvalidReservation):
+		return public.ErrInvalidReservation
+	case errors.Is(err, domain.ErrPatronAlreadyHoldsLoan):
+		return public.ErrPatronAlreadyHoldsLoan
+	case errors.Is(err, domain.ErrInvalidReservationID):
+		return public.ErrInvalidReservationID
+	case errors.Is(err, domain.ErrReservationNotFound):
+		return public.ErrReservationNotFound
+	case errors.Is(err, domain.ErrReservationNotOwned):
+		return public.ErrReservationNotOwned
 	default:
 		return nil
 	}

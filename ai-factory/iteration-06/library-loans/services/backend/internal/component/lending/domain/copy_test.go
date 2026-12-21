@@ -57,6 +57,52 @@ func validReturnCmd(returnedAt time.Time) ReturnCopy {
 	return ReturnCopy{CopyID: "copy-1", LoanID: "loan-1", ReturnedAt: returnedAt}
 }
 
+func copyReservedEvent(reservationID, patronID string, queuePosition int64, reservedAt time.Time) eventsv1.CopyReserved {
+	return eventsv1.CopyReserved{
+		CopyID:        "copy-1",
+		ReservationID: reservationID,
+		PatronID:      patronID,
+		QueuePosition: queuePosition,
+		ReservedAt:    formatEventTime(reservedAt),
+	}
+}
+
+func reservationReadyEvent(reservationID, patronID string, readyAt time.Time) eventsv1.ReservationReady {
+	return eventsv1.ReservationReady{
+		CopyID:        "copy-1",
+		ReservationID: reservationID,
+		PatronID:      patronID,
+		ReadyAt:       formatEventTime(readyAt),
+	}
+}
+
+func reservationCancelledEvent(reservationID, patronID string, cancelledAt time.Time) eventsv1.ReservationCancelled {
+	return eventsv1.ReservationCancelled{
+		CopyID:        "copy-1",
+		ReservationID: reservationID,
+		PatronID:      patronID,
+		CancelledAt:   formatEventTime(cancelledAt),
+	}
+}
+
+func validReserveCmd(reservationID, patronID string, reservedAt time.Time) ReserveCopy {
+	return ReserveCopy{
+		CopyID:        "copy-1",
+		ReservationID: reservationID,
+		PatronID:      patronID,
+		ReservedAt:    reservedAt,
+	}
+}
+
+func validCancelCmd(reservationID, patronID string, cancelledAt time.Time) CancelReservation {
+	return CancelReservation{
+		CopyID:        "copy-1",
+		ReservationID: reservationID,
+		PatronID:      patronID,
+		CancelledAt:   cancelledAt,
+	}
+}
+
 // Rule 1: RegisterCopy requires non-empty copy_id, title, and isbn, plus non-zero registered_at.
 func TestRule01_RegisterCopyValidation(t *testing.T) {
 	t.Run("missing copy_id", func(t *testing.T) {
@@ -182,12 +228,69 @@ func TestRule05_CheckoutCopyUnknownCopy(t *testing.T) {
 		ThenErrorIs(ErrCopyNotFound)
 }
 
-// Rule 6: CheckoutCopy succeeds only when the copy status is available.
+// Rule 6: CheckoutCopy allows available copies and reserved copies held for the caller.
 func TestRule06_CheckoutCopyAlreadyCheckedOut(t *testing.T) {
-	newSpec(t).
-		Given(registeredEvent(), checkedOutEvent()).
-		When("copy-1", validCheckoutCmd(), DecideCheckoutCopy).
-		ThenErrorIs(ErrCopyAlreadyCheckedOut)
+	t.Run("checked out copy", func(t *testing.T) {
+		newSpec(t).
+			Given(registeredEvent(), checkedOutEvent()).
+			When("copy-1", validCheckoutCmd(), DecideCheckoutCopy).
+			ThenErrorIs(ErrCopyAlreadyCheckedOut)
+	})
+	t.Run("reserved for another patron", func(t *testing.T) {
+		reservedAt := testCheckedOutAt.Add(10 * time.Minute)
+		returnedAt := testCheckedOutAt.Add(20 * time.Minute)
+		newSpec(t).
+			Given(registeredEvent(), checkedOutEvent(),
+				copyReservedEvent("res-1", "patron-2", 1, reservedAt),
+				eventsv1.LoanReturned{
+					CopyID:     "copy-1",
+					LoanID:     "loan-1",
+					PatronID:   "patron-1",
+					ReturnedAt: formatEventTime(returnedAt),
+				},
+				reservationReadyEvent("res-1", "patron-2", returnedAt),
+			).
+			When("copy-1", validCheckoutCmd(), DecideCheckoutCopy).
+			ThenErrorIs(ErrCopyReservedByOther)
+	})
+	t.Run("reserved for caller succeeds and fulfills reservation", func(t *testing.T) {
+		reservedAt := testCheckedOutAt.Add(10 * time.Minute)
+		returnedAt := testCheckedOutAt.Add(20 * time.Minute)
+		cmd := validCheckoutCmd()
+		cmd.LoanID = "loan-2"
+		cmd.PatronID = "patron-2"
+		cmd.CheckedOutAt = returnedAt.Add(time.Minute)
+		cmd.DueAt = cmd.CheckedOutAt.Add(48 * time.Hour)
+		want := eventsv1.CopyCheckedOut{
+			CopyID:       cmd.CopyID,
+			LoanID:       cmd.LoanID,
+			PatronID:     cmd.PatronID,
+			CheckedOutAt: formatEventTime(cmd.CheckedOutAt),
+			DueAt:        formatEventTime(cmd.DueAt),
+		}
+		newSpec(t).
+			Given(registeredEvent(), checkedOutEvent(),
+				copyReservedEvent("res-1", "patron-2", 1, reservedAt),
+				eventsv1.LoanReturned{
+					CopyID:     "copy-1",
+					LoanID:     "loan-1",
+					PatronID:   "patron-1",
+					ReturnedAt: formatEventTime(returnedAt),
+				},
+				reservationReadyEvent("res-1", "patron-2", returnedAt),
+			).
+			When("copy-1", cmd, DecideCheckoutCopy).
+			Then(want).
+			ThenState(func(state Copy) {
+				if state.Status != CopyStatusCheckedOut || state.ActiveLoanID != "loan-2" {
+					t.Fatalf("expected checked_out with loan-2, got %+v", state)
+				}
+				reservation := state.Reservations["res-1"]
+				if reservation.Status != ReservationStatusFulfilled || !reservation.FulfilledAt.Equal(cmd.CheckedOutAt) {
+					t.Fatalf("expected fulfilled reservation, got %+v", reservation)
+				}
+			})
+	})
 }
 
 // Rule 7: A successful CheckoutCopy transitions to checked_out and records the active loan.
@@ -351,6 +454,75 @@ func TestRule13_ReturnCopyOnTime(t *testing.T) {
 			When("copy-1", validReturnCmd(testCheckedOutAt), DecideReturnCopy).
 			Then(want)
 	})
+	t.Run("waiting reservation becomes ready", func(t *testing.T) {
+		reservedAt := testCheckedOutAt.Add(30 * time.Minute)
+		returnedAt := testDueAt.Add(-time.Hour)
+		wantReturned := eventsv1.LoanReturned{
+			CopyID:     "copy-1",
+			LoanID:     "loan-1",
+			PatronID:   "patron-1",
+			ReturnedAt: formatEventTime(returnedAt),
+			Overdue:    false,
+		}
+		wantReady := reservationReadyEvent("res-1", "patron-2", returnedAt)
+		newSpec(t).
+			Given(registeredEvent(), checkedOutEvent(), copyReservedEvent("res-1", "patron-2", 1, reservedAt)).
+			When("copy-1", validReturnCmd(returnedAt), DecideReturnCopy).
+			Then(wantReturned, wantReady).
+			ThenState(func(state Copy) {
+				if state.Status != CopyStatusReserved || state.ActiveLoanID != "" {
+					t.Fatalf("expected reserved copy without active loan, got %+v", state)
+				}
+				reservation := state.Reservations["res-1"]
+				if reservation.Status != ReservationStatusReady || !reservation.ReadyAt.Equal(returnedAt) {
+					t.Fatalf("expected ready reservation, got %+v", reservation)
+				}
+			})
+	})
+	t.Run("FIFO selects earliest reserved_at", func(t *testing.T) {
+		base := testCheckedOutAt.Add(30 * time.Minute)
+		returnedAt := testDueAt.Add(-time.Hour)
+		wantReturned := eventsv1.LoanReturned{
+			CopyID:     "copy-1",
+			LoanID:     "loan-1",
+			PatronID:   "patron-1",
+			ReturnedAt: formatEventTime(returnedAt),
+			Overdue:    false,
+		}
+		newSpec(t).
+			Given(registeredEvent(), checkedOutEvent(),
+				copyReservedEvent("res-1", "patron-2", 1, base),
+				copyReservedEvent("res-2", "patron-3", 2, base.Add(-10*time.Minute)),
+			).
+			When("copy-1", validReturnCmd(returnedAt), DecideReturnCopy).
+			Then(wantReturned, reservationReadyEvent("res-2", "patron-3", returnedAt)).
+			ThenState(func(state Copy) {
+				if state.Reservations["res-1"].Status != ReservationStatusWaiting {
+					t.Fatalf("expected res-1 to remain waiting, got %+v", state.Reservations["res-1"])
+				}
+				if state.Reservations["res-2"].Status != ReservationStatusReady {
+					t.Fatalf("expected res-2 to become ready, got %+v", state.Reservations["res-2"])
+				}
+			})
+	})
+	t.Run("FIFO ties break by reservation_id", func(t *testing.T) {
+		reservedAt := testCheckedOutAt.Add(30 * time.Minute)
+		returnedAt := testDueAt.Add(-time.Hour)
+		wantReturned := eventsv1.LoanReturned{
+			CopyID:     "copy-1",
+			LoanID:     "loan-1",
+			PatronID:   "patron-1",
+			ReturnedAt: formatEventTime(returnedAt),
+			Overdue:    false,
+		}
+		newSpec(t).
+			Given(registeredEvent(), checkedOutEvent(),
+				copyReservedEvent("res-b", "patron-2", 1, reservedAt),
+				copyReservedEvent("res-a", "patron-3", 2, reservedAt),
+			).
+			When("copy-1", validReturnCmd(returnedAt), DecideReturnCopy).
+			Then(wantReturned, reservationReadyEvent("res-a", "patron-3", returnedAt))
+	})
 }
 
 // Rule 14: Overdue return computes ceiling days, assesses 150 cents per day, and emits both events.
@@ -397,4 +569,37 @@ func TestRule14_ReturnCopyOverdue(t *testing.T) {
 				})
 		})
 	}
+	t.Run("overdue with waiting reservation orders LateFeeAssessed before ReservationReady", func(t *testing.T) {
+		reservedAt := testCheckedOutAt.Add(30 * time.Minute)
+		returnedAt := testDueAt.Add(5 * time.Hour)
+		wantReturned := eventsv1.LoanReturned{
+			CopyID:     "copy-1",
+			LoanID:     "loan-1",
+			PatronID:   "patron-1",
+			ReturnedAt: formatEventTime(returnedAt),
+			Overdue:    true,
+		}
+		wantFee := eventsv1.LateFeeAssessed{
+			CopyID:      "copy-1",
+			LoanID:      "loan-1",
+			PatronID:    "patron-1",
+			DaysOverdue: 1,
+			AmountCents: 150,
+			AssessedAt:  formatEventTime(returnedAt),
+		}
+		wantReady := reservationReadyEvent("res-1", "patron-2", returnedAt)
+		newSpec(t).
+			Given(registeredEvent(), checkedOutEvent(), copyReservedEvent("res-1", "patron-2", 1, reservedAt)).
+			When("copy-1", validReturnCmd(returnedAt), DecideReturnCopy).
+			Then(wantReturned, wantFee, wantReady).
+			ThenState(func(state Copy) {
+				if state.Status != CopyStatusReserved || state.ActiveLoanID != "" {
+					t.Fatalf("expected reserved copy without active loan, got %+v", state)
+				}
+				reservation := state.Reservations["res-1"]
+				if reservation.Status != ReservationStatusReady || !reservation.ReadyAt.Equal(returnedAt) {
+					t.Fatalf("expected ready reservation, got %+v", reservation)
+				}
+			})
+	})
 }

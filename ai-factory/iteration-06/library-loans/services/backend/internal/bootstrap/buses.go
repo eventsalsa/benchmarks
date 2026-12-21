@@ -4,6 +4,8 @@ import (
 	"errors"
 	"time"
 
+	"github.com/google/uuid"
+
 	"eventsalsa.dev/cqrs/command"
 	cqrspersistence "eventsalsa.dev/cqrs/persistence"
 	"eventsalsa.dev/cqrs/query"
@@ -26,7 +28,7 @@ func NewCommandBus(inner ...command.Middleware) (*command.Bus, error) {
 		MaxBackoff:  50 * time.Millisecond,
 	})
 	middlewares := []command.Middleware{
-		command.ObservabilityMiddleware(),
+		command.ObservabilityMiddleware(command.WithIDGenerator(uuid.NewString)),
 		command.DisallowNestedCommandMiddleware(),
 	}
 	// Inner middleware (including test trace instrumentation) wraps retries so

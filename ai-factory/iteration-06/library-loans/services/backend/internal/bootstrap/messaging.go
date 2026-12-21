@@ -16,6 +16,7 @@ func buildRouter(
 	pool *pgxpool.Pool,
 	catalogStore subscribers.CatalogViewsStore,
 	lateFeesStore subscribers.LateFeesStore,
+	reservationsStore subscribers.ReservationsViewStore,
 	opts *appOptions,
 ) (*message.Router, *gochannel.GoChannel, error) {
 	publisher := gochannel.NewGoChannel(gochannel.Config{
@@ -40,9 +41,16 @@ func buildRouter(
 	addHandler("catalog_views.copy_registered", publicevents.TopicCopyRegistered, catalogSubscriber.HandleCopyRegistered)
 	addHandler("catalog_views.copy_checked_out", publicevents.TopicCopyCheckedOut, catalogSubscriber.HandleCopyCheckedOut)
 	addHandler("catalog_views.loan_returned", publicevents.TopicLoanReturned, catalogSubscriber.HandleLoanReturned)
+	addHandler("catalog_views.reservation_ready", publicevents.TopicReservationReady, catalogSubscriber.HandleReservationReady)
+	addHandler("catalog_views.reservation_cancelled", publicevents.TopicReservationCancelled, catalogSubscriber.HandleReservationCancelled)
 
 	lateFeesSubscriber := subscribers.NewLateFeesSubscriber(lateFeesStore)
 	addHandler("late_fees.late_fee_assessed", publicevents.TopicLateFeeAssessed, lateFeesSubscriber.HandleLateFeeAssessed)
+
+	reservationsSubscriber := subscribers.NewReservationsViewSubscriber(reservationsStore)
+	addHandler("reservations_view.copy_reserved", publicevents.TopicCopyReserved, reservationsSubscriber.HandleCopyReserved)
+	addHandler("reservations_view.reservation_cancelled", publicevents.TopicReservationCancelled, reservationsSubscriber.HandleReservationCancelled)
+	addHandler("reservations_view.reservation_ready", publicevents.TopicReservationReady, reservationsSubscriber.HandleReservationReady)
 
 	dlqHandler := opts.dlqHandler
 	if dlqHandler == nil {

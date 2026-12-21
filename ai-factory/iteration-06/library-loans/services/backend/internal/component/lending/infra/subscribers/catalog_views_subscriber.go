@@ -19,6 +19,8 @@ type CatalogViewsStore interface {
 	ApplyCopyRegistered(ctx context.Context, event *publicevents.CopyRegistered, aggregateVersion int64) error
 	ApplyCopyCheckedOut(ctx context.Context, event *publicevents.CopyCheckedOut, aggregateVersion int64) error
 	ApplyLoanReturned(ctx context.Context, event *publicevents.LoanReturned, aggregateVersion int64) error
+	ApplyReservationReady(ctx context.Context, event *publicevents.ReservationReady, aggregateVersion int64) error
+	ApplyReservationCancelled(ctx context.Context, event *publicevents.ReservationCancelled, aggregateVersion int64) error
 }
 
 type CatalogViewsSubscriber struct {
@@ -72,6 +74,36 @@ func (s *CatalogViewsSubscriber) HandleLoanReturned(msg *message.Message) error 
 		return err
 	}
 	return s.store.ApplyLoanReturned(msg.Context(), event, version)
+}
+
+func (s *CatalogViewsSubscriber) HandleReservationReady(msg *message.Message) error {
+	event := &publicevents.ReservationReady{}
+	if err := proto.Unmarshal(msg.Payload, event); err != nil {
+		return Permanent(fmt.Errorf("decode ReservationReady: %w", err))
+	}
+	if event.GetCopyId() == "" || event.GetReservationId() == "" {
+		return Permanent(errors.New("ReservationReady missing identifiers"))
+	}
+	version, err := aggregateVersionFromMessage(msg)
+	if err != nil {
+		return err
+	}
+	return s.store.ApplyReservationReady(msg.Context(), event, version)
+}
+
+func (s *CatalogViewsSubscriber) HandleReservationCancelled(msg *message.Message) error {
+	event := &publicevents.ReservationCancelled{}
+	if err := proto.Unmarshal(msg.Payload, event); err != nil {
+		return Permanent(fmt.Errorf("decode ReservationCancelled: %w", err))
+	}
+	if event.GetCopyId() == "" || event.GetReservationId() == "" {
+		return Permanent(errors.New("ReservationCancelled missing identifiers"))
+	}
+	version, err := aggregateVersionFromMessage(msg)
+	if err != nil {
+		return err
+	}
+	return s.store.ApplyReservationCancelled(msg.Context(), event, version)
 }
 
 func aggregateVersionFromMessage(msg *message.Message) (int64, error) {

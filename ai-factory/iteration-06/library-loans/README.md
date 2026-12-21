@@ -54,7 +54,10 @@ choreo diff -base ./specs -head /tmp/i6-wave1-trace.json
 All endpoints require `Authorization: Bearer <token>` and `X-Actor-Role: librarian|patron` with `X-Actor-ID`. The development token defaults to `dev-token` and is configured with `LENDING_AUTH_TOKEN`.
 
 - `POST /v1/copies` (librarian): register a copy.
-- `POST /v1/copies/{copyID}/checkout` (patron): check out an available copy.
+- `POST /v1/copies/{copyID}/checkout` (patron): check out an available copy or a reservation ready for that patron.
 - `POST /v1/copies/{copyID}/return` (patron): return an active loan.
+- `POST /v1/copies/{copyID}/reservations` (patron): reserve a copy for pickup.
+- `DELETE /v1/copies/{copyID}/reservations/{reservationID}` (patron): cancel a reservation.
 - `GET /v1/copies`, `GET /v1/copies/{copyID}`: read the catalog projection.
 - `GET /v1/late-fees`, `GET /v1/late-fees/{loanID}`: read assessed late fees.
+- `GET /v1/reservations`, `GET /v1/reservations/{reservationID}`: read the reservation projection.

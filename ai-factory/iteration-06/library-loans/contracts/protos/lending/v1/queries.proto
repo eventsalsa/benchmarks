@@ -31,3 +31,18 @@ message LateFeeView {
 message LateFeeList {
   repeated LateFeeView late_fees = 1;
 }
+
+message ReservationView {
+  string reservation_id = 1;
+  string copy_id = 2;
+  string patron_id = 3;
+  string status = 4;
+  int64 queue_position = 5;
+  string reserved_at = 6;
+  string ready_at = 7;
+  string cancelled_at = 8;
+}
+
+message ReservationList {
+  repeated ReservationView reservations = 1;
+}

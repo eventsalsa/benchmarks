@@ -17,6 +17,7 @@ import (
 	"eventsalsa.dev/benchmarks/library-loans/services/backend/internal/component/lending/infra/messaging"
 	lendingpersistence "eventsalsa.dev/benchmarks/library-loans/services/backend/internal/component/lending/infra/persistence"
 	"eventsalsa.dev/benchmarks/library-loans/services/backend/internal/component/lending/infra/projections"
+	"eventsalsa.dev/benchmarks/library-loans/services/backend/internal/component/lending/infra/subscribers"
 )
 
 type Config struct {
@@ -24,11 +25,12 @@ type Config struct {
 }
 
 type appOptions struct {
-	commandMiddlewares []command.Middleware
-	outboxDecorator    func(lendingpersistence.OutboxWriter) lendingpersistence.OutboxWriter
-	handlerWrappers    []messaging.HandlerWrapper
-	dlqHandler         message.NoPublishHandlerFunc
-	logger             watermill.LoggerAdapter
+	commandMiddlewares        []command.Middleware
+	outboxDecorator           func(lendingpersistence.OutboxWriter) lendingpersistence.OutboxWriter
+	reservationsViewDecorator func(subscribers.ReservationsViewStore) subscribers.ReservationsViewStore
+	handlerWrappers           []messaging.HandlerWrapper
+	dlqHandler                message.NoPublishHandlerFunc
+	logger                    watermill.LoggerAdapter
 }
 
 type Option func(*appOptions)
@@ -44,6 +46,14 @@ func WithOutboxWriterDecorator(
 ) Option {
 	return func(opts *appOptions) {
 		opts.outboxDecorator = decorator
+	}
+}
+
+func WithReservationsViewStoreDecorator(
+	decorator func(subscribers.ReservationsViewStore) subscribers.ReservationsViewStore,
+) Option {
+	return func(opts *appOptions) {
+		opts.reservationsViewDecorator = decorator
 	}
 }
 
@@ -121,6 +131,14 @@ func buildApp(pool *pgxpool.Pool, opts *appOptions) (*App, error) {
 	if err != nil {
 		return nil, err
 	}
+	reserveHandler, err := lendingcqrs.NewReserveCopyHandler(adapter)
+	if err != nil {
+		return nil, err
+	}
+	cancelReservationHandler, err := lendingcqrs.NewCancelReservationHandler(adapter)
+	if err != nil {
+		return nil, err
+	}
 	if err := command.Register(commandBus, registerHandler); err != nil {
 		return nil, err
 	}
@@ -130,6 +148,12 @@ func buildApp(pool *pgxpool.Pool, opts *appOptions) (*App, error) {
 	if err := command.Register(commandBus, returnHandler); err != nil {
 		return nil, err
 	}
+	if err := command.Register(commandBus, reserveHandler); err != nil {
+		return nil, err
+	}
+	if err := command.Register(commandBus, cancelReservationHandler); err != nil {
+		return nil, err
+	}
 
 	queryBus, err := NewQueryBus()
 	if err != nil {
@@ -137,6 +161,7 @@ func buildApp(pool *pgxpool.Pool, opts *appOptions) (*App, error) {
 	}
 	catalogReadQueries := lendingpersistence.NewCatalogReadQueries(pool)
 	lateFeeReadQueries := lendingpersistence.NewLateFeeReadQueries(pool)
+	reservationReadQueries := lendingpersistence.NewReservationReadQueries(pool)
 	if err := query.Register(queryBus, lendingcqrs.NewListCatalogCopiesHandler(catalogReadQueries)); err != nil {
 		return nil, err
 	}
@@ -149,10 +174,20 @@ func buildApp(pool *pgxpool.Pool, opts *appOptions) (*App, error) {
 	if err := query.Register(queryBus, lendingcqrs.NewGetLateFeeHandler(lateFeeReadQueries)); err != nil {
 		return nil, err
 	}
+	if err := query.Register(queryBus, lendingcqrs.NewListReservationsHandler(reservationReadQueries)); err != nil {
+		return nil, err
+	}
+	if err := query.Register(queryBus, lendingcqrs.NewGetReservationHandler(reservationReadQueries)); err != nil {
+		return nil, err
+	}
 
 	catalogStore := projections.NewCatalogViewsStore(pool)
 	lateFeesStore := projections.NewLateFeesStore(pool)
-	router, publisher, err := buildRouter(opts.logger, pool, catalogStore, lateFeesStore, opts)
+	var reservationsViewStore subscribers.ReservationsViewStore = projections.NewReservationsViewStore(pool)
+	if opts.reservationsViewDecorator != nil {
+		reservationsViewStore = opts.reservationsViewDecorator(reservationsViewStore)
+	}
+	router, publisher, err := buildRouter(opts.logger, pool, catalogStore, lateFeesStore, reservationsViewStore, opts)
 	if err != nil {
 		return nil, err
 	}

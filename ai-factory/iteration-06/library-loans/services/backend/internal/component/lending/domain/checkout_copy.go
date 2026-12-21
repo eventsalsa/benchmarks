@@ -31,7 +31,16 @@ func DecideCheckoutCopy(state Copy, cmd CheckoutCopy) ([]Event, error) {
 	if state.Status == CopyStatusUnknown {
 		return nil, ErrCopyNotFound
 	}
-	if state.Status != CopyStatusAvailable {
+	if state.Status == CopyStatusCheckedOut {
+		return nil, ErrCopyAlreadyCheckedOut
+	}
+	if state.Status == CopyStatusReserved {
+		head, ok := headReadyReservation(state)
+		if !ok || head.PatronID != cmd.PatronID {
+			return nil, ErrCopyReservedByOther
+		}
+	}
+	if state.Status != CopyStatusAvailable && state.Status != CopyStatusReserved {
 		return nil, ErrCopyAlreadyCheckedOut
 	}
 	return []Event{eventsv1.CopyCheckedOut{

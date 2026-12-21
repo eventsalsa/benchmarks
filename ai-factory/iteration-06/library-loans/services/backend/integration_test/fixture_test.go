@@ -29,6 +29,7 @@ import (
 	"eventsalsa.dev/benchmarks/library-loans/services/backend/internal/component/lending/domain"
 	"eventsalsa.dev/benchmarks/library-loans/services/backend/internal/component/lending/infra/messaging"
 	lendingpersistence "eventsalsa.dev/benchmarks/library-loans/services/backend/internal/component/lending/infra/persistence"
+	"eventsalsa.dev/benchmarks/library-loans/services/backend/internal/component/lending/infra/subscribers"
 	publicevents "eventsalsa.dev/benchmarks/library-loans/services/backend/internal/component/lending/public/events"
 	httpdelivery "eventsalsa.dev/benchmarks/library-loans/services/backend/internal/delivery/http"
 )
@@ -111,6 +112,9 @@ func runTestMain(m *testing.M) (int, error) {
 		bootstrap.WithCommandMiddleware(testTraceCommandMiddleware(rec)),
 		bootstrap.WithOutboxWriterDecorator(func(inner lendingpersistence.OutboxWriter) lendingpersistence.OutboxWriter {
 			return &tracedOutboxWriter{inner: inner}
+		}),
+		bootstrap.WithReservationsViewStoreDecorator(func(inner subscribers.ReservationsViewStore) subscribers.ReservationsViewStore {
+			return &tracedReservationsViewStore{inner: inner, rec: rec}
 		}),
 		bootstrap.WithHandlerWrapper(testTraceHandlerWrapper(rec)),
 		bootstrap.WithDLQHandler(func(msg *message.Message) error {
@@ -307,17 +311,76 @@ func integrationContractFor(eventName string) (topic, displayName string, ok boo
 		return publicevents.TopicLoanReturned, "Loan Returned v1", true
 	case "LateFeeAssessed":
 		return publicevents.TopicLateFeeAssessed, "Late Fee Assessed v1", true
+	case "CopyReserved":
+		return publicevents.TopicCopyReserved, "Copy Reserved v1", true
+	case "ReservationCancelled":
+		return publicevents.TopicReservationCancelled, "Reservation Cancelled v1", true
+	case "ReservationReady":
+		return publicevents.TopicReservationReady, "Reservation Ready v1", true
 	default:
 		return "", "", false
 	}
 }
 
+type tracedReservationsViewStore struct {
+	inner subscribers.ReservationsViewStore
+	rec   *choreo.Recorder
+}
+
+var _ subscribers.ReservationsViewStore = (*tracedReservationsViewStore)(nil)
+
+func (s *tracedReservationsViewStore) ApplyCopyReserved(
+	ctx context.Context,
+	event *publicevents.CopyReserved,
+	aggregateVersion int64,
+) error {
+	if err := s.inner.ApplyCopyReserved(ctx, event, aggregateVersion); err != nil {
+		return err
+	}
+	recordReservationsProjection(ctx, s.rec)
+	return nil
+}
+
+func (s *tracedReservationsViewStore) ApplyReservationReady(
+	ctx context.Context,
+	event *publicevents.ReservationReady,
+	aggregateVersion int64,
+) error {
+	if err := s.inner.ApplyReservationReady(ctx, event, aggregateVersion); err != nil {
+		return err
+	}
+	recordReservationsProjection(ctx, s.rec)
+	return nil
+}
+
+func (s *tracedReservationsViewStore) ApplyReservationCancelled(
+	ctx context.Context,
+	event *publicevents.ReservationCancelled,
+	aggregateVersion int64,
+) error {
+	if err := s.inner.ApplyReservationCancelled(ctx, event, aggregateVersion); err != nil {
+		return err
+	}
+	recordReservationsProjection(ctx, s.rec)
+	return nil
+}
+
+func recordReservationsProjection(ctx context.Context, rec *choreo.Recorder) {
+	state, ok := choreo.TraceStateFromContext(ctx)
+	if !ok || state.CurrentStepID == "" {
+		return
+	}
+	choreotrace.RecordProjectionUpdate(ctx, rec, "lending", choreotrace.ProjectionStep{
+		Name:      "reservations_view",
+		ReadModel: "lending.reservations_view",
+		Operation: "upsert",
+		Delivery:  choreo.DeliveryAsync,
+	})
+}
+
 func testTraceHandlerWrapper(rec *choreo.Recorder) messaging.HandlerWrapper {
 	return func(handlerName, _ string, next message.NoPublishHandlerFunc) message.NoPublishHandlerFunc {
-		step, ok := projectionStepFor(handlerName)
-		if !ok {
-			return next
-		}
+		step, recordStep := projectionStepFor(handlerName)
 		return func(msg *message.Message) error {
 			raw := msg.Metadata.Get(traceStateKey)
 			if raw == "" {
@@ -332,7 +395,9 @@ func testTraceHandlerWrapper(rec *choreo.Recorder) messaging.HandlerWrapper {
 			if err := next(msg); err != nil {
 				return err
 			}
-			choreotrace.RecordProjectionUpdate(ctx, rec, "lending", step)
+			if recordStep {
+				choreotrace.RecordProjectionUpdate(ctx, rec, "lending", step)
+			}
 			return nil
 		}
 	}
@@ -404,7 +469,7 @@ func resetDB(t *testing.T) {
 
 		if _, err := tx.Exec(
 			ctx,
-			`TRUNCATE TABLE lending.watermill_outbox, lending.copies, lending.loans, lending.catalog_views, lending.late_fees RESTART IDENTITY`,
+			`TRUNCATE TABLE lending.watermill_outbox, lending.reservations, lending.loans, lending.copies, lending.catalog_cancelled_reservations, lending.catalog_views, lending.late_fees, lending.reservations_view RESTART IDENTITY`,
 		); err != nil {
 			return fmt.Errorf("truncate domain tables: %w", err)
 		}

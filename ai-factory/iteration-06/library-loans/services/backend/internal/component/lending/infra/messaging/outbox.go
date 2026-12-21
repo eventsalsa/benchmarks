@@ -166,6 +166,28 @@ func marshalIntegrationEvent(event domain.Event) (string, proto.Message, error) 
 			AmountCents: typed.AmountCents,
 			AssessedAt:  typed.AssessedAt,
 		}, nil
+	case eventsv1.CopyReserved:
+		return publicevents.TopicCopyReserved, &publicevents.CopyReserved{
+			CopyId:        typed.CopyID,
+			ReservationId: typed.ReservationID,
+			PatronId:      typed.PatronID,
+			QueuePosition: typed.QueuePosition,
+			ReservedAt:    typed.ReservedAt,
+		}, nil
+	case eventsv1.ReservationCancelled:
+		return publicevents.TopicReservationCancelled, &publicevents.ReservationCancelled{
+			CopyId:        typed.CopyID,
+			ReservationId: typed.ReservationID,
+			PatronId:      typed.PatronID,
+			CancelledAt:   typed.CancelledAt,
+		}, nil
+	case eventsv1.ReservationReady:
+		return publicevents.TopicReservationReady, &publicevents.ReservationReady{
+			CopyId:        typed.CopyID,
+			ReservationId: typed.ReservationID,
+			PatronId:      typed.PatronID,
+			ReadyAt:       typed.ReadyAt,
+		}, nil
 	default:
 		return "", nil, fmt.Errorf("unsupported domain event %T", event)
 	}

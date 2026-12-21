@@ -5,7 +5,7 @@ context lending {
     table "lending.catalog_views"
     delivery async
     operation "upsert"
-    on CopyRegistered, CopyCheckedOut, LoanReturned
+    on CopyRegistered, CopyCheckedOut, LoanReturned, ReservationReady, ReservationCancelled
   }
 
   projection late_fees {
@@ -13,6 +13,13 @@ context lending {
     delivery async
     operation "upsert"
     on LateFeeAssessed
+  }
+
+  projection reservations_view {
+    table "lending.reservations_view"
+    delivery async
+    operation "upsert"
+    on CopyReserved, ReservationCancelled, ReservationReady
   }
 
   contract lending.integration.copy_registered.v1 {
@@ -56,6 +63,37 @@ context lending {
       days_overdue: int64
       amount_cents: int64
       assessed_at: string
+    }
+  }
+
+  contract lending.integration.copy_reserved.v1 {
+    name "Copy Reserved v1"
+    fields {
+      copy_id: string
+      reservation_id: string
+      patron_id: string
+      queue_position: int64
+      reserved_at: string
+    }
+  }
+
+  contract lending.integration.reservation_cancelled.v1 {
+    name "Reservation Cancelled v1"
+    fields {
+      copy_id: string
+      reservation_id: string
+      patron_id: string
+      cancelled_at: string
+    }
+  }
+
+  contract lending.integration.reservation_ready.v1 {
+    name "Reservation Ready v1"
+    fields {
+      copy_id: string
+      reservation_id: string
+      patron_id: string
+      ready_at: string
     }
   }
 
@@ -103,6 +141,37 @@ context lending {
     }
   }
 
+  event CopyReserved v1 frozen {
+    aggregate Copy
+    fields {
+      copy_id: string
+      reservation_id: string
+      patron_id: string
+      queue_position: int64
+      reserved_at: string
+    }
+  }
+
+  event ReservationCancelled v1 frozen {
+    aggregate Copy
+    fields {
+      copy_id: string
+      reservation_id: string
+      patron_id: string
+      cancelled_at: string
+    }
+  }
+
+  event ReservationReady v1 frozen {
+    aggregate Copy
+    fields {
+      copy_id: string
+      reservation_id: string
+      patron_id: string
+      ready_at: string
+    }
+  }
+
   command RegisterCopy public by Librarian {
     aggregate Copy
     rejects "invalid copy details", "copy already registered"
@@ -111,14 +180,26 @@ context lending {
 
   command CheckoutCopy public by Patron {
     aggregate Copy
-    rejects "copy not found", "copy already checked out", "invalid loan duration"
+    rejects "copy not found", "copy already checked out", "copy reserved for another patron", "invalid loan duration"
     emits CopyCheckedOut
   }
 
   command ReturnCopy public by Patron {
     aggregate Copy
     rejects "copy not found", "invalid loan id", "loan not active for copy"
-    emits LoanReturned, LateFeeAssessed
+    emits LoanReturned, LateFeeAssessed, ReservationReady
+  }
+
+  command ReserveCopy public by Patron {
+    aggregate Copy
+    rejects "copy not found", "invalid reservation", "patron already holds loan"
+    emits CopyReserved
+  }
+
+  command CancelReservation public by Patron {
+    aggregate Copy
+    rejects "copy not found", "invalid reservation id", "reservation not found", "reservation not owned"
+    emits ReservationCancelled
   }
 
   on CopyRegistered {
@@ -135,5 +216,17 @@ context lending {
 
   on LateFeeAssessed {
     publishes lending.integration.late_fee_assessed.v1 via "LateFeeAssessed Outbound ACL"
+  }
+
+  on CopyReserved {
+    publishes lending.integration.copy_reserved.v1 via "CopyReserved Outbound ACL"
+  }
+
+  on ReservationCancelled {
+    publishes lending.integration.reservation_cancelled.v1 via "ReservationCancelled Outbound ACL"
+  }
+
+  on ReservationReady {
+    publishes lending.integration.reservation_ready.v1 via "ReservationReady Outbound ACL"
   }
 }

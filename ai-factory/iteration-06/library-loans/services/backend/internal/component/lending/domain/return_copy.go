@@ -45,23 +45,33 @@ func DecideReturnCopy(state Copy, cmd ReturnCopy) ([]Event, error) {
 		PatronID:   active.PatronID,
 		ReturnedAt: formatEventTime(cmd.ReturnedAt),
 	}
+	var events []Event
 	if !cmd.ReturnedAt.After(active.DueAt) {
-		return []Event{returned}, nil
+		events = []Event{returned}
+	} else {
+		daysOverdue := overdueDays(cmd.ReturnedAt, active.DueAt)
+		returned.Overdue = true
+		events = []Event{
+			returned,
+			eventsv1.LateFeeAssessed{
+				CopyID:      cmd.CopyID,
+				LoanID:      cmd.LoanID,
+				PatronID:    active.PatronID,
+				DaysOverdue: daysOverdue,
+				AmountCents: daysOverdue * lateFeePerDayCents,
+				AssessedAt:  formatEventTime(cmd.ReturnedAt),
+			},
+		}
 	}
-
-	daysOverdue := overdueDays(cmd.ReturnedAt, active.DueAt)
-	returned.Overdue = true
-	return []Event{
-		returned,
-		eventsv1.LateFeeAssessed{
-			CopyID:      cmd.CopyID,
-			LoanID:      cmd.LoanID,
-			PatronID:    active.PatronID,
-			DaysOverdue: daysOverdue,
-			AmountCents: daysOverdue * lateFeePerDayCents,
-			AssessedAt:  formatEventTime(cmd.ReturnedAt),
-		},
-	}, nil
+	if head, ok := headWaitingReservation(state); ok {
+		events = append(events, eventsv1.ReservationReady{
+			CopyID:        cmd.CopyID,
+			ReservationID: head.ReservationID,
+			PatronID:      head.PatronID,
+			ReadyAt:       formatEventTime(cmd.ReturnedAt),
+		})
+	}
+	return events, nil
 }
 
 func overdueDays(returnedAt, dueAt time.Time) int64 {
