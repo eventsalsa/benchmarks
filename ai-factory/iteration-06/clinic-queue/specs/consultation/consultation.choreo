@@ -1,0 +1,49 @@
+context consultation {
+  aggregate Consultation {
+    snapshot every 10
+  }
+
+  projection consultation_summaries {
+    delivery inline
+    on ConsultationOpened, ClinicalNotesRecorded
+  }
+
+  event ConsultationOpened v1 frozen {
+    aggregate Consultation
+    fields {
+      consultation_id: uuid
+      visit_id: uuid
+      patient_id: uuid
+      clinic_id: uuid
+      room: string
+      opened_at: timestamp
+    }
+  }
+
+  event ClinicalNotesRecorded v1 frozen {
+    aggregate Consultation
+    fields {
+      consultation_id: uuid
+      patient_id: uuid
+      notes: string @encrypt(erasable, by: patient_id)
+      recorded_at: timestamp
+    }
+  }
+
+  command OpenConsultation {
+    aggregate Consultation
+    emits ConsultationOpened
+  }
+
+  command RecordClinicalNotes public by Clinician {
+    aggregate Consultation
+    rejects "consultation not found", "missing clinical notes", "patient key destroyed"
+    emits ClinicalNotesRecorded
+  }
+
+  policy PatientCalledPolicy {
+    on contract reception.integration.patient_called.v1 via "PatientCalled Inbound ACL" {
+      dispatches OpenConsultation
+    }
+  }
+}

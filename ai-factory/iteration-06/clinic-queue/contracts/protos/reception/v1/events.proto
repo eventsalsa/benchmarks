@@ -1,0 +1,18 @@
+syntax = "proto3";
+
+package reception.v1;
+
+option go_package = "clinicqueue/internal/component/reception/public/events;events";
+
+import "google/protobuf/timestamp.proto";
+
+// PatientCalledV1 is the reception.integration.patient_called.v1 integration
+// contract. It contains only opaque identifiers and room metadata; no patient
+// personal information is carried across the boundary.
+message PatientCalledV1 {
+  string clinic_id = 1;
+  string visit_id = 2;
+  string patient_id = 3;
+  string room = 4;
+  google.protobuf.Timestamp called_at = 5;
+}

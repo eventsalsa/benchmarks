@@ -1,0 +1,16 @@
+scenario "kiosk-token-revoke-and-reissue" {
+  flow reception.IssueKioskToken by Receptionist -> succeeded {
+    reaches reception.KioskTokenIssued
+  }
+  flow reception.RevokeKioskToken by Receptionist -> succeeded {
+    reaches reception.KioskTokenRevoked
+  }
+  flow reception.RevokeKioskToken by Receptionist -> noop
+  flow reception.IssueKioskToken by Receptionist -> succeeded {
+    reaches reception.KioskTokenIssued
+  }
+}
+
+scenario "revoke-missing-kiosk-rejected" {
+  flow reception.RevokeKioskToken by Receptionist -> rejected
+}

@@ -1,0 +1,9 @@
+scenario "register-patient" {
+  flow reception.RegisterPatient by Receptionist -> succeeded {
+    reaches reception.PatientRegistered
+  }
+}
+
+scenario "register-patient-rejected" {
+  flow reception.RegisterPatient by Receptionist -> rejected
+}

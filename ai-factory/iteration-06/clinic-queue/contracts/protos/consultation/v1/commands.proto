@@ -1,0 +1,14 @@
+syntax = "proto3";
+
+package consultation.v1;
+
+option go_package = "clinicqueue/internal/component/consultation/public/commands;commands";
+
+import "google/protobuf/timestamp.proto";
+
+// RecordClinicalNotes records encrypted clinical notes for an opened consultation.
+message RecordClinicalNotes {
+  string consultation_id = 1;
+  string notes = 2;
+  google.protobuf.Timestamp recorded_at = 3;
+}

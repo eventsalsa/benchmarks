@@ -1,0 +1,50 @@
+syntax = "proto3";
+
+package reception.v1;
+
+option go_package = "clinicqueue/internal/component/reception/public/commands;commands";
+
+import "google/protobuf/timestamp.proto";
+
+// RegisterPatient registers a new patient at the reception desk.
+message RegisterPatient {
+  string patient_id = 1;
+  string full_name = 2;
+  string email = 3;
+  string phone = 4;
+  google.protobuf.Timestamp registered_at = 5;
+}
+
+// CheckInPatient adds a registered patient visit to a clinic waiting queue.
+message CheckInPatient {
+  string clinic_id = 1;
+  string visit_id = 2;
+  string patient_id = 3;
+  google.protobuf.Timestamp checked_in_at = 4;
+}
+
+// CallNextPatient calls the earliest waiting visit in a clinic queue into a room.
+message CallNextPatient {
+  string clinic_id = 1;
+  string room = 2;
+  google.protobuf.Timestamp called_at = 3;
+}
+
+// ErasePatient erases a registered patient's sensitive PII.
+message ErasePatient {
+  string patient_id = 1;
+  google.protobuf.Timestamp erased_at = 2;
+}
+
+// IssueKioskToken issues or rotates a reusable check-in kiosk token.
+message IssueKioskToken {
+  string kiosk_id = 1;
+  string token_secret = 2;
+  google.protobuf.Timestamp issued_at = 3;
+}
+
+// RevokeKioskToken revokes an active kiosk token session.
+message RevokeKioskToken {
+  string kiosk_id = 1;
+  google.protobuf.Timestamp revoked_at = 2;
+}

@@ -1,0 +1,30 @@
+syntax = "proto3";
+
+package consultation.v1;
+
+option go_package = "clinicqueue/internal/component/consultation/public/queries;queries";
+
+import "google/protobuf/timestamp.proto";
+
+// Consultation is the read model view of a consultation and its clinical notes.
+message Consultation {
+  string consultation_id = 1;
+  string visit_id = 2;
+  string patient_id = 3;
+  string clinic_id = 4;
+  string room = 5;
+  string status = 6;
+  string notes = 7;
+  int64 version = 8;
+  google.protobuf.Timestamp opened_at = 9;
+  google.protobuf.Timestamp notes_recorded_at = 10;
+}
+
+// GetConsultation looks up a consultation by identifier.
+message GetConsultation {
+  string consultation_id = 1;
+}
+
+message GetConsultationResponse {
+  Consultation consultation = 1;
+}
