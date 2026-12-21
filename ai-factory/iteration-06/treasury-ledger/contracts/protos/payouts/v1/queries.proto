@@ -1,0 +1,25 @@
+syntax = "proto3";
+
+package payouts.v1;
+
+option go_package = "github.com/eventsalsa/benchmarks/ai-factory/iteration-06/treasury-ledger/services/backend/internal/component/payouts/public/queries;queries";
+
+message GetPayout {
+  string payout_id = 1;
+}
+
+message PayoutLedgerEntry {
+  string payout_id = 1;
+  string expense_id = 2;
+  string employee_id = 3;
+  int64 amount_cents = 4;
+  string currency = 5;
+  string status = 6;
+  string gateway_ref = 7;
+  string reason = 8;
+  string queued_at = 9;
+  string executed_at = 10;
+  string failed_at = 11;
+  int64 version = 12;
+  string cost_center = 13;
+}

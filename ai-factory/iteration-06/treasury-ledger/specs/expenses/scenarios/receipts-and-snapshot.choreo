@@ -1,0 +1,13 @@
+scenario "expense-receipts-snapshot" {
+  flow expenses.SubmitExpense by Employee -> succeeded {
+    reaches expenses.ExpenseSubmitted
+  }
+  flow expenses.AttachReceipt by Employee -> succeeded {
+    reaches expenses.ExpenseReceiptAttached
+  }
+  flow expenses.ApproveExpense by Approver -> succeeded {
+    reaches expenses.ExpenseApproved, payouts.PayoutQueued, payouts.PayoutExecuted
+    publishes expenses.integration.expense_approved.v2
+    calls BankPayoutGateway
+  }
+}

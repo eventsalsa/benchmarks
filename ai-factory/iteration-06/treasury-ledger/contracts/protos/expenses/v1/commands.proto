@@ -1,0 +1,32 @@
+syntax = "proto3";
+
+package expenses.v1;
+
+option go_package = "github.com/eventsalsa/benchmarks/ai-factory/iteration-06/treasury-ledger/services/backend/internal/component/expenses/public/commands;commands";
+
+message SubmitExpense {
+  string expense_id = 1;
+  string employee_id = 2;
+  int64 amount_cents = 3;
+  string currency = 4;
+  string description = 5;
+}
+
+message AttachReceipt {
+  string expense_id = 1;
+  string employee_id = 2;
+  string receipt_id = 3;
+  string filename = 4;
+}
+
+message ApproveExpense {
+  string expense_id = 1;
+  string approver_id = 2;
+  string cost_center = 3;
+}
+
+message RejectExpense {
+  string expense_id = 1;
+  string approver_id = 2;
+  string reason = 3;
+}

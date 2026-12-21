@@ -1,0 +1,92 @@
+context payouts {
+  aggregate Payout
+
+  projection payout_ledger {
+    table "payouts.payout_ledger"
+    delivery async
+    operation "upsert"
+    on PayoutQueued, PayoutExecuted, PayoutFailed
+  }
+
+  event PayoutQueued v1 frozen {
+    aggregate Payout
+    fields {
+      payout_id: string
+      expense_id: string
+      employee_id: string
+      amount_cents: int64
+      currency: string
+      queued_at: string
+    }
+  }
+
+  event PayoutQueued v2 frozen upcasts v1 {
+    aggregate Payout
+    fields {
+      payout_id: string
+      expense_id: string
+      employee_id: string
+      amount_cents: int64
+      currency: string
+      cost_center: string
+      queued_at: string
+    }
+  }
+
+  event PayoutExecuted v1 frozen {
+    aggregate Payout
+    fields {
+      payout_id: string
+      expense_id: string
+      gateway_ref: string
+      executed_at: string
+    }
+  }
+
+  event PayoutFailed v1 frozen {
+    aggregate Payout
+    fields {
+      payout_id: string
+      expense_id: string
+      reason: string
+      failed_at: string
+    }
+  }
+
+  command QueuePayout {
+    aggregate Payout
+    rejects "invalid payout id", "invalid expense id", "invalid employee id", "amount must be positive", "unsupported currency"
+    emits PayoutQueued
+  }
+
+  command RecordPayoutExecuted {
+    aggregate Payout
+    rejects "payout not found", "payout already executed", "payout already failed", "gateway reference required"
+    emits PayoutExecuted
+  }
+
+  command RecordPayoutFailed {
+    aggregate Payout
+    rejects "payout not found", "payout already executed", "payout already failed", "failure reason required"
+    emits PayoutFailed
+  }
+
+  command RetryPayout public by FinanceOperator {
+    aggregate Payout
+    rejects "payout not found"
+    emits PayoutQueued
+  }
+
+  policy ExpenseApprovedPayoutPolicy {
+    on contract expenses.integration.expense_approved.v2 via "ExpenseApproved v2 Inbound ACL" {
+      dispatches QueuePayout
+    }
+  }
+
+  policy BankPayoutPolicy {
+    on PayoutQueued {
+      calls BankPayoutGateway via "BankPayoutGateway Outbound ACL"
+      dispatches RecordPayoutExecuted, RecordPayoutFailed
+    }
+  }
+}
