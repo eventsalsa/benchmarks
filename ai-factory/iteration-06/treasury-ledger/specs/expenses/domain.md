@@ -1,0 +1,13 @@
+# Expenses Domain Rules
+
+1. `SubmitExpense` requires a non-empty `expense_id`, non-empty `employee_id`, strictly positive `amount_cents` (`> 0`), supported ISO-4217 currency (`USD`, `EUR`, or `GBP`), and non-empty `description`; otherwise it rejects with the corresponding exported sentinel error.
+2. `SubmitExpense` succeeds only for an uninitialized expense stream; submitting the same `expense_id` with identical `employee_id`, `amount_cents`, `currency`, and `description` is an idempotent no-op emitting zero events, while conflicting fields reject with `ErrExpenseAlreadySubmitted`.
+3. `AttachReceipt` requires an existing expense in `Submitted` status, owned by the calling `employee_id`, with non-empty `receipt_id` and non-empty `filename`; otherwise it rejects with `ErrExpenseNotFound`, `ErrExpenseNotPending`, `ErrWrongEmployee`, `ErrInvalidReceiptID`, or `ErrFilenameRequired`.
+4. `AttachReceipt` treats re-attaching an already recorded `receipt_id` on a `Submitted` expense owned by the same `employee_id` as an idempotent no-op emitting zero events.
+5. `ApproveExpense` requires an existing expense and non-empty `approver_id`; it rejects with `ErrExpenseNotFound` if missing, `ErrInvalidApproverID` if empty, `ErrSelfApprovalForbidden` if `approver_id == employee_id`, and `ErrExpenseAlreadyRejected` if the expense is `Rejected`.
+6. `ApproveExpense` is an idempotent no-op emitting zero events when the expense is already `Approved` by the same `approver_id`; when already `Approved` by a different `approver_id`, it rejects with `ErrExpenseAlreadyApproved`.
+7. `RejectExpense` requires an existing expense, non-empty `approver_id`, and non-empty `reason`; it rejects with `ErrExpenseNotFound` if missing, `ErrInvalidApproverID` if empty, `ErrRejectionReasonRequired` if blank, `ErrSelfApprovalForbidden` if `approver_id == employee_id`, and `ErrExpenseAlreadyApproved` if the expense is `Approved`.
+8. `RejectExpense` is an idempotent no-op emitting zero events when the expense is already `Rejected` by the same `approver_id`; when already `Rejected` by a different `approver_id`, it rejects with `ErrExpenseAlreadyRejected`.
+9. The `Expense` aggregate saves a snapshot every 5 committed events (`snapshot every 5`) and replays any tail events after the snapshot deterministically.
+10. The `expense_summaries` read model updates inline inside the command transaction so queries observe committed expense status, receipt count, and decision metadata immediately with zero lag.
+11. Committed `ExpenseApproved` events trigger the outbound relay to publish `expenses.integration.expense_approved.v1` carrying `expense_id`, `employee_id`, `approver_id`, `amount_cents`, `currency`, and RFC3339 `approved_at`.

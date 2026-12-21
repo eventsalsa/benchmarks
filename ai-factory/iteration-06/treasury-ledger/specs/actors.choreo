@@ -1,0 +1,4 @@
+actor Employee
+actor Approver
+actor FinanceOperator
+external BankPayoutGateway

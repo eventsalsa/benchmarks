@@ -1,0 +1,96 @@
+context expenses {
+  aggregate Expense {
+    snapshot every 5
+  }
+
+  projection expense_summaries {
+    table "expenses.expense_summaries"
+    delivery inline
+    operation "upsert"
+    on ExpenseSubmitted, ExpenseReceiptAttached, ExpenseApproved, ExpenseRejected
+  }
+
+  contract expenses.integration.expense_approved.v1 {
+    name "Expense Approved v1"
+    fields {
+      expense_id: string
+      employee_id: string
+      approver_id: string
+      amount_cents: int64
+      currency: string
+      approved_at: string
+    }
+  }
+
+  event ExpenseSubmitted v1 frozen {
+    aggregate Expense
+    fields {
+      expense_id: string
+      employee_id: string
+      amount_cents: int64
+      currency: string
+      description: string
+      submitted_at: string
+    }
+  }
+
+  event ExpenseReceiptAttached v1 frozen {
+    aggregate Expense
+    fields {
+      expense_id: string
+      receipt_id: string
+      filename: string
+      attached_at: string
+    }
+  }
+
+  event ExpenseApproved v1 frozen {
+    aggregate Expense
+    fields {
+      expense_id: string
+      employee_id: string
+      approver_id: string
+      amount_cents: int64
+      currency: string
+      approved_at: string
+    }
+  }
+
+  event ExpenseRejected v1 frozen {
+    aggregate Expense
+    fields {
+      expense_id: string
+      approver_id: string
+      reason: string
+      rejected_at: string
+    }
+  }
+
+  command SubmitExpense public by Employee {
+    aggregate Expense
+    rejects "invalid expense id", "invalid employee id", "amount must be positive", "unsupported currency", "description required", "expense already submitted"
+    emits ExpenseSubmitted
+  }
+
+  command AttachReceipt public by Employee {
+    aggregate Expense
+    rejects "expense not found", "expense not pending", "invalid receipt id", "filename required", "wrong employee"
+    emits ExpenseReceiptAttached
+  }
+
+  command ApproveExpense public by Approver {
+    aggregate Expense
+    rejects "expense not found", "invalid approver id", "self-approval forbidden", "expense already approved", "expense already rejected"
+    emits ExpenseApproved
+  }
+
+  command RejectExpense public by Approver {
+    aggregate Expense
+    rejects "expense not found", "invalid approver id", "self-approval forbidden", "expense already approved", "expense already rejected", "rejection reason required"
+    emits ExpenseRejected
+  }
+
+  on ExpenseApproved {
+    publishes expenses.integration.expense_approved.v1 via "ExpenseApproved Outbound ACL"
+  }
+}

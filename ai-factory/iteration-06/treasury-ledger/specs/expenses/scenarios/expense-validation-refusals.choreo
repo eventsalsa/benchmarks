@@ -1,0 +1,6 @@
+scenario "expense-self-approval-rejected" {
+  flow expenses.SubmitExpense by Employee -> succeeded {
+    reaches expenses.ExpenseSubmitted
+  }
+  flow expenses.ApproveExpense by Approver -> rejected
+}

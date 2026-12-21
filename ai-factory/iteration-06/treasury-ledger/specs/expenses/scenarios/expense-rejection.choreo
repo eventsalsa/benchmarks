@@ -1,0 +1,8 @@
+scenario "expense-rejection" {
+  flow expenses.SubmitExpense by Employee -> succeeded {
+    reaches expenses.ExpenseSubmitted
+  }
+  flow expenses.RejectExpense by Approver -> succeeded {
+    reaches expenses.ExpenseRejected
+  }
+}
