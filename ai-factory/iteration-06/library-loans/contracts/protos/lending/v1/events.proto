@@ -1,0 +1,59 @@
+syntax = "proto3";
+
+package lending.v1;
+
+option go_package = "eventsalsa.dev/benchmarks/library-loans/services/backend/internal/component/lending/public/events;events";
+
+message CopyRegistered {
+  string copy_id = 1;
+  string title = 2;
+  string isbn = 3;
+  string registered_at = 4;
+}
+
+message CopyCheckedOut {
+  string copy_id = 1;
+  string loan_id = 2;
+  string patron_id = 3;
+  string checked_out_at = 4;
+  string due_at = 5;
+}
+
+message LoanReturned {
+  string copy_id = 1;
+  string loan_id = 2;
+  string patron_id = 3;
+  string returned_at = 4;
+  bool overdue = 5;
+}
+
+message LateFeeAssessed {
+  string copy_id = 1;
+  string loan_id = 2;
+  string patron_id = 3;
+  int64 days_overdue = 4;
+  int64 amount_cents = 5;
+  string assessed_at = 6;
+}
+
+message CopyReserved {
+  string copy_id = 1;
+  string reservation_id = 2;
+  string patron_id = 3;
+  int64 queue_position = 4;
+  string reserved_at = 5;
+}
+
+message ReservationCancelled {
+  string copy_id = 1;
+  string reservation_id = 2;
+  string patron_id = 3;
+  string cancelled_at = 4;
+}
+
+message ReservationReady {
+  string copy_id = 1;
+  string reservation_id = 2;
+  string patron_id = 3;
+  string ready_at = 4;
+}

@@ -1,0 +1,48 @@
+syntax = "proto3";
+
+package lending.v1;
+
+option go_package = "eventsalsa.dev/benchmarks/library-loans/services/backend/internal/component/lending/public/queries/v1;queries";
+
+message CatalogCopyView {
+  string copy_id = 1;
+  string title = 2;
+  string isbn = 3;
+  string status = 4;
+  string active_loan_id = 5;
+  string active_patron_id = 6;
+  string due_at = 7;
+  string last_returned_at = 8;
+}
+
+message CatalogCopyList {
+  repeated CatalogCopyView copies = 1;
+}
+
+message LateFeeView {
+  string loan_id = 1;
+  string copy_id = 2;
+  string patron_id = 3;
+  int64 days_overdue = 4;
+  int64 amount_cents = 5;
+  string assessed_at = 6;
+}
+
+message LateFeeList {
+  repeated LateFeeView late_fees = 1;
+}
+
+message ReservationView {
+  string reservation_id = 1;
+  string copy_id = 2;
+  string patron_id = 3;
+  string status = 4;
+  int64 queue_position = 5;
+  string reserved_at = 6;
+  string ready_at = 7;
+  string cancelled_at = 8;
+}
+
+message ReservationList {
+  repeated ReservationView reservations = 1;
+}

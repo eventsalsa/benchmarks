@@ -1,0 +1,16 @@
+scenario "reservation-idempotent-cancel" {
+  flow lending.RegisterCopy by Librarian -> succeeded {
+    reaches lending.CopyRegistered
+    publishes lending.integration.copy_registered.v1
+  }
+  flow lending.ReserveCopy by Patron -> succeeded {
+    reaches lending.CopyReserved
+    publishes lending.integration.copy_reserved.v1
+  }
+  flow lending.ReserveCopy by Patron -> noop
+  flow lending.CancelReservation by Patron -> succeeded {
+    reaches lending.ReservationCancelled
+    publishes lending.integration.reservation_cancelled.v1
+  }
+  flow lending.CancelReservation by Patron -> noop
+}
