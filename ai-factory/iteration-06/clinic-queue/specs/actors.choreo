@@ -1,2 +1,3 @@
 actor Receptionist
 actor Clinician
+actor PrivacyOfficer

@@ -13,7 +13,9 @@
 1. `RecordClinicalNotes` requires the consultation to have been opened previously; otherwise it refuses with `"consultation not found"`.
 2. `RecordClinicalNotes` requires non-empty trimmed `notes`; otherwise it refuses with `"missing clinical notes"`.
 3. `ClinicalNotesRecorded` encrypts `notes` as erasable PII keyed by `patient_id` (using the patient's existing DEK without creating keys in `consultation`).
-4. `consultation_summaries` updates synchronously within the command transaction so opened consultations and recorded clinical notes are immediately readable.
+4. Writing `RecordClinicalNotes` for a patient whose DEK has been destroyed refuses with `"patient key destroyed"` and never resurrects a DEK.
+5. After patient erasure, historical event replays and consultation reads redact `notes` cleanly to `""` while preserving non-PII routing fields.
+6. `consultation_summaries` updates synchronously within the command transaction so opened consultations and recorded clinical notes are immediately readable.
 
 ## Read Freshness SLAs
 

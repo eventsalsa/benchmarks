@@ -2,9 +2,11 @@ package cqrs
 
 import (
 	"context"
+	"errors"
 
 	"github.com/jackc/pgx/v5"
 
+	"eventsalsa.dev/encryption"
 	encryptionpostgres "eventsalsa.dev/encryption/postgres"
 
 	"clinicqueue/internal/component/reception/domain"
@@ -47,8 +49,13 @@ func (h *RegisterPatientHandler) Handle(ctx context.Context, cmd *commands.Regis
 		})
 	}, persistence.PatientHooks{
 		BeforeAppend: func(ctx context.Context, tx pgx.Tx, id string) error {
-			_, err := h.keys.CreateKey(ctx, tx, persistence.PatientScope, id)
-			return err
+			if _, err := h.keys.CreateKey(ctx, tx, persistence.PatientScope, id); err != nil {
+				if errors.Is(err, encryption.ErrKeyDestroyed) {
+					return public.ErrPatientKeyDestroyed
+				}
+				return err
+			}
+			return nil
 		},
 	})
 	return MapError(err)

@@ -16,6 +16,7 @@ import (
 	"eventsalsa.dev/cqrs/command"
 	cqrspostgres "eventsalsa.dev/cqrs/persistence/postgres"
 	"eventsalsa.dev/cqrs/query"
+	encryptionpostgres "eventsalsa.dev/encryption/postgres"
 	"eventsalsa.dev/store"
 	storepostgres "eventsalsa.dev/store/postgres"
 
@@ -50,7 +51,11 @@ type Runtime struct {
 
 	rawReceptionStore    *storepostgres.Store
 	rawConsultationStore *storepostgres.Store
+	receptionCodec       *receptionpersistence.EventCodec
+	consultationCodec    *consultationpersistence.EventCodec
 	patientRepo          *receptionpersistence.PatientRepository
+	queueRepo            *receptionpersistence.ClinicQueueRepository
+	kioskRepo            *receptionpersistence.KioskRepository
 	consultationRepo     *consultationpersistence.ConsultationRepository
 
 	mu        sync.Mutex
@@ -112,7 +117,11 @@ func NewRuntime(ctx context.Context, opts Options) (*Runtime, error) {
 		daemons:              []*consumer.Daemon{reception.daemon, consultation.daemon},
 		rawReceptionStore:    reception.rawStore,
 		rawConsultationStore: consultation.rawStore,
+		receptionCodec:       reception.codec,
+		consultationCodec:    consultation.codec,
 		patientRepo:          reception.patientRepo,
+		queueRepo:            reception.queueRepo,
+		kioskRepo:            reception.kioskRepo,
 		consultationRepo:     consultation.repo,
 	}, nil
 }
@@ -230,8 +239,29 @@ func (r *Runtime) ConsultationRepository() *consultationpersistence.Consultation
 // RawReceptionStore returns the raw reception event store.
 func (r *Runtime) RawReceptionStore() *storepostgres.Store { return r.rawReceptionStore }
 
+// ReceptionStore returns the raw reception event store for replay tests.
+func (r *Runtime) ReceptionStore() *storepostgres.Store { return r.rawReceptionStore }
+
 // RawConsultationStore returns the raw consultation event store.
 func (r *Runtime) RawConsultationStore() *storepostgres.Store { return r.rawConsultationStore }
+
+// ConsultationStore returns the raw consultation event store for replay tests.
+func (r *Runtime) ConsultationStore() *storepostgres.Store { return r.rawConsultationStore }
+
+// KeyStore returns the shared PostgreSQL encryption keystore.
+func (r *Runtime) KeyStore() *encryptionpostgres.Store { return r.enc.Keys }
+
+// ReceptionCodec returns the reception event codec for replay tests.
+func (r *Runtime) ReceptionCodec() *receptionpersistence.EventCodec { return r.receptionCodec }
+
+// ConsultationCodec returns the consultation event codec for replay tests.
+func (r *Runtime) ConsultationCodec() *consultationpersistence.EventCodec { return r.consultationCodec }
+
+// QueueRepository returns the reception clinic queue repository for tests.
+func (r *Runtime) QueueRepository() *receptionpersistence.ClinicQueueRepository { return r.queueRepo }
+
+// KioskRepository returns the reception kiosk repository for tests.
+func (r *Runtime) KioskRepository() *receptionpersistence.KioskRepository { return r.kioskRepo }
 
 func relayPoisonHandler(pub receptionreactors.Publisher, topic string) consumer.PoisonHandler {
 	return func(ctx context.Context, handlerName string, events []store.PersistedEvent, cause error) error {

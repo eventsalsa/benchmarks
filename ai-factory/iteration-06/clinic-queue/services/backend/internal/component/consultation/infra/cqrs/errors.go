@@ -19,7 +19,7 @@ func MapError(err error) error {
 	}
 	switch {
 	case errors.Is(err, encryption.ErrKeyDestroyed):
-		return public.ErrEncryptionKeyDestroyed
+		return public.ErrPatientKeyDestroyed
 	case errors.Is(err, domain.ErrConsultationNotFound):
 		return public.ErrConsultationNotFound
 	case errors.Is(err, domain.ErrMissingClinicalNotes):
@@ -46,7 +46,7 @@ func IsRejection(err error) bool {
 	switch {
 	case errors.Is(err, public.ErrConsultationNotFound),
 		errors.Is(err, public.ErrMissingClinicalNotes),
-		errors.Is(err, public.ErrEncryptionKeyDestroyed):
+		errors.Is(err, public.ErrPatientKeyDestroyed):
 		return true
 	default:
 		return false

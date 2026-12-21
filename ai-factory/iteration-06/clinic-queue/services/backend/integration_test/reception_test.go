@@ -113,6 +113,122 @@ func TestScenario_CallEmptyQueueRejected(t *testing.T) {
 	discardBody(resp)
 }
 
+func TestScenario_ErasePatientIdempotent(t *testing.T) {
+	env := newTestEnv(t, true)
+	const flowKey = "erase-patient-idempotent"
+	patientID := uuid.New().String()
+
+	resp := env.doJSON(
+		t,
+		http.MethodPost,
+		"/v1/reception/patients",
+		receptionistToken,
+		flowKey,
+		&receptioncommands.RegisterPatient{
+			PatientId:    patientID,
+			FullName:     "Erasure Patient",
+			Email:        "erasure.patient@example.com",
+			Phone:        "+15550300",
+			RegisteredAt: timestamppb.New(time.Date(2026, 2, 4, 10, 0, 0, 0, time.UTC)),
+		},
+	)
+	requireStatus(t, resp, http.StatusCreated)
+	discardBody(resp)
+
+	erasePath := "/v1/reception/patients/" + patientID + "/erase"
+	eraseBody := &receptioncommands.ErasePatient{
+		PatientId: patientID,
+		ErasedAt:  timestamppb.New(time.Date(2026, 2, 4, 10, 15, 0, 0, time.UTC)),
+	}
+	resp = env.doJSON(t, http.MethodPost, erasePath, privacyOfficerToken, flowKey, eraseBody)
+	requireStatus(t, resp, http.StatusNoContent)
+	discardBody(resp)
+
+	// Duplicate erasure is an idempotent no-op.
+	resp = env.doJSON(t, http.MethodPost, erasePath, privacyOfficerToken, flowKey, eraseBody)
+	requireStatus(t, resp, http.StatusNoContent)
+	discardBody(resp)
+}
+
+func TestScenario_EraseUnknownPatientRejected(t *testing.T) {
+	env := newTestEnv(t, true)
+	resp := env.doJSON(
+		t,
+		http.MethodPost,
+		"/v1/reception/patients/"+uuid.New().String()+"/erase",
+		privacyOfficerToken,
+		"erase-unknown-patient-rejected",
+		nil,
+	)
+	requireStatus(t, resp, http.StatusNotFound)
+	discardBody(resp)
+}
+
+func TestScenario_KioskTokenRevokeAndReissue(t *testing.T) {
+	env := newTestEnv(t, true)
+	const flowKey = "kiosk-token-revoke-and-reissue"
+	kioskID := uuid.New().String()
+	issuePath := "/v1/reception/kiosks/" + kioskID + "/token"
+	revokePath := "/v1/reception/kiosks/" + kioskID + "/revoke"
+
+	resp := env.doJSON(
+		t,
+		http.MethodPost,
+		issuePath,
+		receptionistToken,
+		flowKey,
+		&receptioncommands.IssueKioskToken{
+			KioskId:     kioskID,
+			TokenSecret: "kiosk-secret-one",
+			IssuedAt:    timestamppb.New(time.Date(2026, 2, 4, 11, 0, 0, 0, time.UTC)),
+		},
+	)
+	requireStatus(t, resp, http.StatusNoContent)
+	discardBody(resp)
+
+	revokeBody := &receptioncommands.RevokeKioskToken{
+		KioskId:   kioskID,
+		RevokedAt: timestamppb.New(time.Date(2026, 2, 4, 11, 5, 0, 0, time.UTC)),
+	}
+	resp = env.doJSON(t, http.MethodPost, revokePath, receptionistToken, flowKey, revokeBody)
+	requireStatus(t, resp, http.StatusNoContent)
+	discardBody(resp)
+
+	// Duplicate revocation is an idempotent no-op.
+	resp = env.doJSON(t, http.MethodPost, revokePath, receptionistToken, flowKey, revokeBody)
+	requireStatus(t, resp, http.StatusNoContent)
+	discardBody(resp)
+
+	resp = env.doJSON(
+		t,
+		http.MethodPost,
+		issuePath,
+		receptionistToken,
+		flowKey,
+		&receptioncommands.IssueKioskToken{
+			KioskId:     kioskID,
+			TokenSecret: "kiosk-secret-two",
+			IssuedAt:    timestamppb.New(time.Date(2026, 2, 4, 11, 10, 0, 0, time.UTC)),
+		},
+	)
+	requireStatus(t, resp, http.StatusNoContent)
+	discardBody(resp)
+}
+
+func TestScenario_RevokeMissingKioskRejected(t *testing.T) {
+	env := newTestEnv(t, true)
+	resp := env.doJSON(
+		t,
+		http.MethodPost,
+		"/v1/reception/kiosks/"+uuid.New().String()+"/revoke",
+		receptionistToken,
+		"revoke-missing-kiosk-rejected",
+		nil,
+	)
+	requireStatus(t, resp, http.StatusNotFound)
+	discardBody(resp)
+}
+
 func TestHTTPAuthAndRoleEnforcement(t *testing.T) {
 	env := newTestEnv(t, false)
 	patientID := uuid.New().String()

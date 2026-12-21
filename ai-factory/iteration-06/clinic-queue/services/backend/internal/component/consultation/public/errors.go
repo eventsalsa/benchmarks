@@ -11,6 +11,9 @@ var (
 	// ErrMissingClinicalNotes indicates the trimmed clinical notes were empty.
 	ErrMissingClinicalNotes = errors.New("missing clinical notes")
 
-	// ErrEncryptionKeyDestroyed indicates the patient's key was crypto-shredded.
-	ErrEncryptionKeyDestroyed = errors.New("encryption key destroyed")
+	// ErrPatientKeyDestroyed indicates the patient's key was crypto-shredded.
+	ErrPatientKeyDestroyed = errors.New("patient key destroyed")
+
+	// ErrEncryptionKeyDestroyed is retained as an alias for ErrPatientKeyDestroyed.
+	ErrEncryptionKeyDestroyed = ErrPatientKeyDestroyed
 )

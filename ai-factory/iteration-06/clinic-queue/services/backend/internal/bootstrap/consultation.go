@@ -27,6 +27,7 @@ import (
 
 type consultationWiring struct {
 	rawStore *storepostgres.Store
+	codec    *consultationpersistence.EventCodec
 	repo     *consultationpersistence.ConsultationRepository
 	router   *message.Router
 	daemon   *consumer.Daemon
@@ -48,6 +49,14 @@ func wireConsultation(
 	snapshotStore := snapshotpostgres.NewStore(snapshotpostgres.NewStoreConfig(
 		snapshotpostgres.WithSnapshotsTable("consultation.snapshots"),
 	))
+
+	codec, err := consultationpersistence.NewEventCodec(consultationpersistence.CodecDeps{
+		Keys: enc.Keys,
+		Env:  enc.Env,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("bootstrap: consultation event codec: %w", err)
+	}
 
 	summaries := consultationprojections.NewConsultationSummariesProjection(enc.Keys, enc.Env)
 	summariesWrapped := wrapInlineProjection(opts, "consultation", summaries)
@@ -96,6 +105,7 @@ func wireConsultation(
 	)
 	return &consultationWiring{
 		rawStore: rawStore,
+		codec:    codec,
 		repo:     repo,
 		router:   router,
 		daemon:   daemon,

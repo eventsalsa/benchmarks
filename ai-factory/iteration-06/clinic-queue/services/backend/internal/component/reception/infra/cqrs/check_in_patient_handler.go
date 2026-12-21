@@ -49,12 +49,12 @@ func (h *CheckInPatientHandler) Handle(ctx context.Context, cmd *commands.CheckI
 		return domain.DecideCheckInPatient(state, domainCmd)
 	}, persistence.ClinicQueueHooks{
 		BeforeDecide: func(ctx context.Context, tx pgx.Tx, _ string) error {
-			var marker int
+			var erasedAt pgTimestamp
 			err := tx.QueryRow(
 				ctx,
-				`SELECT 1 FROM reception.patients WHERE patient_id = $1::uuid`,
+				`SELECT erased_at FROM reception.patients WHERE patient_id = $1::uuid`,
 				domainCmd.PatientID,
-			).Scan(&marker)
+			).Scan(&erasedAt)
 			if errors.Is(err, pgx.ErrNoRows) {
 				return public.ErrUnknownPatient
 			}
@@ -64,6 +64,9 @@ func (h *CheckInPatientHandler) Handle(ctx context.Context, cmd *commands.CheckI
 					return public.ErrUnknownPatient
 				}
 				return err
+			}
+			if erasedAt.Valid {
+				return public.ErrPatientErased
 			}
 			return nil
 		},

@@ -72,6 +72,13 @@ func NewPatientRepository(
 	return &PatientRepository{db: db, events: events, snapshots: snaps}, nil
 }
 
+// PatientExecution reports the final aggregate state and whether any event was
+// appended and committed.
+type PatientExecution struct {
+	State   domain.Patient
+	Emitted bool
+}
+
 // Execute loads Patient state, runs decide, appends emitted events with inline
 // projections, and saves a snapshot when the every-10-events policy triggers.
 func (r *PatientRepository) Execute(
@@ -80,7 +87,19 @@ func (r *PatientRepository) Execute(
 	decide func(state domain.Patient) ([]any, error),
 	hooks PatientHooks,
 ) (domain.Patient, error) {
-	var final domain.Patient
+	exec, err := r.ExecuteOutcome(ctx, id, decide, hooks)
+	return exec.State, err
+}
+
+// ExecuteOutcome behaves like Execute and reports whether an event was
+// appended and committed, allowing callers to run post-commit side effects.
+func (r *PatientRepository) ExecuteOutcome(
+	ctx context.Context,
+	id string,
+	decide func(state domain.Patient) ([]any, error),
+	hooks PatientHooks,
+) (PatientExecution, error) {
+	execution := PatientExecution{}
 	err := cqrspostgres.InTx(ctx, r.db, func(ctx context.Context, tx pgx.Tx) error {
 		res, err := r.snapshots.Load(ctx, tx, id)
 		if err != nil {
@@ -91,7 +110,7 @@ func (r *PatientRepository) Execute(
 			return err
 		}
 		if len(events) == 0 {
-			final = res.State
+			execution.State = res.State
 			return nil
 		}
 		if hooks.BeforeAppend != nil {
@@ -107,18 +126,19 @@ func (r *PatientRepository) Execute(
 		for i := range events {
 			state = domain.EvolvePatient(state, events[i])
 		}
-		final = state
+		execution.State = state
 		if res.ShouldSnapshot(snapshot.EveryNEvents(10), int64(len(events))) {
 			if err := r.snapshots.Save(ctx, tx, id, nextVersion, state); err != nil {
 				return err
 			}
 		}
+		execution.Emitted = true
 		return nil
 	})
 	if err != nil {
-		return domain.Patient{}, err
+		return PatientExecution{}, err
 	}
-	return final, nil
+	return execution, nil
 }
 
 // LoadSnapshotResult loads the aggregate using snapshot + delta replay.

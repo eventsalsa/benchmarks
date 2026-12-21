@@ -7,14 +7,23 @@ context reception {
     snapshot every 10
   }
 
+  aggregate KioskSession {
+    snapshot every 10
+  }
+
   projection patient_directory {
     delivery inline
-    on PatientRegistered
+    on PatientRegistered, PatientErased
   }
 
   projection queue_board {
     delivery inline
     on PatientCheckedIn, PatientCalled
+  }
+
+  projection kiosk_sessions {
+    delivery inline
+    on KioskTokenIssued, KioskTokenRevoked
   }
 
   contract reception.integration.patient_called.v1
@@ -27,6 +36,14 @@ context reception {
       email: string @encrypt(erasable)
       phone: string @encrypt(erasable)
       registered_at: timestamp
+    }
+  }
+
+  event PatientErased v1 frozen {
+    aggregate Patient
+    fields {
+      patient_id: uuid
+      erased_at: timestamp
     }
   }
 
@@ -51,15 +68,38 @@ context reception {
     }
   }
 
+  event KioskTokenIssued v1 frozen {
+    aggregate KioskSession
+    fields {
+      kiosk_id: uuid
+      token_secret: string @encrypt(rotatable)
+      issued_at: timestamp
+    }
+  }
+
+  event KioskTokenRevoked v1 frozen {
+    aggregate KioskSession
+    fields {
+      kiosk_id: uuid
+      revoked_at: timestamp
+    }
+  }
+
   command RegisterPatient public by Receptionist {
     aggregate Patient
-    rejects "missing patient details", "duplicate patient contact", "patient already registered"
+    rejects "missing patient details", "duplicate patient contact", "patient already registered", "patient key destroyed"
     emits PatientRegistered
+  }
+
+  command ErasePatient public by PrivacyOfficer {
+    aggregate Patient
+    rejects "patient not found"
+    emits PatientErased
   }
 
   command CheckInPatient public by Receptionist {
     aggregate ClinicQueue
-    rejects "invalid check-in", "unknown patient"
+    rejects "invalid check-in", "unknown patient", "patient erased"
     emits PatientCheckedIn
   }
 
@@ -67,6 +107,18 @@ context reception {
     aggregate ClinicQueue
     rejects "invalid room", "queue is empty"
     emits PatientCalled
+  }
+
+  command IssueKioskToken public by Receptionist {
+    aggregate KioskSession
+    rejects "invalid kiosk token"
+    emits KioskTokenIssued
+  }
+
+  command RevokeKioskToken public by Receptionist {
+    aggregate KioskSession
+    rejects "kiosk session not found"
+    emits KioskTokenRevoked
   }
 
   on PatientCalled {

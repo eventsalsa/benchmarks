@@ -31,6 +31,8 @@ type Patient struct {
 	Phone         string                 `protobuf:"bytes,4,opt,name=phone,proto3" json:"phone,omitempty"`
 	RegisteredAt  *timestamppb.Timestamp `protobuf:"bytes,5,opt,name=registered_at,json=registeredAt,proto3" json:"registered_at,omitempty"`
 	Version       int64                  `protobuf:"varint,6,opt,name=version,proto3" json:"version,omitempty"`
+	Erased        bool                   `protobuf:"varint,7,opt,name=erased,proto3" json:"erased,omitempty"`
+	ErasedAt      *timestamppb.Timestamp `protobuf:"bytes,8,opt,name=erased_at,json=erasedAt,proto3" json:"erased_at,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -105,6 +107,20 @@ func (x *Patient) GetVersion() int64 {
 		return x.Version
 	}
 	return 0
+}
+
+func (x *Patient) GetErased() bool {
+	if x != nil {
+		return x.Erased
+	}
+	return false
+}
+
+func (x *Patient) GetErasedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.ErasedAt
+	}
+	return nil
 }
 
 // GetPatientByID looks up a patient by opaque identifier.
@@ -563,11 +579,140 @@ func (x *GetClinicQueueResponse) GetEntries() []*QueueEntry {
 	return nil
 }
 
+// GetKioskSession reads a kiosk token session by kiosk identifier.
+type GetKioskSession struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	KioskId       string                 `protobuf:"bytes,1,opt,name=kiosk_id,json=kioskId,proto3" json:"kiosk_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetKioskSession) Reset() {
+	*x = GetKioskSession{}
+	mi := &file_reception_v1_queries_proto_msgTypes[10]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetKioskSession) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetKioskSession) ProtoMessage() {}
+
+func (x *GetKioskSession) ProtoReflect() protoreflect.Message {
+	mi := &file_reception_v1_queries_proto_msgTypes[10]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetKioskSession.ProtoReflect.Descriptor instead.
+func (*GetKioskSession) Descriptor() ([]byte, []int) {
+	return file_reception_v1_queries_proto_rawDescGZIP(), []int{10}
+}
+
+func (x *GetKioskSession) GetKioskId() string {
+	if x != nil {
+		return x.KioskId
+	}
+	return ""
+}
+
+type GetKioskSessionResponse struct {
+	state           protoimpl.MessageState `protogen:"open.v1"`
+	KioskId         string                 `protobuf:"bytes,1,opt,name=kiosk_id,json=kioskId,proto3" json:"kiosk_id,omitempty"`
+	TokenSecret     string                 `protobuf:"bytes,2,opt,name=token_secret,json=tokenSecret,proto3" json:"token_secret,omitempty"`
+	Active          bool                   `protobuf:"varint,3,opt,name=active,proto3" json:"active,omitempty"`
+	TokenKeyVersion int32                  `protobuf:"varint,4,opt,name=token_key_version,json=tokenKeyVersion,proto3" json:"token_key_version,omitempty"`
+	IssuedAt        *timestamppb.Timestamp `protobuf:"bytes,5,opt,name=issued_at,json=issuedAt,proto3" json:"issued_at,omitempty"`
+	RevokedAt       *timestamppb.Timestamp `protobuf:"bytes,6,opt,name=revoked_at,json=revokedAt,proto3" json:"revoked_at,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
+}
+
+func (x *GetKioskSessionResponse) Reset() {
+	*x = GetKioskSessionResponse{}
+	mi := &file_reception_v1_queries_proto_msgTypes[11]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetKioskSessionResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetKioskSessionResponse) ProtoMessage() {}
+
+func (x *GetKioskSessionResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_reception_v1_queries_proto_msgTypes[11]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetKioskSessionResponse.ProtoReflect.Descriptor instead.
+func (*GetKioskSessionResponse) Descriptor() ([]byte, []int) {
+	return file_reception_v1_queries_proto_rawDescGZIP(), []int{11}
+}
+
+func (x *GetKioskSessionResponse) GetKioskId() string {
+	if x != nil {
+		return x.KioskId
+	}
+	return ""
+}
+
+func (x *GetKioskSessionResponse) GetTokenSecret() string {
+	if x != nil {
+		return x.TokenSecret
+	}
+	return ""
+}
+
+func (x *GetKioskSessionResponse) GetActive() bool {
+	if x != nil {
+		return x.Active
+	}
+	return false
+}
+
+func (x *GetKioskSessionResponse) GetTokenKeyVersion() int32 {
+	if x != nil {
+		return x.TokenKeyVersion
+	}
+	return 0
+}
+
+func (x *GetKioskSessionResponse) GetIssuedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.IssuedAt
+	}
+	return nil
+}
+
+func (x *GetKioskSessionResponse) GetRevokedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.RevokedAt
+	}
+	return nil
+}
+
 var File_reception_v1_queries_proto protoreflect.FileDescriptor
 
 const file_reception_v1_queries_proto_rawDesc = "" +
 	"\n" +
-	"\x1areception/v1/queries.proto\x12\freception.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"\xcc\x01\n" +
+	"\x1areception/v1/queries.proto\x12\freception.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"\x9d\x02\n" +
 	"\aPatient\x12\x1d\n" +
 	"\n" +
 	"patient_id\x18\x01 \x01(\tR\tpatientId\x12\x1b\n" +
@@ -575,7 +720,9 @@ const file_reception_v1_queries_proto_rawDesc = "" +
 	"\x05email\x18\x03 \x01(\tR\x05email\x12\x14\n" +
 	"\x05phone\x18\x04 \x01(\tR\x05phone\x12?\n" +
 	"\rregistered_at\x18\x05 \x01(\v2\x1a.google.protobuf.TimestampR\fregisteredAt\x12\x18\n" +
-	"\aversion\x18\x06 \x01(\x03R\aversion\"/\n" +
+	"\aversion\x18\x06 \x01(\x03R\aversion\x12\x16\n" +
+	"\x06erased\x18\a \x01(\bR\x06erased\x127\n" +
+	"\terased_at\x18\b \x01(\v2\x1a.google.protobuf.TimestampR\berasedAt\"/\n" +
 	"\x0eGetPatientByID\x12\x1d\n" +
 	"\n" +
 	"patient_id\x18\x01 \x01(\tR\tpatientId\"I\n" +
@@ -603,7 +750,17 @@ const file_reception_v1_queries_proto_rawDesc = "" +
 	"\rchecked_in_at\x18\a \x01(\v2\x1a.google.protobuf.TimestampR\vcheckedInAt\x127\n" +
 	"\tcalled_at\x18\b \x01(\v2\x1a.google.protobuf.TimestampR\bcalledAt\"L\n" +
 	"\x16GetClinicQueueResponse\x122\n" +
-	"\aentries\x18\x01 \x03(\v2\x18.reception.v1.QueueEntryR\aentriesBAZ?clinicqueue/internal/component/reception/public/queries;queriesb\x06proto3"
+	"\aentries\x18\x01 \x03(\v2\x18.reception.v1.QueueEntryR\aentries\",\n" +
+	"\x0fGetKioskSession\x12\x19\n" +
+	"\bkiosk_id\x18\x01 \x01(\tR\akioskId\"\x8f\x02\n" +
+	"\x17GetKioskSessionResponse\x12\x19\n" +
+	"\bkiosk_id\x18\x01 \x01(\tR\akioskId\x12!\n" +
+	"\ftoken_secret\x18\x02 \x01(\tR\vtokenSecret\x12\x16\n" +
+	"\x06active\x18\x03 \x01(\bR\x06active\x12*\n" +
+	"\x11token_key_version\x18\x04 \x01(\x05R\x0ftokenKeyVersion\x127\n" +
+	"\tissued_at\x18\x05 \x01(\v2\x1a.google.protobuf.TimestampR\bissuedAt\x129\n" +
+	"\n" +
+	"revoked_at\x18\x06 \x01(\v2\x1a.google.protobuf.TimestampR\trevokedAtBAZ?clinicqueue/internal/component/reception/public/queries;queriesb\x06proto3"
 
 var (
 	file_reception_v1_queries_proto_rawDescOnce sync.Once
@@ -617,7 +774,7 @@ func file_reception_v1_queries_proto_rawDescGZIP() []byte {
 	return file_reception_v1_queries_proto_rawDescData
 }
 
-var file_reception_v1_queries_proto_msgTypes = make([]protoimpl.MessageInfo, 10)
+var file_reception_v1_queries_proto_msgTypes = make([]protoimpl.MessageInfo, 12)
 var file_reception_v1_queries_proto_goTypes = []any{
 	(*Patient)(nil),                    // 0: reception.v1.Patient
 	(*GetPatientByID)(nil),             // 1: reception.v1.GetPatientByID
@@ -629,21 +786,26 @@ var file_reception_v1_queries_proto_goTypes = []any{
 	(*GetClinicQueue)(nil),             // 7: reception.v1.GetClinicQueue
 	(*QueueEntry)(nil),                 // 8: reception.v1.QueueEntry
 	(*GetClinicQueueResponse)(nil),     // 9: reception.v1.GetClinicQueueResponse
-	(*timestamppb.Timestamp)(nil),      // 10: google.protobuf.Timestamp
+	(*GetKioskSession)(nil),            // 10: reception.v1.GetKioskSession
+	(*GetKioskSessionResponse)(nil),    // 11: reception.v1.GetKioskSessionResponse
+	(*timestamppb.Timestamp)(nil),      // 12: google.protobuf.Timestamp
 }
 var file_reception_v1_queries_proto_depIdxs = []int32{
-	10, // 0: reception.v1.Patient.registered_at:type_name -> google.protobuf.Timestamp
-	0,  // 1: reception.v1.GetPatientByIDResponse.patient:type_name -> reception.v1.Patient
-	0,  // 2: reception.v1.FindPatientByEmailResponse.patient:type_name -> reception.v1.Patient
-	0,  // 3: reception.v1.FindPatientByPhoneResponse.patient:type_name -> reception.v1.Patient
-	10, // 4: reception.v1.QueueEntry.checked_in_at:type_name -> google.protobuf.Timestamp
-	10, // 5: reception.v1.QueueEntry.called_at:type_name -> google.protobuf.Timestamp
-	8,  // 6: reception.v1.GetClinicQueueResponse.entries:type_name -> reception.v1.QueueEntry
-	7,  // [7:7] is the sub-list for method output_type
-	7,  // [7:7] is the sub-list for method input_type
-	7,  // [7:7] is the sub-list for extension type_name
-	7,  // [7:7] is the sub-list for extension extendee
-	0,  // [0:7] is the sub-list for field type_name
+	12, // 0: reception.v1.Patient.registered_at:type_name -> google.protobuf.Timestamp
+	12, // 1: reception.v1.Patient.erased_at:type_name -> google.protobuf.Timestamp
+	0,  // 2: reception.v1.GetPatientByIDResponse.patient:type_name -> reception.v1.Patient
+	0,  // 3: reception.v1.FindPatientByEmailResponse.patient:type_name -> reception.v1.Patient
+	0,  // 4: reception.v1.FindPatientByPhoneResponse.patient:type_name -> reception.v1.Patient
+	12, // 5: reception.v1.QueueEntry.checked_in_at:type_name -> google.protobuf.Timestamp
+	12, // 6: reception.v1.QueueEntry.called_at:type_name -> google.protobuf.Timestamp
+	8,  // 7: reception.v1.GetClinicQueueResponse.entries:type_name -> reception.v1.QueueEntry
+	12, // 8: reception.v1.GetKioskSessionResponse.issued_at:type_name -> google.protobuf.Timestamp
+	12, // 9: reception.v1.GetKioskSessionResponse.revoked_at:type_name -> google.protobuf.Timestamp
+	10, // [10:10] is the sub-list for method output_type
+	10, // [10:10] is the sub-list for method input_type
+	10, // [10:10] is the sub-list for extension type_name
+	10, // [10:10] is the sub-list for extension extendee
+	0,  // [0:10] is the sub-list for field type_name
 }
 
 func init() { file_reception_v1_queries_proto_init() }
@@ -657,7 +819,7 @@ func file_reception_v1_queries_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_reception_v1_queries_proto_rawDesc), len(file_reception_v1_queries_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   10,
+			NumMessages:   12,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

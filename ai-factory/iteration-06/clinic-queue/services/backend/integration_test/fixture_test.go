@@ -42,9 +42,10 @@ import (
 )
 
 const (
-	receptionistToken = "test-receptionist-token"
-	clinicianToken    = "test-clinician-token"
-	observerToken     = "test-observer-token"
+	receptionistToken   = "test-receptionist-token"
+	clinicianToken      = "test-clinician-token"
+	observerToken       = "test-observer-token"
+	privacyOfficerToken = "test-privacy-officer-token"
 
 	testFlowKeyHeader    = "X-Test-Flow-Key"
 	testTraceIDHeader    = "X-Test-Trace-ID"
@@ -159,6 +160,7 @@ TRUNCATE TABLE
 	reception.consumer_leader_leases,
 	reception.patients,
 	reception.clinic_queue_entries,
+	reception.kiosk_sessions,
 	consultation.events,
 	consultation.stream_heads,
 	consultation.snapshots,
@@ -192,9 +194,10 @@ func testRuntimeConfig() bootstrap.Config {
 func testAuthConfig() deliveryhttp.AuthConfig {
 	return deliveryhttp.AuthConfig{
 		Tokens: map[string]deliveryhttp.Identity{
-			receptionistToken: {Actor: "Receptionist", Role: deliveryhttp.RoleReceptionist},
-			clinicianToken:    {Actor: "Clinician", Role: deliveryhttp.RoleClinician},
-			observerToken:     {Actor: "Observer", Role: "Observer"},
+			receptionistToken:   {Actor: "Receptionist", Role: deliveryhttp.RoleReceptionist},
+			clinicianToken:      {Actor: "Clinician", Role: deliveryhttp.RoleClinician},
+			observerToken:       {Actor: "Observer", Role: "Observer"},
+			privacyOfficerToken: {Actor: "PrivacyOfficer", Role: deliveryhttp.RolePrivacyOfficer},
 		},
 	}
 }
@@ -279,7 +282,10 @@ func resolveCommandBC(cmd any) string {
 	switch cmd.(type) {
 	case *receptioncommands.RegisterPatient,
 		*receptioncommands.CheckInPatient,
-		*receptioncommands.CallNextPatient:
+		*receptioncommands.CallNextPatient,
+		*receptioncommands.ErasePatient,
+		*receptioncommands.IssueKioskToken,
+		*receptioncommands.RevokeKioskToken:
 		return "reception"
 	case *consultationcommands.RecordClinicalNotes,
 		consultationdomain.OpenConsultation,

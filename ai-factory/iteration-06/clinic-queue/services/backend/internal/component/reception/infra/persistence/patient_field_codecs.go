@@ -69,7 +69,7 @@ func patientTextFieldCodec(
 				pe.StreamID,
 				ciphertext,
 			)
-			if errors.Is(err, encryption.ErrKeyNotFound) {
+			if errors.Is(err, encryption.ErrKeyNotFound) || errors.Is(err, encryption.ErrKeyDestroyed) {
 				return "", nil
 			}
 			if err != nil {

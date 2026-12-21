@@ -24,6 +24,7 @@ func NewRouter(cfg RouterConfig) http.Handler {
 		panic("delivery http: command and query buses are required")
 	}
 	reception := NewReceptionHandler(cfg.CommandBus, cfg.QueryBus)
+	kiosk := NewKioskHandler(cfg.CommandBus, cfg.QueryBus)
 	consultation := NewConsultationHandler(cfg.CommandBus, cfg.QueryBus)
 
 	mux := http.NewServeMux()
@@ -33,10 +34,18 @@ func NewRouter(cfg RouterConfig) http.Handler {
 		cfg.Auth.RequireRole(RoleReceptionist, http.HandlerFunc(reception.CheckInPatient)))
 	mux.Handle("POST /v1/reception/queue/next",
 		cfg.Auth.RequireRole(RoleReceptionist, http.HandlerFunc(reception.CallNextPatient)))
+	mux.Handle("POST /v1/reception/patients/{patient_id}/erase",
+		cfg.Auth.RequireRole(RolePrivacyOfficer, http.HandlerFunc(reception.ErasePatient)))
 	mux.Handle("GET /v1/reception/patients",
 		cfg.Auth.RequireAuthenticated(http.HandlerFunc(reception.FindPatient)))
 	mux.Handle("GET /v1/reception/patients/{patient_id}",
 		cfg.Auth.RequireAuthenticated(http.HandlerFunc(reception.GetPatientByID)))
+	mux.Handle("POST /v1/reception/kiosks/{kiosk_id}/token",
+		cfg.Auth.RequireRole(RoleReceptionist, http.HandlerFunc(kiosk.IssueKioskToken)))
+	mux.Handle("POST /v1/reception/kiosks/{kiosk_id}/revoke",
+		cfg.Auth.RequireRole(RoleReceptionist, http.HandlerFunc(kiosk.RevokeKioskToken)))
+	mux.Handle("GET /v1/reception/kiosks/{kiosk_id}",
+		cfg.Auth.RequireAuthenticated(http.HandlerFunc(kiosk.GetKioskSession)))
 	mux.Handle("GET /v1/reception/clinics/{clinic_id}/queue",
 		cfg.Auth.RequireAuthenticated(http.HandlerFunc(reception.GetClinicQueue)))
 

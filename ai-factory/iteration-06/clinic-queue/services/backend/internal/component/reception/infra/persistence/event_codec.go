@@ -37,9 +37,10 @@ func NewEventCodec(deps CodecDeps) (*EventCodec, error) {
 		panic("reception persistence: keys and envelope are required")
 	}
 	codec, err := NewCodec(CustomCodecs[FieldDeps]{
-		PatientRegisteredV1FullName: patientTextFieldCodec("full_name"),
-		PatientRegisteredV1Email:    patientTextFieldCodec("email"),
-		PatientRegisteredV1Phone:    patientTextFieldCodec("phone"),
+		PatientRegisteredV1FullName:   patientTextFieldCodec("full_name"),
+		PatientRegisteredV1Email:      patientTextFieldCodec("email"),
+		PatientRegisteredV1Phone:      patientTextFieldCodec("phone"),
+		KioskTokenIssuedV1TokenSecret: kioskTokenSecretFieldCodec(),
 	})
 	if err != nil {
 		return nil, err

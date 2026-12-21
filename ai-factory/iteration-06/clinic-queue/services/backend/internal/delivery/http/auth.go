@@ -9,8 +9,9 @@ import (
 
 // Role names accepted at the HTTP edge.
 const (
-	RoleReceptionist = "Receptionist"
-	RoleClinician    = "Clinician"
+	RoleReceptionist   = "Receptionist"
+	RoleClinician      = "Clinician"
+	RolePrivacyOfficer = "PrivacyOfficer"
 )
 
 // Identity is an authenticated caller resolved from a bearer token or API key.

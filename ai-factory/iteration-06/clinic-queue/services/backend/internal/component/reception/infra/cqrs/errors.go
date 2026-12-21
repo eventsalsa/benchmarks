@@ -23,7 +23,7 @@ func MapError(err error) error {
 	case persistence.IsContactUniqueViolation(err):
 		return public.ErrDuplicatePatientContact
 	case errors.Is(err, encryption.ErrKeyDestroyed):
-		return public.ErrEncryptionKeyDestroyed
+		return public.ErrPatientKeyDestroyed
 	case errors.Is(err, domain.ErrMissingPatientDetails):
 		return public.ErrMissingPatientDetails
 	case errors.Is(err, domain.ErrPatientAlreadyRegistered):
@@ -36,6 +36,12 @@ func MapError(err error) error {
 		return public.ErrInvalidRoom
 	case errors.Is(err, domain.ErrQueueEmpty):
 		return public.ErrQueueEmpty
+	case errors.Is(err, domain.ErrPatientNotFound):
+		return public.ErrPatientNotFound
+	case errors.Is(err, domain.ErrInvalidKioskToken):
+		return public.ErrInvalidKioskToken
+	case errors.Is(err, domain.ErrKioskSessionNotFound):
+		return public.ErrKioskSessionNotFound
 	default:
 		return err
 	}
@@ -62,11 +68,14 @@ func IsRejection(err error) bool {
 		errors.Is(err, public.ErrDuplicatePatientContact),
 		errors.Is(err, public.ErrInvalidCheckIn),
 		errors.Is(err, public.ErrUnknownPatient),
+		errors.Is(err, public.ErrPatientErased),
 		errors.Is(err, public.ErrInvalidRoom),
 		errors.Is(err, public.ErrInvalidClinicID),
 		errors.Is(err, public.ErrQueueEmpty),
 		errors.Is(err, public.ErrPatientNotFound),
-		errors.Is(err, public.ErrEncryptionKeyDestroyed):
+		errors.Is(err, public.ErrPatientKeyDestroyed),
+		errors.Is(err, public.ErrKioskSessionNotFound),
+		errors.Is(err, public.ErrInvalidKioskToken):
 		return true
 	default:
 		return false

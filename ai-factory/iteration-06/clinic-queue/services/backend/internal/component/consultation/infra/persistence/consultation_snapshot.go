@@ -127,7 +127,7 @@ func (c *ConsultationSnapshotCodec) Decode(
 		wire.NotesKeyVersion,
 		wire.NotesEnc,
 	)
-	if errors.Is(err, encryption.ErrKeyNotFound) {
+	if errors.Is(err, encryption.ErrKeyNotFound) || errors.Is(err, encryption.ErrKeyDestroyed) {
 		state.Notes = ""
 		return state, nil
 	}

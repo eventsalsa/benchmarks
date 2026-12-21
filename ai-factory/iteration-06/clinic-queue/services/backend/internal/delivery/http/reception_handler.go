@@ -1,6 +1,7 @@
 package http
 
 import (
+	"bytes"
 	"io"
 	"net/http"
 
@@ -72,6 +73,20 @@ func (h *ReceptionHandler) CallNextPatient(w http.ResponseWriter, r *http.Reques
 	w.WriteHeader(http.StatusNoContent)
 }
 
+// ErasePatient handles POST /v1/reception/patients/{patient_id}/erase.
+func (h *ReceptionHandler) ErasePatient(w http.ResponseWriter, r *http.Request) {
+	cmd := &receptioncommands.ErasePatient{}
+	if !decodeOptionalProtoBody(w, r, cmd) {
+		return
+	}
+	cmd.PatientId = r.PathValue("patient_id")
+	if err := h.commands.Dispatch(r.Context(), cmd); err != nil {
+		writeDomainError(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
 // GetPatientByID handles GET /v1/reception/patients/{patient_id}.
 func (h *ReceptionHandler) GetPatientByID(w http.ResponseWriter, r *http.Request) {
 	q := &receptionqueries.GetPatientByID{PatientId: r.PathValue("patient_id")}
@@ -131,6 +146,22 @@ func decodeProtoBody(w http.ResponseWriter, r *http.Request, msg proto.Message) 
 	if len(body) == 0 {
 		writeJSONError(w, http.StatusBadRequest, "request body is required")
 		return false
+	}
+	if err := protojson.Unmarshal(body, msg); err != nil {
+		writeJSONError(w, http.StatusBadRequest, "invalid request body")
+		return false
+	}
+	return true
+}
+
+func decodeOptionalProtoBody(w http.ResponseWriter, r *http.Request, msg proto.Message) bool {
+	body, err := io.ReadAll(io.LimitReader(r.Body, 1<<20))
+	if err != nil {
+		writeJSONError(w, http.StatusBadRequest, "invalid request body")
+		return false
+	}
+	if len(bytes.TrimSpace(body)) == 0 {
+		return true
 	}
 	if err := protojson.Unmarshal(body, msg); err != nil {
 		writeJSONError(w, http.StatusBadRequest, "invalid request body")

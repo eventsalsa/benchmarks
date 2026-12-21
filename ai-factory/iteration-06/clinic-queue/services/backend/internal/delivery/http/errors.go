@@ -40,18 +40,21 @@ func mapErrorStatus(err error) (int, bool) {
 		errors.Is(err, receptionpublic.ErrInvalidCheckIn),
 		errors.Is(err, receptionpublic.ErrInvalidRoom),
 		errors.Is(err, receptionpublic.ErrInvalidClinicID),
+		errors.Is(err, receptionpublic.ErrInvalidKioskToken),
 		errors.Is(err, consultationpublic.ErrMissingClinicalNotes):
 		return http.StatusBadRequest, true
 	case errors.Is(err, receptionpublic.ErrPatientNotFound),
 		errors.Is(err, receptionpublic.ErrUnknownPatient),
+		errors.Is(err, receptionpublic.ErrKioskSessionNotFound),
 		errors.Is(err, consultationpublic.ErrConsultationNotFound):
 		return http.StatusNotFound, true
 	case errors.Is(err, receptionpublic.ErrPatientAlreadyRegistered),
 		errors.Is(err, receptionpublic.ErrDuplicatePatientContact),
 		errors.Is(err, receptionpublic.ErrQueueEmpty):
 		return http.StatusConflict, true
-	case errors.Is(err, receptionpublic.ErrEncryptionKeyDestroyed),
-		errors.Is(err, consultationpublic.ErrEncryptionKeyDestroyed):
+	case errors.Is(err, receptionpublic.ErrPatientKeyDestroyed),
+		errors.Is(err, receptionpublic.ErrPatientErased),
+		errors.Is(err, consultationpublic.ErrPatientKeyDestroyed):
 		return http.StatusGone, true
 	default:
 		return 0, false

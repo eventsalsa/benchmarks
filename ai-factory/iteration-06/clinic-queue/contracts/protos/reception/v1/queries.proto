@@ -14,6 +14,8 @@ message Patient {
   string phone = 4;
   google.protobuf.Timestamp registered_at = 5;
   int64 version = 6;
+  bool erased = 7;
+  google.protobuf.Timestamp erased_at = 8;
 }
 
 // GetPatientByID looks up a patient by opaque identifier.
@@ -61,4 +63,18 @@ message QueueEntry {
 
 message GetClinicQueueResponse {
   repeated QueueEntry entries = 1;
+}
+
+// GetKioskSession reads a kiosk token session by kiosk identifier.
+message GetKioskSession {
+  string kiosk_id = 1;
+}
+
+message GetKioskSessionResponse {
+  string kiosk_id = 1;
+  string token_secret = 2;
+  bool active = 3;
+  int32 token_key_version = 4;
+  google.protobuf.Timestamp issued_at = 5;
+  google.protobuf.Timestamp revoked_at = 6;
 }

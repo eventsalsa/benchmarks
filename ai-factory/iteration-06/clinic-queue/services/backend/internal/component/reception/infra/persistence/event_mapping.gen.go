@@ -53,15 +53,22 @@ type FieldCodec[D any, E any, V any] struct {
 
 // CustomCodecs holds field codecs for every customized event field.
 type CustomCodecs[D any] struct {
-	PatientRegisteredV1Email    FieldCodec[D, v1.PatientRegistered, string]
-	PatientRegisteredV1FullName FieldCodec[D, v1.PatientRegistered, string]
-	PatientRegisteredV1Phone    FieldCodec[D, v1.PatientRegistered, string]
+	KioskTokenIssuedV1TokenSecret FieldCodec[D, v1.KioskTokenIssued, string]
+	PatientRegisteredV1Email      FieldCodec[D, v1.PatientRegistered, string]
+	PatientRegisteredV1FullName   FieldCodec[D, v1.PatientRegistered, string]
+	PatientRegisteredV1Phone      FieldCodec[D, v1.PatientRegistered, string]
 }
 
 // Validate verifies that all required custom field Encode and Decode callbacks are non-nil.
 //
 //nolint:gocritic // hugeParam: matches value construction ergonomics
 func (c CustomCodecs[D]) Validate() error {
+	if c.KioskTokenIssuedV1TokenSecret.Encode == nil {
+		return fmt.Errorf("custom codec KioskTokenIssuedV1TokenSecret: Encode callback must not be nil")
+	}
+	if c.KioskTokenIssuedV1TokenSecret.Decode == nil {
+		return fmt.Errorf("custom codec KioskTokenIssuedV1TokenSecret: Decode callback must not be nil")
+	}
 	if c.PatientRegisteredV1Email.Encode == nil {
 		return fmt.Errorf("custom codec PatientRegisteredV1Email: Encode callback must not be nil")
 	}
@@ -96,6 +103,47 @@ func NewCodec[D any](custom CustomCodecs[D]) (*Codec[D], error) {
 		return nil, err
 	}
 	return &Codec[D]{custom: custom}, nil
+}
+
+type wireKioskTokenIssuedV1 struct {
+	KioskID     string          `json:"kiosk_id"`
+	TokenSecret json.RawMessage `json:"token_secret"`
+	IssuedAt    time.Time       `json:"issued_at"`
+}
+
+func (c *Codec[D]) encodeKioskTokenIssuedV1(ctx context.Context, dep D, streamType, streamID string, ev v1.KioskTokenIssued) ([]byte, error) {
+	var wire wireKioskTokenIssuedV1
+	wire.KioskID = ev.KioskID
+	if c.custom.KioskTokenIssuedV1TokenSecret.Encode == nil {
+		return nil, fmt.Errorf("custom codec KioskTokenIssuedV1TokenSecret: Encode callback must not be nil")
+	}
+	rawTokenSecret, err := c.custom.KioskTokenIssuedV1TokenSecret.Encode(ctx, dep, streamType, streamID, ev, ev.TokenSecret)
+	if err != nil {
+		return nil, fmt.Errorf("encode custom field TokenSecret: %w", err)
+	}
+	wire.TokenSecret = rawTokenSecret
+	wire.IssuedAt = ev.IssuedAt
+	return json.Marshal(wire)
+}
+
+//nolint:gocritic // hugeParam: matches store.PersistedEvent value contract
+func (c *Codec[D]) decodeKioskTokenIssuedV1(ctx context.Context, dep D, pe store.PersistedEvent) (v1.KioskTokenIssued, error) {
+	var wire wireKioskTokenIssuedV1
+	if err := json.Unmarshal(pe.Payload, &wire); err != nil {
+		return v1.KioskTokenIssued{}, err
+	}
+	var ev v1.KioskTokenIssued
+	ev.KioskID = wire.KioskID
+	if c.custom.KioskTokenIssuedV1TokenSecret.Decode == nil {
+		return v1.KioskTokenIssued{}, fmt.Errorf("custom codec KioskTokenIssuedV1TokenSecret: Decode callback must not be nil")
+	}
+	valTokenSecret, err := c.custom.KioskTokenIssuedV1TokenSecret.Decode(ctx, dep, pe, wire.TokenSecret)
+	if err != nil {
+		return v1.KioskTokenIssued{}, fmt.Errorf("decode custom field TokenSecret: %w", err)
+	}
+	ev.TokenSecret = valTokenSecret
+	ev.IssuedAt = wire.IssuedAt
+	return ev, nil
 }
 
 type wirePatientRegisteredV1 struct {
@@ -200,6 +248,22 @@ func (c *Codec[D]) Encode(ctx context.Context, dep D, streamType, streamID strin
 	)
 
 	switch ev := event.(type) {
+	case v1.KioskTokenIssued:
+		eventType = "KioskTokenIssued"
+		version = 1
+		payload, err = c.encodeKioskTokenIssuedV1(ctx, dep, streamType, streamID, ev)
+	case *v1.KioskTokenIssued:
+		eventType = "KioskTokenIssued"
+		version = 1
+		payload, err = c.encodeKioskTokenIssuedV1(ctx, dep, streamType, streamID, *ev)
+	case v1.KioskTokenRevoked:
+		eventType = "KioskTokenRevoked"
+		version = 1
+		payload, err = json.Marshal(ev)
+	case *v1.KioskTokenRevoked:
+		eventType = "KioskTokenRevoked"
+		version = 1
+		payload, err = json.Marshal(ev)
 	case v1.PatientCalled:
 		eventType = "PatientCalled"
 		version = 1
@@ -214,6 +278,14 @@ func (c *Codec[D]) Encode(ctx context.Context, dep D, streamType, streamID strin
 		payload, err = json.Marshal(ev)
 	case *v1.PatientCheckedIn:
 		eventType = "PatientCheckedIn"
+		version = 1
+		payload, err = json.Marshal(ev)
+	case v1.PatientErased:
+		eventType = "PatientErased"
+		version = 1
+		payload, err = json.Marshal(ev)
+	case *v1.PatientErased:
+		eventType = "PatientErased"
 		version = 1
 		payload, err = json.Marshal(ev)
 	case v1.PatientRegistered:
@@ -254,6 +326,28 @@ func (c *Codec[D]) Decode(ctx context.Context, dep D, pe store.PersistedEvent) (
 	}
 
 	switch pe.EventType {
+	case "KioskTokenIssued":
+		switch pe.EventVersion {
+		case 1:
+			e, err := c.decodeKioskTokenIssuedV1(ctx, dep, pe)
+			if err != nil {
+				return nil, fmt.Errorf("failed to decode KioskTokenIssued v1: %w", err)
+			}
+			return e, nil
+		default:
+			return nil, fmt.Errorf("%w: unknown version %d for event type KioskTokenIssued", store.ErrUnknownEvent, pe.EventVersion)
+		}
+	case "KioskTokenRevoked":
+		switch pe.EventVersion {
+		case 1:
+			var e v1.KioskTokenRevoked
+			if err := json.Unmarshal(pe.Payload, &e); err != nil {
+				return nil, fmt.Errorf("failed to unmarshal KioskTokenRevoked v1: %w", err)
+			}
+			return e, nil
+		default:
+			return nil, fmt.Errorf("%w: unknown version %d for event type KioskTokenRevoked", store.ErrUnknownEvent, pe.EventVersion)
+		}
 	case "PatientCalled":
 		switch pe.EventVersion {
 		case 1:
@@ -275,6 +369,17 @@ func (c *Codec[D]) Decode(ctx context.Context, dep D, pe store.PersistedEvent) (
 			return e, nil
 		default:
 			return nil, fmt.Errorf("%w: unknown version %d for event type PatientCheckedIn", store.ErrUnknownEvent, pe.EventVersion)
+		}
+	case "PatientErased":
+		switch pe.EventVersion {
+		case 1:
+			var e v1.PatientErased
+			if err := json.Unmarshal(pe.Payload, &e); err != nil {
+				return nil, fmt.Errorf("failed to unmarshal PatientErased v1: %w", err)
+			}
+			return e, nil
+		default:
+			return nil, fmt.Errorf("%w: unknown version %d for event type PatientErased", store.ErrUnknownEvent, pe.EventVersion)
 		}
 	case "PatientRegistered":
 		switch pe.EventVersion {
@@ -319,6 +424,13 @@ func DecodeAs[T any, D any](ctx context.Context, c *Codec[D], dep D, pe store.Pe
 
 func hasCustomFields(eventType string, version int) bool {
 	switch eventType {
+	case "KioskTokenIssued":
+		switch version {
+		case 1:
+			return true
+		default:
+			return false
+		}
 	case "PatientRegistered":
 		switch version {
 		case 1:
@@ -335,10 +447,16 @@ func hasCustomFields(eventType string, version int) bool {
 // The event type is the struct name without version information.
 func EventTypeOf(e any) (string, error) {
 	switch e.(type) {
+	case v1.KioskTokenIssued, *v1.KioskTokenIssued:
+		return "KioskTokenIssued", nil
+	case v1.KioskTokenRevoked, *v1.KioskTokenRevoked:
+		return "KioskTokenRevoked", nil
 	case v1.PatientCalled, *v1.PatientCalled:
 		return "PatientCalled", nil
 	case v1.PatientCheckedIn, *v1.PatientCheckedIn:
 		return "PatientCheckedIn", nil
+	case v1.PatientErased, *v1.PatientErased:
+		return "PatientErased", nil
 	case v1.PatientRegistered, *v1.PatientRegistered:
 		return "PatientRegistered", nil
 	default:
@@ -428,9 +546,15 @@ func ToESEvents[T any](streamType string, streamID string, events []T, opts ...O
 // getEventVersion returns the version for a given domain event.
 func getEventVersion(e any) int {
 	switch e.(type) {
+	case v1.KioskTokenIssued, *v1.KioskTokenIssued:
+		return 1
+	case v1.KioskTokenRevoked, *v1.KioskTokenRevoked:
+		return 1
 	case v1.PatientCalled, *v1.PatientCalled:
 		return 1
 	case v1.PatientCheckedIn, *v1.PatientCheckedIn:
+		return 1
+	case v1.PatientErased, *v1.PatientErased:
 		return 1
 	case v1.PatientRegistered, *v1.PatientRegistered:
 		return 1
@@ -467,6 +591,24 @@ func FromESEvents[T any](events []store.PersistedEvent) ([]T, error) {
 // This is useful for event handlers and projections that need to convert individual events.
 func FromESEvent(pe store.PersistedEvent) (any, error) {
 	switch pe.EventType {
+	case "KioskTokenIssued":
+		switch pe.EventVersion {
+		case 1:
+			return nil, fmt.Errorf("event KioskTokenIssued v1 has custom-encoded fields; use Codec.Decode instead of FromESEvent")
+		default:
+			return nil, fmt.Errorf("%w: unknown version %d for event type KioskTokenIssued", store.ErrUnknownEvent, pe.EventVersion)
+		}
+	case "KioskTokenRevoked":
+		switch pe.EventVersion {
+		case 1:
+			var e v1.KioskTokenRevoked
+			if err := json.Unmarshal(pe.Payload, &e); err != nil {
+				return nil, fmt.Errorf("failed to unmarshal KioskTokenRevoked v1: %w", err)
+			}
+			return e, nil
+		default:
+			return nil, fmt.Errorf("%w: unknown version %d for event type KioskTokenRevoked", store.ErrUnknownEvent, pe.EventVersion)
+		}
 	case "PatientCalled":
 		switch pe.EventVersion {
 		case 1:
@@ -488,6 +630,17 @@ func FromESEvent(pe store.PersistedEvent) (any, error) {
 			return e, nil
 		default:
 			return nil, fmt.Errorf("%w: unknown version %d for event type PatientCheckedIn", store.ErrUnknownEvent, pe.EventVersion)
+		}
+	case "PatientErased":
+		switch pe.EventVersion {
+		case 1:
+			var e v1.PatientErased
+			if err := json.Unmarshal(pe.Payload, &e); err != nil {
+				return nil, fmt.Errorf("failed to unmarshal PatientErased v1: %w", err)
+			}
+			return e, nil
+		default:
+			return nil, fmt.Errorf("%w: unknown version %d for event type PatientErased", store.ErrUnknownEvent, pe.EventVersion)
 		}
 	case "PatientRegistered":
 		switch pe.EventVersion {
@@ -521,6 +674,67 @@ func FromESEventAs[T any](pe store.PersistedEvent) (T, error) {
 	}
 
 	return typedEvent, nil
+}
+
+// ToKioskTokenIssuedV1 returns an error because KioskTokenIssued v1 contains custom-encoded fields.
+func ToKioskTokenIssuedV1(streamType string, streamID string, e v1.KioskTokenIssued, opts ...Option) (store.Event, error) {
+	return store.Event{}, fmt.Errorf("event KioskTokenIssued v1 has custom-encoded fields; use Codec.Encode instead of ToKioskTokenIssuedV1")
+}
+
+// FromKioskTokenIssuedV1 returns an error because KioskTokenIssued v1 contains custom-encoded fields.
+//
+//nolint:gocritic // hugeParam: matches store.PersistedEvent value contract
+func FromKioskTokenIssuedV1(pe store.PersistedEvent) (v1.KioskTokenIssued, error) {
+	return v1.KioskTokenIssued{}, fmt.Errorf("event KioskTokenIssued v1 has custom-encoded fields; use Codec.Decode instead of FromKioskTokenIssuedV1")
+}
+
+// ToKioskTokenRevokedV1 converts a domain event to a store.Event.
+func ToKioskTokenRevokedV1(streamType string, streamID string, e v1.KioskTokenRevoked, opts ...Option) (store.Event, error) {
+	options := &eventOptions{}
+	for _, opt := range opts {
+		opt(options)
+	}
+
+	payload, err := json.Marshal(e)
+	if err != nil {
+		return store.Event{}, fmt.Errorf("failed to marshal KioskTokenRevoked: %w", err)
+	}
+
+	metadata := options.metadata
+	if metadata == nil {
+		metadata = []byte("{}")
+	}
+
+	return store.Event{
+		StreamType:   streamType,
+		StreamID:     streamID,
+		EventType:    "KioskTokenRevoked",
+		EventVersion: 1,
+		EventID:      uuid.New(),
+		Payload:      payload,
+		Metadata:     metadata,
+		CausationID:  options.causationID,
+		TraceID:      options.traceID,
+		CreatedAt:    time.Now(),
+	}, nil
+}
+
+// FromKioskTokenRevokedV1 converts a persisted event to a domain event.
+// Returns an error if the event type or version doesn't match.
+func FromKioskTokenRevokedV1(pe store.PersistedEvent) (v1.KioskTokenRevoked, error) {
+	if pe.EventType != "KioskTokenRevoked" {
+		return v1.KioskTokenRevoked{}, fmt.Errorf("expected event type KioskTokenRevoked, got %s", pe.EventType)
+	}
+	if pe.EventVersion != 1 {
+		return v1.KioskTokenRevoked{}, fmt.Errorf("expected event version 1, got %d", pe.EventVersion)
+	}
+
+	var e v1.KioskTokenRevoked
+	if err := json.Unmarshal(pe.Payload, &e); err != nil {
+		return v1.KioskTokenRevoked{}, fmt.Errorf("failed to unmarshal KioskTokenRevoked v1: %w", err)
+	}
+
+	return e, nil
 }
 
 // ToPatientCalledV1 converts a domain event to a store.Event.
@@ -616,6 +830,55 @@ func FromPatientCheckedInV1(pe store.PersistedEvent) (v1.PatientCheckedIn, error
 	var e v1.PatientCheckedIn
 	if err := json.Unmarshal(pe.Payload, &e); err != nil {
 		return v1.PatientCheckedIn{}, fmt.Errorf("failed to unmarshal PatientCheckedIn v1: %w", err)
+	}
+
+	return e, nil
+}
+
+// ToPatientErasedV1 converts a domain event to a store.Event.
+func ToPatientErasedV1(streamType string, streamID string, e v1.PatientErased, opts ...Option) (store.Event, error) {
+	options := &eventOptions{}
+	for _, opt := range opts {
+		opt(options)
+	}
+
+	payload, err := json.Marshal(e)
+	if err != nil {
+		return store.Event{}, fmt.Errorf("failed to marshal PatientErased: %w", err)
+	}
+
+	metadata := options.metadata
+	if metadata == nil {
+		metadata = []byte("{}")
+	}
+
+	return store.Event{
+		StreamType:   streamType,
+		StreamID:     streamID,
+		EventType:    "PatientErased",
+		EventVersion: 1,
+		EventID:      uuid.New(),
+		Payload:      payload,
+		Metadata:     metadata,
+		CausationID:  options.causationID,
+		TraceID:      options.traceID,
+		CreatedAt:    time.Now(),
+	}, nil
+}
+
+// FromPatientErasedV1 converts a persisted event to a domain event.
+// Returns an error if the event type or version doesn't match.
+func FromPatientErasedV1(pe store.PersistedEvent) (v1.PatientErased, error) {
+	if pe.EventType != "PatientErased" {
+		return v1.PatientErased{}, fmt.Errorf("expected event type PatientErased, got %s", pe.EventType)
+	}
+	if pe.EventVersion != 1 {
+		return v1.PatientErased{}, fmt.Errorf("expected event version 1, got %d", pe.EventVersion)
+	}
+
+	var e v1.PatientErased
+	if err := json.Unmarshal(pe.Payload, &e); err != nil {
+		return v1.PatientErased{}, fmt.Errorf("failed to unmarshal PatientErased v1: %w", err)
 	}
 
 	return e, nil

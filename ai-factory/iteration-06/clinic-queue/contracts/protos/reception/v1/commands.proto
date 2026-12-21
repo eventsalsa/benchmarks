@@ -29,3 +29,22 @@ message CallNextPatient {
   string room = 2;
   google.protobuf.Timestamp called_at = 3;
 }
+
+// ErasePatient erases a registered patient's sensitive PII.
+message ErasePatient {
+  string patient_id = 1;
+  google.protobuf.Timestamp erased_at = 2;
+}
+
+// IssueKioskToken issues or rotates a reusable check-in kiosk token.
+message IssueKioskToken {
+  string kiosk_id = 1;
+  string token_secret = 2;
+  google.protobuf.Timestamp issued_at = 3;
+}
+
+// RevokeKioskToken revokes an active kiosk token session.
+message RevokeKioskToken {
+  string kiosk_id = 1;
+  google.protobuf.Timestamp revoked_at = 2;
+}

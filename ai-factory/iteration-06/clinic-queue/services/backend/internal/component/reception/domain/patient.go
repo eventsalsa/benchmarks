@@ -14,6 +14,8 @@ type Patient struct {
 	Phone        string
 	RegisteredAt time.Time
 	Registered   bool
+	Erased       bool
+	ErasedAt     time.Time
 }
 
 // InitialPatient returns the empty state for a new patient stream.
@@ -31,6 +33,13 @@ func EvolvePatient(state Patient, event any) Patient {
 		state.Phone = ev.Phone
 		state.RegisteredAt = ev.RegisteredAt
 		state.Registered = true
+	case eventsv1.PatientErased:
+		state.PatientID = ev.PatientID
+		state.FullName = ""
+		state.Email = ""
+		state.Phone = ""
+		state.Erased = true
+		state.ErasedAt = ev.ErasedAt
 	}
 	return state
 }

@@ -37,7 +37,7 @@ context consultation {
 
   command RecordClinicalNotes public by Clinician {
     aggregate Consultation
-    rejects "consultation not found", "missing clinical notes"
+    rejects "consultation not found", "missing clinical notes", "patient key destroyed"
     emits ClinicalNotesRecorded
   }
 

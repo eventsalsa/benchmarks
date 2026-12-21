@@ -24,7 +24,7 @@ func DecideRegisterPatient(state Patient, cmd RegisterPatient) ([]any, error) {
 		strings.TrimSpace(cmd.Phone) == "" {
 		return nil, ErrMissingPatientDetails
 	}
-	if state.Registered {
+	if state.Registered && !state.Erased {
 		return nil, ErrPatientAlreadyRegistered
 	}
 	return []any{eventsv1.PatientRegistered{

@@ -23,6 +23,30 @@ func TestEventTypeOf(t *testing.T) {
 		wantError bool
 	}{
 		{
+			name:      "KioskTokenIssuedV1",
+			event:     v1.KioskTokenIssued{},
+			wantType:  "KioskTokenIssued",
+			wantError: false,
+		},
+		{
+			name:      "KioskTokenIssuedV1Pointer",
+			event:     &v1.KioskTokenIssued{},
+			wantType:  "KioskTokenIssued",
+			wantError: false,
+		},
+		{
+			name:      "KioskTokenRevokedV1",
+			event:     v1.KioskTokenRevoked{},
+			wantType:  "KioskTokenRevoked",
+			wantError: false,
+		},
+		{
+			name:      "KioskTokenRevokedV1Pointer",
+			event:     &v1.KioskTokenRevoked{},
+			wantType:  "KioskTokenRevoked",
+			wantError: false,
+		},
+		{
 			name:      "PatientCalledV1",
 			event:     v1.PatientCalled{},
 			wantType:  "PatientCalled",
@@ -44,6 +68,18 @@ func TestEventTypeOf(t *testing.T) {
 			name:      "PatientCheckedInV1Pointer",
 			event:     &v1.PatientCheckedIn{},
 			wantType:  "PatientCheckedIn",
+			wantError: false,
+		},
+		{
+			name:      "PatientErasedV1",
+			event:     v1.PatientErased{},
+			wantType:  "PatientErased",
+			wantError: false,
+		},
+		{
+			name:      "PatientErasedV1Pointer",
+			event:     &v1.PatientErased{},
+			wantType:  "PatientErased",
 			wantError: false,
 		},
 		{
@@ -82,12 +118,12 @@ func TestEventTypeOf(t *testing.T) {
 
 // TestMarshalEvent tests the MarshalEvent function.
 func TestMarshalEvent(t *testing.T) {
-	eventType, version, payload, err := MarshalEvent(v1.PatientCalled{})
+	eventType, version, payload, err := MarshalEvent(v1.KioskTokenRevoked{})
 	if err != nil {
 		t.Fatalf("MarshalEvent() failed: %v", err)
 	}
-	if eventType != "PatientCalled" {
-		t.Errorf("EventType = %s, want %s", eventType, "PatientCalled")
+	if eventType != "KioskTokenRevoked" {
+		t.Errorf("EventType = %s, want %s", eventType, "KioskTokenRevoked")
 	}
 	if version != 1 {
 		t.Errorf("EventVersion = %d, want %d", version, 1)
@@ -107,10 +143,10 @@ func TestToESEvents(t *testing.T) {
 	streamID := uuid.New().String()
 
 	// Create a domain event
-	domainEvent := v1.PatientCalled{}
+	domainEvent := v1.KioskTokenRevoked{}
 
 	// Test with slice of specific type (not []any)
-	events := []v1.PatientCalled{domainEvent}
+	events := []v1.KioskTokenRevoked{domainEvent}
 
 	esEvents, err := ToESEvents(streamType, streamID, events)
 	if err != nil {
@@ -130,8 +166,8 @@ func TestToESEvents(t *testing.T) {
 	if esEvent.StreamID != streamID {
 		t.Errorf("StreamID = %s, want %s", esEvent.StreamID, streamID)
 	}
-	if esEvent.EventType != "PatientCalled" {
-		t.Errorf("EventType = %s, want %s", esEvent.EventType, "PatientCalled")
+	if esEvent.EventType != "KioskTokenRevoked" {
+		t.Errorf("EventType = %s, want %s", esEvent.EventType, "KioskTokenRevoked")
 	}
 	if esEvent.EventVersion != 1 {
 		t.Errorf("EventVersion = %d, want %d", esEvent.EventVersion, 1)
@@ -150,7 +186,7 @@ func TestFromESEvents(t *testing.T) {
 	persistedEvent := store.PersistedEvent{
 		CreatedAt:      time.Now(),
 		StreamType:     "TestStream",
-		EventType:      "PatientCalled",
+		EventType:      "KioskTokenRevoked",
 		StreamID:       uuid.New().String(),
 		Payload:        []byte("{}"),
 		Metadata:       []byte("{}"),
@@ -171,9 +207,9 @@ func TestFromESEvents(t *testing.T) {
 	}
 
 	// Verify type
-	_, ok := domainEvents[0].(v1.PatientCalled)
+	_, ok := domainEvents[0].(v1.KioskTokenRevoked)
 	if !ok {
-		t.Errorf("Expected %T, got %T", v1.PatientCalled{}, domainEvents[0])
+		t.Errorf("Expected %T, got %T", v1.KioskTokenRevoked{}, domainEvents[0])
 	}
 }
 
@@ -182,7 +218,7 @@ func TestFromESEventAs(t *testing.T) {
 	pe := store.PersistedEvent{
 		CreatedAt:      time.Now(),
 		StreamType:     "TestStream",
-		EventType:      "PatientCalled",
+		EventType:      "KioskTokenRevoked",
 		StreamID:       uuid.New().String(),
 		Payload:        []byte("{}"),
 		Metadata:       []byte("{}"),
@@ -192,7 +228,7 @@ func TestFromESEventAs(t *testing.T) {
 		EventID:        uuid.New(),
 	}
 
-	typed, err := FromESEventAs[v1.PatientCalled](pe)
+	typed, err := FromESEventAs[v1.KioskTokenRevoked](pe)
 	if err != nil {
 		t.Fatalf("FromESEventAs concrete type failed: %v", err)
 	}
@@ -202,8 +238,8 @@ func TestFromESEventAs(t *testing.T) {
 	if err != nil {
 		t.Fatalf("FromESEventAs[any] failed: %v", err)
 	}
-	if _, ok := anyEvent.(v1.PatientCalled); !ok {
-		t.Errorf("Expected %T, got %T", v1.PatientCalled{}, anyEvent)
+	if _, ok := anyEvent.(v1.KioskTokenRevoked); !ok {
+		t.Errorf("Expected %T, got %T", v1.KioskTokenRevoked{}, anyEvent)
 	}
 
 	type wrongEvent struct{}
@@ -217,13 +253,13 @@ func TestOptions(t *testing.T) {
 	streamType := "TestStream"
 	streamID := uuid.New().String()
 
-	domainEvent := v1.PatientCalled{}
+	domainEvent := v1.KioskTokenRevoked{}
 
 	// Use options
 	esEvents, err := ToESEvents(
 		streamType,
 		streamID,
-		[]v1.PatientCalled{domainEvent},
+		[]v1.KioskTokenRevoked{domainEvent},
 		WithCausationID("causation-123"),
 		WithTraceID("trace-789"),
 		WithMetadata([]byte("{\"key\":\"value\"}")),
@@ -255,16 +291,16 @@ func TestTypeHelpers(t *testing.T) {
 	streamType := "TestStream"
 	streamID := uuid.New().String()
 
-	domainEvent := v1.PatientCalled{}
+	domainEvent := v1.KioskTokenRevoked{}
 
 	// Test To helper
-	esEvent, err := ToPatientCalledV1(streamType, streamID, domainEvent)
+	esEvent, err := ToKioskTokenRevokedV1(streamType, streamID, domainEvent)
 	if err != nil {
-		t.Fatalf("ToPatientCalledV1() failed: %v", err)
+		t.Fatalf("ToKioskTokenRevokedV1() failed: %v", err)
 	}
 
-	if esEvent.EventType != "PatientCalled" {
-		t.Errorf("EventType = %s, want %s", esEvent.EventType, "PatientCalled")
+	if esEvent.EventType != "KioskTokenRevoked" {
+		t.Errorf("EventType = %s, want %s", esEvent.EventType, "KioskTokenRevoked")
 	}
 	if esEvent.EventVersion != 1 {
 		t.Errorf("EventVersion = %d, want %d", esEvent.EventVersion, 1)
@@ -287,9 +323,9 @@ func TestTypeHelpers(t *testing.T) {
 	}
 
 	// Test From helper
-	restored, err := FromPatientCalledV1(persistedEvent)
+	restored, err := FromKioskTokenRevokedV1(persistedEvent)
 	if err != nil {
-		t.Fatalf("FromPatientCalledV1() failed: %v", err)
+		t.Fatalf("FromKioskTokenRevokedV1() failed: %v", err)
 	}
 
 	// Verify type
@@ -298,6 +334,42 @@ func TestTypeHelpers(t *testing.T) {
 
 // TestLegacyHelpersFailClosedOnCustomEvents verifies legacy helpers fail closed for customized events.
 func TestLegacyHelpersFailClosedOnCustomEvents(t *testing.T) {
+	t.Run("KioskTokenIssuedV1", func(t *testing.T) {
+		dEv := v1.KioskTokenIssued{}
+		if _, _, _, err := MarshalEvent(dEv); err == nil {
+			t.Error("MarshalEvent expected error for customized event")
+		}
+		if _, err := ToESEvents("TestStream", "id-1", []v1.KioskTokenIssued{dEv}); err == nil {
+			t.Error("ToESEvents expected error for customized event")
+		}
+		if _, err := ToKioskTokenIssuedV1("TestStream", "id-1", dEv); err == nil {
+			t.Error("ToKioskTokenIssuedV1 expected error for customized event")
+		}
+		pe := store.PersistedEvent{
+			CreatedAt:      time.Now(),
+			StreamType:     "TestStream",
+			EventType:      "KioskTokenIssued",
+			StreamID:       uuid.New().String(),
+			Payload:        []byte("{}"),
+			Metadata:       []byte("{}"),
+			GlobalPosition: 1,
+			StreamVersion:  1,
+			EventVersion:   1,
+			EventID:        uuid.New(),
+		}
+		if _, err := FromESEvent(pe); err == nil {
+			t.Error("FromESEvent expected error for customized event")
+		}
+		if _, err := FromESEvents[any]([]store.PersistedEvent{pe}); err == nil {
+			t.Error("FromESEvents expected error for customized event")
+		}
+		if _, err := FromESEventAs[v1.KioskTokenIssued](pe); err == nil {
+			t.Error("FromESEventAs expected error for customized event")
+		}
+		if _, err := FromKioskTokenIssuedV1(pe); err == nil {
+			t.Error("FromKioskTokenIssuedV1 expected error for customized event")
+		}
+	})
 	t.Run("PatientRegisteredV1", func(t *testing.T) {
 		dEv := v1.PatientRegistered{}
 		if _, _, _, err := MarshalEvent(dEv); err == nil {
@@ -343,6 +415,21 @@ func TestCodec(t *testing.T) {
 	}
 
 	custom := CustomCodecs[struct{}]{
+		KioskTokenIssuedV1TokenSecret: FieldCodec[struct{}, v1.KioskTokenIssued, string]{
+			Encode: func(_ context.Context, _ struct{}, _, _ string, _ v1.KioskTokenIssued, val string) (json.RawMessage, error) {
+				return json.Marshal(val)
+			},
+			Decode: func(_ context.Context, _ struct{}, _ store.PersistedEvent, raw json.RawMessage) (string, error) {
+				var val string
+				if len(raw) == 0 {
+					return val, nil
+				}
+				if err := json.Unmarshal(raw, &val); err != nil {
+					return val, err
+				}
+				return val, nil
+			},
+		},
 		PatientRegisteredV1Email: FieldCodec[struct{}, v1.PatientRegistered, string]{
 			Encode: func(_ context.Context, _ struct{}, _, _ string, _ v1.PatientRegistered, val string) (json.RawMessage, error) {
 				return json.Marshal(val)
@@ -397,6 +484,32 @@ func TestCodec(t *testing.T) {
 
 	ctx := context.Background()
 	streamType := "TestStream"
+	t.Run("KioskTokenIssuedV1", func(t *testing.T) {
+		dEv := v1.KioskTokenIssued{}
+		esEv, encErr := codec.Encode(ctx, struct{}{}, streamType, uuid.New().String(), dEv, WithCausationID("c-1"), WithTraceID("t-1"))
+		if encErr != nil {
+			t.Fatalf("codec.Encode() failed: %v", encErr)
+		}
+		pe := store.PersistedEvent{
+			CreatedAt:      esEv.CreatedAt,
+			StreamType:     esEv.StreamType,
+			EventType:      esEv.EventType,
+			StreamID:       esEv.StreamID,
+			CausationID:    esEv.CausationID,
+			Metadata:       esEv.Metadata,
+			Payload:        esEv.Payload,
+			TraceID:        esEv.TraceID,
+			GlobalPosition: 1,
+			StreamVersion:  1,
+			EventVersion:   esEv.EventVersion,
+			EventID:        esEv.EventID,
+		}
+		decoded, decErr := DecodeAs[v1.KioskTokenIssued](ctx, codec, struct{}{}, pe)
+		if decErr != nil {
+			t.Fatalf("DecodeAs() failed: %v", decErr)
+		}
+		_ = decoded
+	})
 	t.Run("PatientRegisteredV1", func(t *testing.T) {
 		dEv := v1.PatientRegistered{}
 		esEv, encErr := codec.Encode(ctx, struct{}{}, streamType, uuid.New().String(), dEv, WithCausationID("c-1"), WithTraceID("t-1"))
@@ -418,6 +531,32 @@ func TestCodec(t *testing.T) {
 			EventID:        esEv.EventID,
 		}
 		decoded, decErr := DecodeAs[v1.PatientRegistered](ctx, codec, struct{}{}, pe)
+		if decErr != nil {
+			t.Fatalf("DecodeAs() failed: %v", decErr)
+		}
+		_ = decoded
+	})
+	t.Run("KioskTokenRevokedV1", func(t *testing.T) {
+		dEv := v1.KioskTokenRevoked{}
+		esEv, encErr := codec.Encode(ctx, struct{}{}, streamType, uuid.New().String(), dEv, WithCausationID("c-1"), WithTraceID("t-1"))
+		if encErr != nil {
+			t.Fatalf("codec.Encode() failed: %v", encErr)
+		}
+		pe := store.PersistedEvent{
+			CreatedAt:      esEv.CreatedAt,
+			StreamType:     esEv.StreamType,
+			EventType:      esEv.EventType,
+			StreamID:       esEv.StreamID,
+			CausationID:    esEv.CausationID,
+			Metadata:       esEv.Metadata,
+			Payload:        esEv.Payload,
+			TraceID:        esEv.TraceID,
+			GlobalPosition: 1,
+			StreamVersion:  1,
+			EventVersion:   esEv.EventVersion,
+			EventID:        esEv.EventID,
+		}
+		decoded, decErr := DecodeAs[v1.KioskTokenRevoked](ctx, codec, struct{}{}, pe)
 		if decErr != nil {
 			t.Fatalf("DecodeAs() failed: %v", decErr)
 		}
@@ -475,6 +614,32 @@ func TestCodec(t *testing.T) {
 		}
 		_ = decoded
 	})
+	t.Run("PatientErasedV1", func(t *testing.T) {
+		dEv := v1.PatientErased{}
+		esEv, encErr := codec.Encode(ctx, struct{}{}, streamType, uuid.New().String(), dEv, WithCausationID("c-1"), WithTraceID("t-1"))
+		if encErr != nil {
+			t.Fatalf("codec.Encode() failed: %v", encErr)
+		}
+		pe := store.PersistedEvent{
+			CreatedAt:      esEv.CreatedAt,
+			StreamType:     esEv.StreamType,
+			EventType:      esEv.EventType,
+			StreamID:       esEv.StreamID,
+			CausationID:    esEv.CausationID,
+			Metadata:       esEv.Metadata,
+			Payload:        esEv.Payload,
+			TraceID:        esEv.TraceID,
+			GlobalPosition: 1,
+			StreamVersion:  1,
+			EventVersion:   esEv.EventVersion,
+			EventID:        esEv.EventID,
+		}
+		decoded, decErr := DecodeAs[v1.PatientErased](ctx, codec, struct{}{}, pe)
+		if decErr != nil {
+			t.Fatalf("DecodeAs() failed: %v", decErr)
+		}
+		_ = decoded
+	})
 }
 
 // TestErrorCases tests error handling.
@@ -503,7 +668,7 @@ func TestErrorCases(t *testing.T) {
 		persistedEvent := store.PersistedEvent{
 			CreatedAt:      time.Now(),
 			StreamType:     "TestStream",
-			EventType:      "PatientCalled",
+			EventType:      "KioskTokenIssued",
 			StreamID:       uuid.New().String(),
 			Payload:        []byte("invalid json"),
 			Metadata:       []byte("{}"),

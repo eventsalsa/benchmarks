@@ -1,0 +1,13 @@
+scenario "erase-patient-idempotent" {
+  flow reception.RegisterPatient by Receptionist -> succeeded {
+    reaches reception.PatientRegistered
+  }
+  flow reception.ErasePatient by PrivacyOfficer -> succeeded {
+    reaches reception.PatientErased
+  }
+  flow reception.ErasePatient by PrivacyOfficer -> noop
+}
+
+scenario "erase-unknown-patient-rejected" {
+  flow reception.ErasePatient by PrivacyOfficer -> rejected
+}

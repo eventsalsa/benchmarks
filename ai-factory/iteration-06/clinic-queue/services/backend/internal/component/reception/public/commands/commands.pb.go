@@ -229,6 +229,173 @@ func (x *CallNextPatient) GetCalledAt() *timestamppb.Timestamp {
 	return nil
 }
 
+// ErasePatient erases a registered patient's sensitive PII.
+type ErasePatient struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	PatientId     string                 `protobuf:"bytes,1,opt,name=patient_id,json=patientId,proto3" json:"patient_id,omitempty"`
+	ErasedAt      *timestamppb.Timestamp `protobuf:"bytes,2,opt,name=erased_at,json=erasedAt,proto3" json:"erased_at,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ErasePatient) Reset() {
+	*x = ErasePatient{}
+	mi := &file_reception_v1_commands_proto_msgTypes[3]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ErasePatient) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ErasePatient) ProtoMessage() {}
+
+func (x *ErasePatient) ProtoReflect() protoreflect.Message {
+	mi := &file_reception_v1_commands_proto_msgTypes[3]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ErasePatient.ProtoReflect.Descriptor instead.
+func (*ErasePatient) Descriptor() ([]byte, []int) {
+	return file_reception_v1_commands_proto_rawDescGZIP(), []int{3}
+}
+
+func (x *ErasePatient) GetPatientId() string {
+	if x != nil {
+		return x.PatientId
+	}
+	return ""
+}
+
+func (x *ErasePatient) GetErasedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.ErasedAt
+	}
+	return nil
+}
+
+// IssueKioskToken issues or rotates a reusable check-in kiosk token.
+type IssueKioskToken struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	KioskId       string                 `protobuf:"bytes,1,opt,name=kiosk_id,json=kioskId,proto3" json:"kiosk_id,omitempty"`
+	TokenSecret   string                 `protobuf:"bytes,2,opt,name=token_secret,json=tokenSecret,proto3" json:"token_secret,omitempty"`
+	IssuedAt      *timestamppb.Timestamp `protobuf:"bytes,3,opt,name=issued_at,json=issuedAt,proto3" json:"issued_at,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *IssueKioskToken) Reset() {
+	*x = IssueKioskToken{}
+	mi := &file_reception_v1_commands_proto_msgTypes[4]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *IssueKioskToken) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*IssueKioskToken) ProtoMessage() {}
+
+func (x *IssueKioskToken) ProtoReflect() protoreflect.Message {
+	mi := &file_reception_v1_commands_proto_msgTypes[4]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use IssueKioskToken.ProtoReflect.Descriptor instead.
+func (*IssueKioskToken) Descriptor() ([]byte, []int) {
+	return file_reception_v1_commands_proto_rawDescGZIP(), []int{4}
+}
+
+func (x *IssueKioskToken) GetKioskId() string {
+	if x != nil {
+		return x.KioskId
+	}
+	return ""
+}
+
+func (x *IssueKioskToken) GetTokenSecret() string {
+	if x != nil {
+		return x.TokenSecret
+	}
+	return ""
+}
+
+func (x *IssueKioskToken) GetIssuedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.IssuedAt
+	}
+	return nil
+}
+
+// RevokeKioskToken revokes an active kiosk token session.
+type RevokeKioskToken struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	KioskId       string                 `protobuf:"bytes,1,opt,name=kiosk_id,json=kioskId,proto3" json:"kiosk_id,omitempty"`
+	RevokedAt     *timestamppb.Timestamp `protobuf:"bytes,2,opt,name=revoked_at,json=revokedAt,proto3" json:"revoked_at,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RevokeKioskToken) Reset() {
+	*x = RevokeKioskToken{}
+	mi := &file_reception_v1_commands_proto_msgTypes[5]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RevokeKioskToken) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RevokeKioskToken) ProtoMessage() {}
+
+func (x *RevokeKioskToken) ProtoReflect() protoreflect.Message {
+	mi := &file_reception_v1_commands_proto_msgTypes[5]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RevokeKioskToken.ProtoReflect.Descriptor instead.
+func (*RevokeKioskToken) Descriptor() ([]byte, []int) {
+	return file_reception_v1_commands_proto_rawDescGZIP(), []int{5}
+}
+
+func (x *RevokeKioskToken) GetKioskId() string {
+	if x != nil {
+		return x.KioskId
+	}
+	return ""
+}
+
+func (x *RevokeKioskToken) GetRevokedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.RevokedAt
+	}
+	return nil
+}
+
 var File_reception_v1_commands_proto protoreflect.FileDescriptor
 
 const file_reception_v1_commands_proto_rawDesc = "" +
@@ -250,7 +417,19 @@ const file_reception_v1_commands_proto_rawDesc = "" +
 	"\x0fCallNextPatient\x12\x1b\n" +
 	"\tclinic_id\x18\x01 \x01(\tR\bclinicId\x12\x12\n" +
 	"\x04room\x18\x02 \x01(\tR\x04room\x127\n" +
-	"\tcalled_at\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\bcalledAtBCZAclinicqueue/internal/component/reception/public/commands;commandsb\x06proto3"
+	"\tcalled_at\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\bcalledAt\"f\n" +
+	"\fErasePatient\x12\x1d\n" +
+	"\n" +
+	"patient_id\x18\x01 \x01(\tR\tpatientId\x127\n" +
+	"\terased_at\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\berasedAt\"\x88\x01\n" +
+	"\x0fIssueKioskToken\x12\x19\n" +
+	"\bkiosk_id\x18\x01 \x01(\tR\akioskId\x12!\n" +
+	"\ftoken_secret\x18\x02 \x01(\tR\vtokenSecret\x127\n" +
+	"\tissued_at\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\bissuedAt\"h\n" +
+	"\x10RevokeKioskToken\x12\x19\n" +
+	"\bkiosk_id\x18\x01 \x01(\tR\akioskId\x129\n" +
+	"\n" +
+	"revoked_at\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\trevokedAtBCZAclinicqueue/internal/component/reception/public/commands;commandsb\x06proto3"
 
 var (
 	file_reception_v1_commands_proto_rawDescOnce sync.Once
@@ -264,22 +443,28 @@ func file_reception_v1_commands_proto_rawDescGZIP() []byte {
 	return file_reception_v1_commands_proto_rawDescData
 }
 
-var file_reception_v1_commands_proto_msgTypes = make([]protoimpl.MessageInfo, 3)
+var file_reception_v1_commands_proto_msgTypes = make([]protoimpl.MessageInfo, 6)
 var file_reception_v1_commands_proto_goTypes = []any{
 	(*RegisterPatient)(nil),       // 0: reception.v1.RegisterPatient
 	(*CheckInPatient)(nil),        // 1: reception.v1.CheckInPatient
 	(*CallNextPatient)(nil),       // 2: reception.v1.CallNextPatient
-	(*timestamppb.Timestamp)(nil), // 3: google.protobuf.Timestamp
+	(*ErasePatient)(nil),          // 3: reception.v1.ErasePatient
+	(*IssueKioskToken)(nil),       // 4: reception.v1.IssueKioskToken
+	(*RevokeKioskToken)(nil),      // 5: reception.v1.RevokeKioskToken
+	(*timestamppb.Timestamp)(nil), // 6: google.protobuf.Timestamp
 }
 var file_reception_v1_commands_proto_depIdxs = []int32{
-	3, // 0: reception.v1.RegisterPatient.registered_at:type_name -> google.protobuf.Timestamp
-	3, // 1: reception.v1.CheckInPatient.checked_in_at:type_name -> google.protobuf.Timestamp
-	3, // 2: reception.v1.CallNextPatient.called_at:type_name -> google.protobuf.Timestamp
-	3, // [3:3] is the sub-list for method output_type
-	3, // [3:3] is the sub-list for method input_type
-	3, // [3:3] is the sub-list for extension type_name
-	3, // [3:3] is the sub-list for extension extendee
-	0, // [0:3] is the sub-list for field type_name
+	6, // 0: reception.v1.RegisterPatient.registered_at:type_name -> google.protobuf.Timestamp
+	6, // 1: reception.v1.CheckInPatient.checked_in_at:type_name -> google.protobuf.Timestamp
+	6, // 2: reception.v1.CallNextPatient.called_at:type_name -> google.protobuf.Timestamp
+	6, // 3: reception.v1.ErasePatient.erased_at:type_name -> google.protobuf.Timestamp
+	6, // 4: reception.v1.IssueKioskToken.issued_at:type_name -> google.protobuf.Timestamp
+	6, // 5: reception.v1.RevokeKioskToken.revoked_at:type_name -> google.protobuf.Timestamp
+	6, // [6:6] is the sub-list for method output_type
+	6, // [6:6] is the sub-list for method input_type
+	6, // [6:6] is the sub-list for extension type_name
+	6, // [6:6] is the sub-list for extension extendee
+	0, // [0:6] is the sub-list for field type_name
 }
 
 func init() { file_reception_v1_commands_proto_init() }
@@ -293,7 +478,7 @@ func file_reception_v1_commands_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_reception_v1_commands_proto_rawDesc), len(file_reception_v1_commands_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   3,
+			NumMessages:   6,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

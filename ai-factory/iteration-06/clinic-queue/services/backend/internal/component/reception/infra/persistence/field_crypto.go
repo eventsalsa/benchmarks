@@ -13,6 +13,9 @@ import (
 // PatientScope is the non-rotatable subject DEK scope keyed by patient_id.
 const PatientScope = "patient"
 
+// KioskTokenScope is the rotatable operational DEK scope keyed by kiosk_id.
+const KioskTokenScope = "kiosk_token"
+
 // EncryptStringWithActiveKey encrypts plaintext with the subject's active DEK.
 // It never creates keys; a missing or destroyed key is returned to the caller.
 func EncryptStringWithActiveKey(

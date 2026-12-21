@@ -21,4 +21,13 @@ var (
 
 	// ErrQueueEmpty indicates no waiting visits exist in the clinic queue.
 	ErrQueueEmpty = errors.New("queue is empty")
+
+	// ErrPatientNotFound indicates no registered patient exists for erasure.
+	ErrPatientNotFound = errors.New("patient not found")
+
+	// ErrInvalidKioskToken indicates the kiosk_id or token_secret was blank.
+	ErrInvalidKioskToken = errors.New("invalid kiosk token")
+
+	// ErrKioskSessionNotFound indicates the kiosk has never issued a token.
+	ErrKioskSessionNotFound = errors.New("kiosk session not found")
 )

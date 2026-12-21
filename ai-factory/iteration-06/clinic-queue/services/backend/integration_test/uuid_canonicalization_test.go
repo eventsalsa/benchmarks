@@ -286,6 +286,17 @@ func TestMalformedUUIDRequestsReturnClientErrors(t *testing.T) {
 			want: http.StatusBadRequest,
 		},
 		{
+			name:   "call next patient with malformed clinic id",
+			method: http.MethodPost,
+			path:   "/v1/reception/queue/next",
+			token:  receptionistToken,
+			body: &receptioncommands.CallNextPatient{
+				ClinicId: "not-a-uuid",
+				Room:     "Room 1",
+			},
+			want: http.StatusBadRequest,
+		},
+		{
 			name:   "check-in with malformed uuids",
 			method: http.MethodPost,
 			path:   "/v1/reception/check-ins",

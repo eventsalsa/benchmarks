@@ -32,6 +32,18 @@ var (
 	// ErrPatientNotFound indicates no patient matches the requested lookup.
 	ErrPatientNotFound = errors.New("patient not found")
 
-	// ErrEncryptionKeyDestroyed indicates the patient's key was crypto-shredded.
-	ErrEncryptionKeyDestroyed = errors.New("encryption key destroyed")
+	// ErrPatientErased indicates the patient's record has been erased.
+	ErrPatientErased = errors.New("patient erased")
+
+	// ErrPatientKeyDestroyed indicates the patient's subject DEK was crypto-shredded.
+	ErrPatientKeyDestroyed = errors.New("patient key destroyed")
+
+	// ErrEncryptionKeyDestroyed is retained as an alias for ErrPatientKeyDestroyed.
+	ErrEncryptionKeyDestroyed = ErrPatientKeyDestroyed
+
+	// ErrKioskSessionNotFound indicates no kiosk token session exists for the kiosk_id.
+	ErrKioskSessionNotFound = errors.New("kiosk session not found")
+
+	// ErrInvalidKioskToken indicates the kiosk_id or token_secret was invalid.
+	ErrInvalidKioskToken = errors.New("invalid kiosk token")
 )

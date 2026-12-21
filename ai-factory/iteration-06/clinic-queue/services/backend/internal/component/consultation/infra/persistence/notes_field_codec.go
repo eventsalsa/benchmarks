@@ -82,7 +82,7 @@ func notesFieldCodec() FieldCodec[FieldDeps, v1.ClinicalNotesRecorded, string] {
 				routing.PatientID,
 				ciphertext,
 			)
-			if errors.Is(err, encryption.ErrKeyNotFound) {
+			if errors.Is(err, encryption.ErrKeyNotFound) || errors.Is(err, encryption.ErrKeyDestroyed) {
 				return "", nil
 			}
 			if err != nil {

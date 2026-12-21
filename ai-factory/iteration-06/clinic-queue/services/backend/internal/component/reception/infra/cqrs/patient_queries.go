@@ -97,14 +97,18 @@ func (h *PatientQueries) fetchOne(
 		defer sessions.Close()
 
 		row := tx.QueryRow(ctx, `
-			SELECT patient_id::text, full_name_enc, email_enc, phone_enc, version, registered_at
+			SELECT patient_id::text,
+				COALESCE(full_name_enc, ''::bytea),
+				COALESCE(email_enc, ''::bytea),
+				COALESCE(phone_enc, ''::bytea),
+				version, registered_at, erased_at
 			FROM reception.patients
 			`+whereClause, arg)
 
 		var patientID string
 		var fullNameEnc, emailEnc, phoneEnc []byte
 		var version int64
-		var registeredAtScan pgTimestamp
+		var registeredAtScan, erasedAtScan pgTimestamp
 		if err := row.Scan(
 			&patientID,
 			&fullNameEnc,
@@ -112,6 +116,7 @@ func (h *PatientQueries) fetchOne(
 			&phoneEnc,
 			&version,
 			&registeredAtScan,
+			&erasedAtScan,
 		); err != nil {
 			if errors.Is(err, pgx.ErrNoRows) {
 				return public.ErrPatientNotFound
@@ -123,27 +128,48 @@ func (h *PatientQueries) fetchOne(
 			return err
 		}
 
-		fullName, err := decryptPatientField(ctx, tx, h.keys, h.env, sessions, patientID, fullNameEnc)
-		if err != nil {
-			return err
-		}
-		email, err := decryptPatientField(ctx, tx, h.keys, h.env, sessions, patientID, emailEnc)
-		if err != nil {
-			return err
-		}
-		phone, err := decryptPatientField(ctx, tx, h.keys, h.env, sessions, patientID, phoneEnc)
-		if err != nil {
-			return err
+		erased := erasedAtScan.Valid
+		var fullName, email, phone string
+		if !erased {
+			var keyMissingFullName, keyMissingEmail, keyMissingPhone bool
+			var decryptErr error
+			fullName, keyMissingFullName, decryptErr = decryptPatientField(
+				ctx, tx, h.keys, h.env, sessions, patientID, fullNameEnc,
+			)
+			if decryptErr != nil {
+				return decryptErr
+			}
+			email, keyMissingEmail, decryptErr = decryptPatientField(
+				ctx, tx, h.keys, h.env, sessions, patientID, emailEnc,
+			)
+			if decryptErr != nil {
+				return decryptErr
+			}
+			phone, keyMissingPhone, decryptErr = decryptPatientField(
+				ctx, tx, h.keys, h.env, sessions, patientID, phoneEnc,
+			)
+			if decryptErr != nil {
+				return decryptErr
+			}
+			if keyMissingFullName || keyMissingEmail || keyMissingPhone {
+				erased = true
+				fullName, email, phone = "", "", ""
+			}
 		}
 
-		result = &queries.Patient{
+		patient := &queries.Patient{
 			PatientId:    patientID,
 			FullName:     fullName,
 			Email:        email,
 			Phone:        phone,
 			RegisteredAt: timestampOrNil(registeredAtScan.Time),
 			Version:      version,
+			Erased:       erased,
 		}
+		if erasedAtScan.Valid {
+			patient.ErasedAt = timestampOrNil(erasedAtScan.Time)
+		}
+		result = patient
 		return nil
 	})
 	if err != nil {
@@ -160,15 +186,18 @@ func decryptPatientField(
 	sessions *persistence.SessionCache,
 	patientID string,
 	ciphertext []byte,
-) (string, error) {
+) (string, bool, error) {
 	if len(ciphertext) == 0 {
-		return "", nil
+		return "", false, nil
 	}
 	plaintext, err := persistence.DecryptStringWithActiveKey(
 		ctx, tx, keys, env, sessions, persistence.PatientScope, patientID, string(ciphertext),
 	)
-	if errors.Is(err, encryption.ErrKeyNotFound) {
-		return "", nil
+	if errors.Is(err, encryption.ErrKeyNotFound) || errors.Is(err, encryption.ErrKeyDestroyed) {
+		return "", true, nil
 	}
-	return plaintext, err
+	if err != nil {
+		return "", false, err
+	}
+	return plaintext, false, nil
 }
