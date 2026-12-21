@@ -1,0 +1,67 @@
+scenario "expense-reimbursement-settled" {
+  flow expenses.SubmitExpense by Employee -> succeeded {
+    reaches expenses.ExpenseSubmitted
+  }
+  flow expenses.AttachReceipt by Employee -> succeeded {
+    reaches expenses.ReceiptAttached
+  }
+  flow expenses.ApproveExpense by Manager -> succeeded {
+    reaches expenses.ExpenseApproved, payouts.PayoutQueued
+    publishes expenses.integration.expense_approved.v2
+    calls BankPayoutGateway
+  }
+  flow payouts.RecordBankWebhook from BankWebhook -> succeeded {
+    reaches payouts.PayoutSettled
+  }
+  flow payouts.RecordBankWebhook from BankWebhook -> noop
+}
+
+scenario "expense-reimbursement-failed-and-retried" {
+  flow expenses.SubmitExpense by Employee -> succeeded {
+    reaches expenses.ExpenseSubmitted
+  }
+  flow expenses.ApproveExpense by Manager -> succeeded {
+    reaches expenses.ExpenseApproved, payouts.PayoutQueued, payouts.PayoutFailed
+    publishes expenses.integration.expense_approved.v2
+    calls BankPayoutGateway
+  }
+  flow payouts.RetryPayout by FinanceOps -> succeeded {
+    reaches payouts.PayoutRetried
+    calls BankPayoutGateway
+  }
+  flow payouts.RecordBankWebhook from BankWebhook -> succeeded {
+    reaches payouts.PayoutSettled
+  }
+}
+
+scenario "expense-reimbursement-deferred-auto-retry" {
+  flow expenses.SubmitExpense by Employee -> succeeded {
+    reaches expenses.ExpenseSubmitted
+  }
+  flow expenses.ApproveExpense by Manager -> succeeded {
+    reaches expenses.ExpenseApproved, payouts.PayoutQueued
+    publishes expenses.integration.expense_approved.v2
+    calls BankPayoutGateway
+  }
+  flow payouts.RecordBankWebhook from BankWebhook -> succeeded {
+    reaches payouts.PayoutDeferred, payouts.PayoutRetried
+    calls BankPayoutGateway
+  }
+  flow payouts.RecordBankWebhook from BankWebhook -> succeeded {
+    reaches payouts.PayoutSettled
+  }
+}
+
+scenario "expense-reimbursement-webhook-failed" {
+  flow expenses.SubmitExpense by Employee -> succeeded {
+    reaches expenses.ExpenseSubmitted
+  }
+  flow expenses.ApproveExpense by Manager -> succeeded {
+    reaches expenses.ExpenseApproved, payouts.PayoutQueued
+    publishes expenses.integration.expense_approved.v2
+    calls BankPayoutGateway
+  }
+  flow payouts.RecordBankWebhook from BankWebhook -> succeeded {
+    reaches payouts.PayoutFailed
+  }
+}

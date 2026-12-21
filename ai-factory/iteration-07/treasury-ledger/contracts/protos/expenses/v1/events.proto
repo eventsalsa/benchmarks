@@ -1,0 +1,13 @@
+syntax = "proto3";
+
+package expenses.v1;
+
+option go_package = "github.com/eventsalsa/benchmarks/treasury-ledger/services/backend/internal/component/expenses/public/events;events";
+
+message ExpenseApprovedV1 {
+  string expense_id = 1;
+  string submitter_id = 2;
+  string approver_id = 3;
+  int64 amount_cents = 4;
+  string currency = 5;
+}

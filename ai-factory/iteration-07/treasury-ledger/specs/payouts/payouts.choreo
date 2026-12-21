@@ -1,0 +1,130 @@
+context payouts {
+  aggregate Payout {
+    snapshot every 5
+  }
+
+  projection payout_ledger {
+    table "payouts.payout_ledger"
+    delivery async
+    operation "upsert"
+    on PayoutQueued, PayoutSettled, PayoutDeferred, PayoutRetried, PayoutFailed
+  }
+
+  event PayoutQueued v1 frozen {
+    aggregate Payout
+    fields {
+      payout_id: string
+      expense_id: string
+      submitter_id: string
+      amount_cents: int64
+      currency: string
+    }
+  }
+
+  event PayoutQueued v2 frozen upcasts v1 {
+    aggregate Payout
+    fields {
+      payout_id: string
+      expense_id: string
+      submitter_id: string
+      amount_cents: int64
+      currency: string
+      cost_center: string
+    }
+  }
+
+  event PayoutSettled v1 frozen {
+    aggregate Payout
+    fields {
+      payout_id: string
+      expense_id: string
+      bank_reference: string
+      webhook_id: string
+    }
+  }
+
+  event PayoutDeferred v1 frozen {
+    aggregate Payout
+    fields {
+      payout_id: string
+      expense_id: string
+      reason: string
+      webhook_id: string
+    }
+  }
+
+  event PayoutRetried v1 frozen {
+    aggregate Payout
+    fields {
+      payout_id: string
+      expense_id: string
+      attempt_count: int64
+      requested_by: string
+    }
+  }
+
+  event PayoutFailed v1 frozen {
+    aggregate Payout
+    fields {
+      payout_id: string
+      expense_id: string
+      reason: string
+    }
+  }
+
+  command QueuePayout {
+    aggregate Payout
+    rejects "invalid payout"
+    emits PayoutQueued
+  }
+
+  command RecordBankWebhook {
+    aggregate Payout
+    rejects "payout not found", "invalid webhook", "payout already settled"
+    emits PayoutSettled, PayoutDeferred, PayoutFailed
+  }
+
+  command FailPayout {
+    aggregate Payout
+    rejects "payout not found", "invalid failure reason", "payout already terminal"
+    emits PayoutFailed
+  }
+
+  command RetryPayout {
+    aggregate Payout
+    rejects "payout not found", "payout not retryable", "max retry attempts exceeded"
+    emits PayoutRetried
+  }
+
+  actor FinanceOps {
+    dispatches RetryPayout
+  }
+
+  external BankPayoutGateway
+
+  external BankWebhook {
+    dispatches RecordBankWebhook via "Bank Webhook ACL"
+  }
+
+  policy ExpenseApprovedPolicy {
+    on contract expenses.integration.expense_approved.v2 via "ExpenseApproved Inbound ACL" {
+      dispatches QueuePayout
+    }
+  }
+
+  policy BankPayoutPolicy {
+    on PayoutQueued {
+      calls BankPayoutGateway via "Bank Payout ACL"
+      dispatches FailPayout
+    }
+    on PayoutRetried {
+      calls BankPayoutGateway via "Bank Payout ACL"
+    }
+  }
+
+  policy PayoutRecoveryPolicy {
+    on PayoutDeferred {
+      dispatches RetryPayout
+    }
+  }
+}
