@@ -1,0 +1,15 @@
+scenario "checkout-and-return-on-time" {
+  flow lending.RegisterCopy by Librarian -> succeeded {
+    reaches lending.CopyRegistered
+    publishes lending.integration.copy_registered.v1
+  }
+  flow lending.CheckoutCopy by Patron -> succeeded {
+    reaches lending.CopyCheckedOut
+    publishes lending.integration.copy_checked_out.v1
+  }
+  flow lending.ReturnCopy by Patron -> succeeded {
+    reaches lending.LoanReturned
+    publishes lending.integration.loan_returned.v1
+  }
+  flow lending.ReturnCopy by Patron -> noop
+}

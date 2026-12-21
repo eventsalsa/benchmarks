@@ -1,0 +1,15 @@
+scenario "checkout-and-return-overdue" {
+  flow lending.RegisterCopy by Librarian -> succeeded {
+    reaches lending.CopyRegistered
+    publishes lending.integration.copy_registered.v1
+  }
+  flow lending.CheckoutCopy by Patron -> succeeded {
+    reaches lending.CopyCheckedOut
+    publishes lending.integration.copy_checked_out.v1
+  }
+  flow lending.ReturnCopy by Patron -> succeeded {
+    reaches lending.LoanReturned, lending.LateFeeAssessed
+    publishes lending.integration.loan_returned.v1, lending.integration.late_fee_assessed.v1
+  }
+  flow lending.ReturnCopy by Patron -> noop
+}

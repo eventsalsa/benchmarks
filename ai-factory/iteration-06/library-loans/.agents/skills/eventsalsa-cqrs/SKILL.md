@@ -1,0 +1,34 @@
+---
+name: eventsalsa-cqrs
+description: Write/read bus separation (command.Bus vs. query.Bus), concrete type matching, rejection classification, causation propagation, versioned public contracts, and ACLs.
+---
+<!-- managed-by: eventsalsa.dev/kit -->
+
+# Tactical CQRS Buses & Public Contracts (`eventsalsa-cqrs`)
+
+Standardizes command/query pipelines, rejection handling, causation restoration, and immutable published contracts across delivery edges and `<ctx>/infra/cqrs/`.
+
+## 1. Write/Read Separation & Concrete Type Matching
+
+- **Commands mutate (`command.Bus` -> `error`):** Execute at most one command intent per delivery or inbound ACL request, committing at most one aggregate mutation per transaction.
+- **Queries read (`query.Bus` -> `query.Execute[R]`):** Serve presentation, API, and reporting reads solely via `query.Bus`. Never invoke `query.Execute` or rely on async/presentation read models for write invariants; enforce genuine set-based or cross-aggregate constraints inside the write transaction via DB constraints, reservation tables, or same-transaction inline lookup tables.
+- **Exact type matching:** Register and dispatch matching concrete Go types (`T` vs. `*T`) across both buses—never mix value registration with pointer dispatch or vice versa.
+- **Explicit read transactions:** Open read transactions explicitly inside query handlers; never store transactions in `context.Context`.
+
+## 2. Middleware Pipelines, Rejections & Edge Auth
+
+1. **Command bus ordering (outermost first):** `command.ObservabilityMiddleware` -> `command.DisallowNestedCommandMiddleware` (prevents `command.Handler` -> `command.Bus.Dispatch`) -> optional inner middlewares (including test-only tracing wrappers from `*_test.go`) -> `command.RetryMiddleware` (transient concurrency/transport faults only, never business rejections).
+2. **Query bus ordering (outermost first):** `query.ObservabilityMiddleware` -> `query.DisallowInCommandMiddleware` (blocks `query.Execute` inside active command execution scopes).
+3. **Rejection classification:** Classify expected domain and persistence refusals centrally via `command.Reject(err)` inside `command.WithErrorClassifier` so delivery edges and broker retry filters distinguish business refusals via `command.IsRejected(err)` (unless explicitly wrapped behind `WithMaskRejections` or `WithStrictOpaqueDispatch`).
+4. **Edge authentication:** Authenticate and authorize callers (including webhook signature/replay verification) at the delivery edge before `command.Bus.Dispatch`; never add test-only authentication bypasses to production handlers.
+
+## 3. Causation Propagation
+
+- Forward `event_id` and `trace_id` on outbound message metadata (or event metadata for direct reactors).
+- In inbound ACL subscribers and policy drivers, restore `TraceID` and `CausationID = event_id` with an empty `CommandID` via `cqrs.WithObservability` before calling `command.Bus.Dispatch` so `command.ObservabilityMiddleware` generates a fresh `CommandID` while keeping causal lineage intact.
+
+## 4. Immutable Versioned Contracts & ACLs
+
+- **Public surface (`<ctx>/public/{commands,queries,events}`):** Version command/query contracts, integration event payloads, and topic constants (`<ctx>.integration.<event>.v1`, `v2`, ...) side-by-side without mutating released schemas.
+- **ACLs & duplicate safety:** Translate settled module events into `*/public/events` or third-party requests via Outbound ACLs, and translate external contracts or verified webhooks into local domain notices or one `*/public/commands` struct via Inbound ACLs (relying on aggregate/command idempotency for duplicate deliveries).
+- **Package placement (`eventsalsa-boundaries`):** Place `command.Handler`/`query.Handler` wiring, error classification, and thin `*/public/{commands,queries}` -> `domain` contract adapters inside `<ctx>/infra/cqrs/`. Intra-BC policies dispatch `domain` commands directly onto `command.Bus` without contract translation or ACL wrappers.

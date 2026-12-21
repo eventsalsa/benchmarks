@@ -1,0 +1,12 @@
+scenario "checkout-conflict-rejected" {
+  flow lending.RegisterCopy by Librarian -> succeeded {
+    reaches lending.CopyRegistered
+    publishes lending.integration.copy_registered.v1
+  }
+  flow lending.CheckoutCopy by Patron -> succeeded {
+    reaches lending.CopyCheckedOut
+    publishes lending.integration.copy_checked_out.v1
+  }
+  flow lending.CheckoutCopy by Patron -> rejected
+  flow lending.ReturnCopy by Patron -> rejected
+}

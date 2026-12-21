@@ -1,0 +1,8 @@
+version: v2
+managed:
+  enabled: false
+plugins:
+  - local: ["go", "tool", "protoc-gen-go"]
+    out: "."
+    opt:
+      - module=eventsalsa.dev/benchmarks/library-loans/services/backend
