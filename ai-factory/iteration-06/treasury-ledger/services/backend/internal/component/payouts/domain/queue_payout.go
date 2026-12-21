@@ -3,7 +3,7 @@ package domain
 import (
 	"strings"
 
-	eventsv1 "github.com/eventsalsa/benchmarks/ai-factory/iteration-06/treasury-ledger/services/backend/internal/component/payouts/domain/events/v1"
+	eventsv2 "github.com/eventsalsa/benchmarks/ai-factory/iteration-06/treasury-ledger/services/backend/internal/component/payouts/domain/events/v2"
 )
 
 type QueuePayout struct {
@@ -12,6 +12,7 @@ type QueuePayout struct {
 	EmployeeID  string
 	AmountCents int64
 	Currency    string
+	CostCenter  string
 	QueuedAt    string
 }
 
@@ -34,12 +35,13 @@ func DecideQueuePayout(state Payout, cmd QueuePayout) ([]Event, error) {
 	if state.Status != "" {
 		return nil, nil
 	}
-	return []Event{eventsv1.PayoutQueued{
+	return []Event{eventsv2.PayoutQueued{
 		PayoutID:    cmd.PayoutID,
 		ExpenseID:   cmd.ExpenseID,
 		EmployeeID:  cmd.EmployeeID,
 		AmountCents: cmd.AmountCents,
 		Currency:    cmd.Currency,
+		CostCenter:  eventsv2.DefaultCostCenter(cmd.CostCenter),
 		QueuedAt:    cmd.QueuedAt,
 	}}, nil
 }

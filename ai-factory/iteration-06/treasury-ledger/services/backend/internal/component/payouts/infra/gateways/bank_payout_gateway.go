@@ -20,6 +20,7 @@ type Request struct {
 	EmployeeID  string `json:"employee_id"`
 	AmountCents int64  `json:"amount_cents"`
 	Currency    string `json:"currency"`
+	CostCenter  string `json:"cost_center"`
 }
 
 // Response captures the BankPayoutGateway HTTP result.

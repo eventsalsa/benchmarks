@@ -30,7 +30,7 @@ func getExpense(ctx context.Context, pool *pgxpool.Pool, expenseID string) (*que
 		scanErr := tx.QueryRow(txCtx, `
 			SELECT expense_id, employee_id, amount_cents, currency, description, status,
 			       receipt_count, approver_id, rejection_reason, submitted_at, approved_at,
-			       rejected_at, version
+			       rejected_at, version, cost_center
 			FROM expenses.expense_summaries
 			WHERE expense_id = $1
 		`, expenseID).Scan(
@@ -47,6 +47,7 @@ func getExpense(ctx context.Context, pool *pgxpool.Pool, expenseID string) (*que
 			&summary.ApprovedAt,
 			&summary.RejectedAt,
 			&summary.Version,
+			&summary.CostCenter,
 		)
 		if scanErr != nil {
 			if errors.Is(scanErr, pgx.ErrNoRows) {

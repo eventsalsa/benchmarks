@@ -3,12 +3,13 @@ package domain
 import (
 	"strings"
 
-	eventsv1 "github.com/eventsalsa/benchmarks/ai-factory/iteration-06/treasury-ledger/services/backend/internal/component/expenses/domain/events/v1"
+	eventsv2 "github.com/eventsalsa/benchmarks/ai-factory/iteration-06/treasury-ledger/services/backend/internal/component/expenses/domain/events/v2"
 )
 
 type ApproveExpense struct {
 	ExpenseID  string
 	ApproverID string
+	CostCenter string
 	ApprovedAt string
 }
 
@@ -31,12 +32,13 @@ func DecideApproveExpense(state Expense, cmd ApproveExpense) ([]Event, error) {
 		}
 		return nil, ErrExpenseAlreadyApproved
 	}
-	return []Event{eventsv1.ExpenseApproved{
+	return []Event{eventsv2.ExpenseApproved{
 		ExpenseID:   cmd.ExpenseID,
 		EmployeeID:  state.EmployeeID,
 		ApproverID:  cmd.ApproverID,
 		AmountCents: state.AmountCents,
 		Currency:    state.Currency,
+		CostCenter:  eventsv2.DefaultCostCenter(cmd.CostCenter),
 		ApprovedAt:  cmd.ApprovedAt,
 	}}, nil
 }

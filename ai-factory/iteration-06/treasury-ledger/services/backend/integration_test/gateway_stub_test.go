@@ -13,12 +13,13 @@ import (
 
 // bankGatewayStub simulates the BankPayoutGateway HTTP API with switchable outcomes.
 type bankGatewayStub struct {
-	server *httptest.Server
-	calls  atomic.Int64
-	mu     sync.Mutex
-	status int
-	ref    string
-	reason string
+	server      *httptest.Server
+	calls       atomic.Int64
+	mu          sync.Mutex
+	status      int
+	ref         string
+	reason      string
+	costCenters []string
 }
 
 func newBankGatewayStub(t *testing.T, status int) *bankGatewayStub {
@@ -43,6 +44,15 @@ func (s *bankGatewayStub) setStatus(status int) {
 
 func (s *bankGatewayStub) Calls() int64 { return s.calls.Load() }
 
+func (s *bankGatewayStub) LastCostCenter() string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if len(s.costCenters) == 0 {
+		return ""
+	}
+	return s.costCenters[len(s.costCenters)-1]
+}
+
 func (s *bankGatewayStub) handle(w http.ResponseWriter, r *http.Request) {
 	s.calls.Add(1)
 	if r.Method != http.MethodPost || r.URL.Path != "/payouts" {
@@ -53,8 +63,13 @@ func (s *bankGatewayStub) handle(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "missing Idempotency-Key", http.StatusBadRequest)
 		return
 	}
+	var body struct {
+		CostCenter string `json:"cost_center"`
+	}
+	_ = json.NewDecoder(r.Body).Decode(&body)
 	s.mu.Lock()
 	status, ref, reason := s.status, s.ref, s.reason
+	s.costCenters = append(s.costCenters, body.CostCenter)
 	s.mu.Unlock()
 
 	w.Header().Set("Content-Type", "application/json")

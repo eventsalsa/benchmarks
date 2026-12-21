@@ -72,6 +72,7 @@ type QueuePayout struct {
 	EmployeeId    string                 `protobuf:"bytes,3,opt,name=employee_id,json=employeeId,proto3" json:"employee_id,omitempty"`
 	AmountCents   int64                  `protobuf:"varint,4,opt,name=amount_cents,json=amountCents,proto3" json:"amount_cents,omitempty"`
 	Currency      string                 `protobuf:"bytes,5,opt,name=currency,proto3" json:"currency,omitempty"`
+	CostCenter    string                 `protobuf:"bytes,6,opt,name=cost_center,json=costCenter,proto3" json:"cost_center,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -137,6 +138,13 @@ func (x *QueuePayout) GetAmountCents() int64 {
 func (x *QueuePayout) GetCurrency() string {
 	if x != nil {
 		return x.Currency
+	}
+	return ""
+}
+
+func (x *QueuePayout) GetCostCenter() string {
+	if x != nil {
+		return x.CostCenter
 	}
 	return ""
 }
@@ -252,7 +260,7 @@ const file_payouts_v1_commands_proto_rawDesc = "" +
 	"\x19payouts/v1/commands.proto\x12\n" +
 	"payouts.v1\"*\n" +
 	"\vRetryPayout\x12\x1b\n" +
-	"\tpayout_id\x18\x01 \x01(\tR\bpayoutId\"\xa9\x01\n" +
+	"\tpayout_id\x18\x01 \x01(\tR\bpayoutId\"\xca\x01\n" +
 	"\vQueuePayout\x12\x1b\n" +
 	"\tpayout_id\x18\x01 \x01(\tR\bpayoutId\x12\x1d\n" +
 	"\n" +
@@ -260,7 +268,9 @@ const file_payouts_v1_commands_proto_rawDesc = "" +
 	"\vemployee_id\x18\x03 \x01(\tR\n" +
 	"employeeId\x12!\n" +
 	"\famount_cents\x18\x04 \x01(\x03R\vamountCents\x12\x1a\n" +
-	"\bcurrency\x18\x05 \x01(\tR\bcurrency\"T\n" +
+	"\bcurrency\x18\x05 \x01(\tR\bcurrency\x12\x1f\n" +
+	"\vcost_center\x18\x06 \x01(\tR\n" +
+	"costCenter\"T\n" +
 	"\x14RecordPayoutExecuted\x12\x1b\n" +
 	"\tpayout_id\x18\x01 \x01(\tR\bpayoutId\x12\x1f\n" +
 	"\vgateway_ref\x18\x02 \x01(\tR\n" +

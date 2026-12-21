@@ -11,6 +11,7 @@ import (
 	"eventsalsa.dev/store"
 
 	v1 "github.com/eventsalsa/benchmarks/ai-factory/iteration-06/treasury-ledger/services/backend/internal/component/payouts/domain/events/v1"
+	"github.com/eventsalsa/benchmarks/ai-factory/iteration-06/treasury-ledger/services/backend/internal/component/payouts/infra/persistence"
 )
 
 // PayoutLedger is the async TxProjection maintaining payouts.payout_ledger.
@@ -43,20 +44,21 @@ func (*PayoutLedger) Handle(ctx context.Context, tx pgx.Tx, event store.Persiste
 }
 
 func applyQueued(ctx context.Context, tx pgx.Tx, event store.PersistedEvent) error {
-	var ev v1.PayoutQueued
-	if err := json.Unmarshal(event.Payload, &ev); err != nil {
+	ev, err := persistence.FromPayoutQueued(event)
+	if err != nil {
 		return err
 	}
-	_, err := tx.Exec(ctx, `
+	_, err = tx.Exec(ctx, `
 		INSERT INTO payouts.payout_ledger (
-			payout_id, expense_id, employee_id, amount_cents, currency, status,
+			payout_id, expense_id, employee_id, amount_cents, currency, cost_center, status,
 			gateway_ref, reason, queued_at, executed_at, failed_at, version
-		) VALUES ($1, $2, $3, $4, $5, 'Queued', '', '', $6, '', '', $7)
+		) VALUES ($1, $2, $3, $4, $5, $6, 'Queued', '', '', $7, '', '', $8)
 		ON CONFLICT (payout_id) DO UPDATE SET
 			expense_id = EXCLUDED.expense_id,
 			employee_id = EXCLUDED.employee_id,
 			amount_cents = EXCLUDED.amount_cents,
 			currency = EXCLUDED.currency,
+			cost_center = EXCLUDED.cost_center,
 			status = 'Queued',
 			gateway_ref = '',
 			reason = '',
@@ -65,7 +67,8 @@ func applyQueued(ctx context.Context, tx pgx.Tx, event store.PersistedEvent) err
 			failed_at = '',
 			version = EXCLUDED.version
 		WHERE payouts.payout_ledger.version < EXCLUDED.version
-	`, ev.PayoutID, ev.ExpenseID, ev.EmployeeID, ev.AmountCents, ev.Currency, ev.QueuedAt, event.StreamVersion)
+	`, ev.PayoutID, ev.ExpenseID, ev.EmployeeID, ev.AmountCents, ev.Currency, ev.CostCenter,
+		ev.QueuedAt, event.StreamVersion)
 	return err
 }
 

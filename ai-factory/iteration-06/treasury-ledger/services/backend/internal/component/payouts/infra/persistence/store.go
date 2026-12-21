@@ -2,12 +2,16 @@
 package persistence
 
 import (
+	"fmt"
+
 	"eventsalsa.dev/cqrs/persistence"
 	cqrspostgres "eventsalsa.dev/cqrs/persistence/postgres"
 	"eventsalsa.dev/store"
 	storepostgres "eventsalsa.dev/store/postgres"
 
 	"github.com/eventsalsa/benchmarks/ai-factory/iteration-06/treasury-ledger/services/backend/internal/component/payouts/domain"
+	eventsv1 "github.com/eventsalsa/benchmarks/ai-factory/iteration-06/treasury-ledger/services/backend/internal/component/payouts/domain/events/v1"
+	eventsv2 "github.com/eventsalsa/benchmarks/ai-factory/iteration-06/treasury-ledger/services/backend/internal/component/payouts/domain/events/v2"
 )
 
 // StreamType identifies the Payout aggregate streams in the event store.
@@ -44,4 +48,24 @@ func NewAdapter(
 		Initial: decider.Initial,
 		Evolve:  decider.Evolve,
 	}), nil
+}
+
+// FromPayoutQueued decodes historical v1 or current v2 PayoutQueued events to v2.
+//
+//nolint:gocritic // hugeParam: matches store.PersistedEvent value contract
+func FromPayoutQueued(pe store.PersistedEvent) (eventsv2.PayoutQueued, error) {
+	event, err := FromESEventAs[any](pe)
+	if err != nil {
+		return eventsv2.PayoutQueued{}, err
+	}
+	switch ev := event.(type) {
+	case eventsv2.PayoutQueued:
+		return ev, nil
+	case eventsv1.PayoutQueued:
+		return eventsv2.PayoutQueued{}.UpcastFrom(ev), nil
+	default:
+		return eventsv2.PayoutQueued{}, fmt.Errorf(
+			"event %s v%d has type %T, want PayoutQueued", pe.EventType, pe.EventVersion, event,
+		)
+	}
 }

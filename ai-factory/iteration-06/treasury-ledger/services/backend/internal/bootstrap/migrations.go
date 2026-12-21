@@ -15,6 +15,7 @@ func ApplyMigrations(ctx context.Context, pool *pgxpool.Pool) error {
 	loaders := []func() (string, error){
 		migrations.ExpensesSQL,
 		migrations.PayoutsSQL,
+		migrations.CostCenterSQL,
 	}
 	for _, load := range loaders {
 		script, err := load()

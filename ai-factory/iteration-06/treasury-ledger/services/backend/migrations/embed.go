@@ -24,3 +24,8 @@ func ExpensesSQL() (string, error) {
 func PayoutsSQL() (string, error) {
 	return Read("002_payouts.sql")
 }
+
+// CostCenterSQL returns the Wave 2 cost_center migration SQL.
+func CostCenterSQL() (string, error) {
+	return Read("003_cost_center.sql")
+}

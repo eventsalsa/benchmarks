@@ -29,7 +29,7 @@ func getPayout(ctx context.Context, pool *pgxpool.Pool, payoutID string) (*queri
 		var entry queries.PayoutLedgerEntry
 		scanErr := tx.QueryRow(txCtx, `
 			SELECT payout_id, expense_id, employee_id, amount_cents, currency, status,
-			       gateway_ref, reason, queued_at, executed_at, failed_at, version
+			       gateway_ref, reason, queued_at, executed_at, failed_at, version, cost_center
 			FROM payouts.payout_ledger
 			WHERE payout_id = $1
 		`, payoutID).Scan(
@@ -45,6 +45,7 @@ func getPayout(ctx context.Context, pool *pgxpool.Pool, payoutID string) (*queri
 			&entry.ExecutedAt,
 			&entry.FailedAt,
 			&entry.Version,
+			&entry.CostCenter,
 		)
 		if scanErr != nil {
 			if errors.Is(scanErr, pgx.ErrNoRows) {

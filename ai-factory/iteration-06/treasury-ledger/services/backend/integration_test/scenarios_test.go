@@ -17,7 +17,7 @@ import (
 func TestScenarioExpenseApprovalAndPayout(t *testing.T) {
 	resetDB(t)
 	gateway := newBankGatewayStub(t, http.StatusOK)
-	capture := newTopicCapturePublisher(expensespublic.ExpenseApprovedV1Topic)
+	capture := newTopicCapturePublisher(expensespublic.ExpenseApprovedV2Topic)
 	app := startTracedAppWith(t, true, gateway.URL(), func(hooks *bootstrap.Hooks) {
 		base := hooks.WrapPublisher
 		hooks.WrapPublisher = func(pub message.Publisher) message.Publisher {
@@ -30,29 +30,36 @@ func TestScenarioExpenseApprovalAndPayout(t *testing.T) {
 	payoutID := "payout-" + expenseID
 	requireStatus(t, "submit", client.submitExpense(t, expenseID, "emp-1", 12500, "USD", "Taxi to client"),
 		http.StatusNoContent, nil)
-	requireStatus(t, "approve", client.approveExpense(t, expenseID, "mgr-1"), http.StatusNoContent, nil)
+	requireStatus(t, "approve",
+		client.approveExpenseWithCostCenter(t, expenseID, "mgr-1", "TREASURY-OPS"),
+		http.StatusNoContent, nil)
 	waitForPayoutLifecycle(t, payoutID, "PayoutExecuted", "Executed")
 
-	requireStatus(t, "duplicate approve", client.approveExpense(t, expenseID, "mgr-1"), http.StatusNoContent, nil)
+	requireStatus(t, "duplicate approve",
+		client.approveExpenseWithCostCenter(t, expenseID, "mgr-1", "TREASURY-OPS"),
+		http.StatusNoContent, nil)
 	requireStatus(t, "retry executed payout", client.retryPayout(t, payoutID, "fin-1"), http.StatusNoContent, nil)
 
 	summary := getExpenseSummary(t, client, expenseID)
-	requireApprovedSummary(t, summary, "mgr-1", 0)
+	requireApprovedSummary(t, summary, "mgr-1", 0, "TREASURY-OPS")
 	if summary.GetEmployeeId() != "emp-1" || summary.GetAmountCents() != 12500 ||
 		summary.GetCurrency() != "USD" || summary.GetDescription() != "Taxi to client" {
 		t.Fatalf("expense summary = %+v", summary)
 	}
 	entry := getPayoutLedgerEntry(t, client, payoutID)
-	requirePayoutExecuted(t, entry, "bank-ref-1")
+	requirePayoutExecuted(t, entry, "bank-ref-1", "TREASURY-OPS")
 	if entry.GetExpenseId() != expenseID || entry.GetEmployeeId() != "emp-1" ||
 		entry.GetAmountCents() != 12500 || entry.GetCurrency() != "USD" {
 		t.Fatalf("payout ledger entry = %+v", entry)
 	}
 	requireApprovedContract(t, capture.waitForPayload(t, journeyWait),
-		expenseID, "emp-1", "mgr-1", 12500, "USD")
+		expenseID, "emp-1", "mgr-1", 12500, "USD", "TREASURY-OPS")
 
 	if calls := gateway.Calls(); calls != 1 {
 		t.Fatalf("bank gateway calls = %d, want 1", calls)
+	}
+	if got := gateway.LastCostCenter(); got != "TREASURY-OPS" {
+		t.Fatalf("bank gateway cost_center = %q, want TREASURY-OPS", got)
 	}
 	queued := queryCount(t,
 		`SELECT count(*) FROM payouts.events WHERE stream_id = $1 AND event_type = 'PayoutQueued'`, payoutID)
@@ -86,7 +93,12 @@ func TestScenarioExpenseReceiptsSnapshot(t *testing.T) {
 	waitForPayoutLifecycle(t, "payout-"+expenseID, "PayoutExecuted", "Executed")
 	assertExpenseSnapshotAtVersion5(t, expenseID)
 	summary := getExpenseSummary(t, tracedClient, expenseID)
-	requireApprovedSummary(t, summary, "mgr-1", 3)
+	requireApprovedSummary(t, summary, "mgr-1", 3, "GENERAL")
+	requirePayoutExecuted(t, getPayoutLedgerEntry(t, tracedClient, "payout-"+expenseID),
+		"bank-ref-1", "GENERAL")
+	if got := gateway.LastCostCenter(); got != "GENERAL" {
+		t.Fatalf("bank gateway cost_center = %q, want GENERAL", got)
+	}
 }
 
 func TestScenarioExpenseRejection(t *testing.T) {
@@ -152,13 +164,14 @@ func TestScenarioPayoutDeclinedAndRetry(t *testing.T) {
 	requireStatus(t, "approve", client.approveExpense(t, expenseID, "mgr-1"), http.StatusNoContent, nil)
 	waitForPayoutLifecycle(t, payoutID, "PayoutFailed", "Failed")
 
-	requireApprovedSummary(t, getExpenseSummary(t, client, expenseID), "mgr-1", 0)
-	requirePayoutFailed(t, getPayoutLedgerEntry(t, client, payoutID), "declined by bank payout gateway")
+	requireApprovedSummary(t, getExpenseSummary(t, client, expenseID), "mgr-1", 0, "GENERAL")
+	requirePayoutFailed(t, getPayoutLedgerEntry(t, client, payoutID),
+		"declined by bank payout gateway", "GENERAL")
 
 	gateway.setStatus(http.StatusOK)
 	requireStatus(t, "retry payout", client.retryPayout(t, payoutID, "fin-1"), http.StatusNoContent, nil)
 	waitForPayoutLifecycle(t, payoutID, "PayoutExecuted", "Executed")
-	requirePayoutExecuted(t, getPayoutLedgerEntry(t, client, payoutID), "bank-ref-1")
+	requirePayoutExecuted(t, getPayoutLedgerEntry(t, client, payoutID), "bank-ref-1", "GENERAL")
 	if calls := gateway.Calls(); calls < 2 {
 		t.Fatalf("bank gateway calls = %d, want at least 2 (decline + retry)", calls)
 	}

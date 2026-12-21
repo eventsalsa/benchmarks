@@ -14,6 +14,7 @@ message QueuePayout {
   string employee_id = 3;
   int64 amount_cents = 4;
   string currency = 5;
+  string cost_center = 6;
 }
 
 message RecordPayoutExecuted {

@@ -7,6 +7,7 @@ import (
 	"eventsalsa.dev/spectest"
 
 	eventsv1 "github.com/eventsalsa/benchmarks/ai-factory/iteration-06/treasury-ledger/services/backend/internal/component/expenses/domain/events/v1"
+	eventsv2 "github.com/eventsalsa/benchmarks/ai-factory/iteration-06/treasury-ledger/services/backend/internal/component/expenses/domain/events/v2"
 )
 
 func validSubmit() SubmitExpense {
@@ -60,13 +61,14 @@ func validApprove() ApproveExpense {
 	}
 }
 
-func approvedEvent() eventsv1.ExpenseApproved {
-	return eventsv1.ExpenseApproved{
+func approvedEvent() eventsv2.ExpenseApproved {
+	return eventsv2.ExpenseApproved{
 		ExpenseID:   "exp-1",
 		EmployeeID:  "emp-1",
 		ApproverID:  "mgr-1",
 		AmountCents: 12500,
 		Currency:    "USD",
+		CostCenter:  "GENERAL",
 		ApprovedAt:  "2026-01-01T12:00:00Z",
 	}
 }

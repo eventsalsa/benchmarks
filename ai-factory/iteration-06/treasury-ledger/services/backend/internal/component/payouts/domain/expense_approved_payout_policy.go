@@ -1,13 +1,16 @@
 package domain
 
+import eventsv2 "github.com/eventsalsa/benchmarks/ai-factory/iteration-06/treasury-ledger/services/backend/internal/component/payouts/domain/events/v2"
+
 // ExpenseApprovedContract is the inbound ACL notice derived from the
-// expenses.integration.expense_approved.v1 contract.
+// expenses.integration.expense_approved.v2 contract.
 type ExpenseApprovedContract struct {
 	ExpenseID   string
 	EmployeeID  string
 	ApproverID  string
 	AmountCents int64
 	Currency    string
+	CostCenter  string
 	ApprovedAt  string
 }
 
@@ -26,7 +29,8 @@ func (ExpenseApprovedPayoutPolicy) Decide(contract ExpenseApprovedContract, queu
 		ExpenseID:   contract.ExpenseID,
 		EmployeeID:  contract.EmployeeID,
 		AmountCents: contract.AmountCents,
-		Currency:    contract.Currency,
+		Currency:    eventsv2.DefaultCurrency(contract.Currency),
+		CostCenter:  eventsv2.DefaultCostCenter(contract.CostCenter),
 		QueuedAt:    queuedAt,
 	}
 }

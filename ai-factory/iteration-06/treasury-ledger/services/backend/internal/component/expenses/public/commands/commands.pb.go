@@ -169,6 +169,7 @@ type ApproveExpense struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	ExpenseId     string                 `protobuf:"bytes,1,opt,name=expense_id,json=expenseId,proto3" json:"expense_id,omitempty"`
 	ApproverId    string                 `protobuf:"bytes,2,opt,name=approver_id,json=approverId,proto3" json:"approver_id,omitempty"`
+	CostCenter    string                 `protobuf:"bytes,3,opt,name=cost_center,json=costCenter,proto3" json:"cost_center,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -213,6 +214,13 @@ func (x *ApproveExpense) GetExpenseId() string {
 func (x *ApproveExpense) GetApproverId() string {
 	if x != nil {
 		return x.ApproverId
+	}
+	return ""
+}
+
+func (x *ApproveExpense) GetCostCenter() string {
+	if x != nil {
+		return x.CostCenter
 	}
 	return ""
 }
@@ -297,12 +305,14 @@ const file_expenses_v1_commands_proto_rawDesc = "" +
 	"employeeId\x12\x1d\n" +
 	"\n" +
 	"receipt_id\x18\x03 \x01(\tR\treceiptId\x12\x1a\n" +
-	"\bfilename\x18\x04 \x01(\tR\bfilename\"P\n" +
+	"\bfilename\x18\x04 \x01(\tR\bfilename\"q\n" +
 	"\x0eApproveExpense\x12\x1d\n" +
 	"\n" +
 	"expense_id\x18\x01 \x01(\tR\texpenseId\x12\x1f\n" +
 	"\vapprover_id\x18\x02 \x01(\tR\n" +
-	"approverId\"g\n" +
+	"approverId\x12\x1f\n" +
+	"\vcost_center\x18\x03 \x01(\tR\n" +
+	"costCenter\"g\n" +
 	"\rRejectExpense\x12\x1d\n" +
 	"\n" +
 	"expense_id\x18\x01 \x01(\tR\texpenseId\x12\x1f\n" +

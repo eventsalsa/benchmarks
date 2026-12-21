@@ -11,6 +11,7 @@ import (
 	"eventsalsa.dev/store"
 
 	v1 "github.com/eventsalsa/benchmarks/ai-factory/iteration-06/treasury-ledger/services/backend/internal/component/expenses/domain/events/v1"
+	"github.com/eventsalsa/benchmarks/ai-factory/iteration-06/treasury-ledger/services/backend/internal/component/expenses/infra/persistence"
 )
 
 // ExpenseSummaries is the inline projection maintaining expenses.expense_summaries.
@@ -81,15 +82,15 @@ func applyReceiptAttached(ctx context.Context, tx pgx.Tx, event store.PersistedE
 }
 
 func applyApproved(ctx context.Context, tx pgx.Tx, event store.PersistedEvent) error {
-	var ev v1.ExpenseApproved
-	if err := json.Unmarshal(event.Payload, &ev); err != nil {
+	ev, err := persistence.FromExpenseApproved(event)
+	if err != nil {
 		return err
 	}
-	_, err := tx.Exec(ctx, `
+	_, err = tx.Exec(ctx, `
 		UPDATE expenses.expense_summaries
-		SET status = 'Approved', approver_id = $2, approved_at = $3, version = $4
-		WHERE expense_id = $1 AND version < $4
-	`, ev.ExpenseID, ev.ApproverID, ev.ApprovedAt, event.StreamVersion)
+		SET status = 'Approved', approver_id = $2, approved_at = $3, cost_center = $4, version = $5
+		WHERE expense_id = $1 AND version < $5
+	`, ev.ExpenseID, ev.ApproverID, ev.ApprovedAt, ev.CostCenter, event.StreamVersion)
 	return err
 }
 

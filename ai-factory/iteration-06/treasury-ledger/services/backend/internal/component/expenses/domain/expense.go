@@ -1,6 +1,9 @@
 package domain
 
-import eventsv1 "github.com/eventsalsa/benchmarks/ai-factory/iteration-06/treasury-ledger/services/backend/internal/component/expenses/domain/events/v1"
+import (
+	eventsv1 "github.com/eventsalsa/benchmarks/ai-factory/iteration-06/treasury-ledger/services/backend/internal/component/expenses/domain/events/v1"
+	eventsv2 "github.com/eventsalsa/benchmarks/ai-factory/iteration-06/treasury-ledger/services/backend/internal/component/expenses/domain/events/v2"
+)
 
 type Status string
 
@@ -29,6 +32,7 @@ type Expense struct {
 	SubmittedAt    string
 	Receipts       []Receipt
 	ApproverID     string
+	CostCenter     string
 	ApprovedAt     string
 	RejectedReason string
 	RejectedAt     string
@@ -79,9 +83,21 @@ func Evolve(state Expense, event Event) Expense {
 		if e != nil {
 			return Evolve(state, *e)
 		}
+	case eventsv2.ExpenseApproved:
+		state.Status = StatusApproved
+		state.ApproverID = e.ApproverID
+		state.Currency = eventsv2.DefaultCurrency(e.Currency)
+		state.CostCenter = eventsv2.DefaultCostCenter(e.CostCenter)
+		state.ApprovedAt = e.ApprovedAt
+	case *eventsv2.ExpenseApproved:
+		if e != nil {
+			return Evolve(state, *e)
+		}
 	case eventsv1.ExpenseApproved:
 		state.Status = StatusApproved
 		state.ApproverID = e.ApproverID
+		state.Currency = eventsv2.DefaultCurrency(e.Currency)
+		state.CostCenter = eventsv2.DefaultCostCenter("")
 		state.ApprovedAt = e.ApprovedAt
 	case *eventsv1.ExpenseApproved:
 		if e != nil {

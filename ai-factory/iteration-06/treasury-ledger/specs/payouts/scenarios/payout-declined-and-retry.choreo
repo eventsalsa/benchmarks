@@ -4,7 +4,7 @@ scenario "payout-declined-and-retry" {
   }
   flow expenses.ApproveExpense by Approver -> succeeded {
     reaches expenses.ExpenseApproved, payouts.PayoutQueued, payouts.PayoutFailed
-    publishes expenses.integration.expense_approved.v1
+    publishes expenses.integration.expense_approved.v2
     calls BankPayoutGateway
   }
   flow payouts.RetryPayout by FinanceOperator -> succeeded {

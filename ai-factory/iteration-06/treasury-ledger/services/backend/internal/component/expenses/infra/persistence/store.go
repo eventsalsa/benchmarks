@@ -2,6 +2,8 @@
 package persistence
 
 import (
+	"fmt"
+
 	"eventsalsa.dev/cqrs/persistence"
 	cqrspostgres "eventsalsa.dev/cqrs/persistence/postgres"
 	"eventsalsa.dev/snapshot"
@@ -10,10 +12,15 @@ import (
 	storepostgres "eventsalsa.dev/store/postgres"
 
 	"github.com/eventsalsa/benchmarks/ai-factory/iteration-06/treasury-ledger/services/backend/internal/component/expenses/domain"
+	eventsv1 "github.com/eventsalsa/benchmarks/ai-factory/iteration-06/treasury-ledger/services/backend/internal/component/expenses/domain/events/v1"
+	eventsv2 "github.com/eventsalsa/benchmarks/ai-factory/iteration-06/treasury-ledger/services/backend/internal/component/expenses/domain/events/v2"
 )
 
 // StreamType identifies the Expense aggregate streams in the event store.
 const StreamType = "Expense"
+
+// SnapshotSchemaVersion is the Expense aggregate snapshot schema version.
+const SnapshotSchemaVersion = 2
 
 // NewEventStore builds the schema-qualified PostgreSQL event store for expenses.
 func NewEventStore() *storepostgres.Store {
@@ -57,7 +64,27 @@ func NewAdapter(
 			Store:         NewSnapshotStore(),
 			Codec:         snapshot.JSON[domain.Expense](),
 			Policy:        snapshot.EveryNEvents(domain.SnapshotEvery),
-			SchemaVersion: 1,
+			SchemaVersion: SnapshotSchemaVersion,
 		},
 	})
+}
+
+// FromExpenseApproved decodes historical v1 or current v2 ExpenseApproved events to v2.
+//
+//nolint:gocritic // hugeParam: matches store.PersistedEvent value contract
+func FromExpenseApproved(pe store.PersistedEvent) (eventsv2.ExpenseApproved, error) {
+	event, err := FromESEventAs[any](pe)
+	if err != nil {
+		return eventsv2.ExpenseApproved{}, err
+	}
+	switch ev := event.(type) {
+	case eventsv2.ExpenseApproved:
+		return ev, nil
+	case eventsv1.ExpenseApproved:
+		return eventsv2.ExpenseApproved{}.UpcastFrom(ev), nil
+	default:
+		return eventsv2.ExpenseApproved{}, fmt.Errorf(
+			"event %s v%d has type %T, want ExpenseApproved", pe.EventType, pe.EventVersion, event,
+		)
+	}
 }

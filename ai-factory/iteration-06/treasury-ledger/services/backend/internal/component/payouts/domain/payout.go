@@ -1,6 +1,9 @@
 package domain
 
-import eventsv1 "github.com/eventsalsa/benchmarks/ai-factory/iteration-06/treasury-ledger/services/backend/internal/component/payouts/domain/events/v1"
+import (
+	eventsv1 "github.com/eventsalsa/benchmarks/ai-factory/iteration-06/treasury-ledger/services/backend/internal/component/payouts/domain/events/v1"
+	eventsv2 "github.com/eventsalsa/benchmarks/ai-factory/iteration-06/treasury-ledger/services/backend/internal/component/payouts/domain/events/v2"
+)
 
 type Status string
 
@@ -20,6 +23,7 @@ type Payout struct {
 	EmployeeID    string
 	AmountCents   int64
 	Currency      string
+	CostCenter    string
 	QueuedAt      string
 	GatewayRef    string
 	ExecutedAt    string
@@ -46,18 +50,30 @@ func Initial(id string) Payout {
 // Evolve folds a single domain event into the payout state.
 func Evolve(state Payout, event Event) Payout {
 	switch e := event.(type) {
-	case eventsv1.PayoutQueued:
+	case eventsv2.PayoutQueued:
+		resetPayoutForQueue(&state)
 		state.ID = e.PayoutID
 		state.Status = StatusQueued
 		state.ExpenseID = e.ExpenseID
 		state.EmployeeID = e.EmployeeID
 		state.AmountCents = e.AmountCents
-		state.Currency = e.Currency
+		state.Currency = eventsv2.DefaultCurrency(e.Currency)
+		state.CostCenter = eventsv2.DefaultCostCenter(e.CostCenter)
 		state.QueuedAt = e.QueuedAt
-		state.GatewayRef = ""
-		state.ExecutedAt = ""
-		state.FailureReason = ""
-		state.FailedAt = ""
+	case *eventsv2.PayoutQueued:
+		if e != nil {
+			return Evolve(state, *e)
+		}
+	case eventsv1.PayoutQueued:
+		resetPayoutForQueue(&state)
+		state.ID = e.PayoutID
+		state.Status = StatusQueued
+		state.ExpenseID = e.ExpenseID
+		state.EmployeeID = e.EmployeeID
+		state.AmountCents = e.AmountCents
+		state.Currency = eventsv2.DefaultCurrency(e.Currency)
+		state.CostCenter = eventsv2.DefaultCostCenter("")
+		state.QueuedAt = e.QueuedAt
 	case *eventsv1.PayoutQueued:
 		if e != nil {
 			return Evolve(state, *e)
@@ -80,4 +96,11 @@ func Evolve(state Payout, event Event) Payout {
 		}
 	}
 	return state
+}
+
+func resetPayoutForQueue(state *Payout) {
+	state.GatewayRef = ""
+	state.ExecutedAt = ""
+	state.FailureReason = ""
+	state.FailedAt = ""
 }

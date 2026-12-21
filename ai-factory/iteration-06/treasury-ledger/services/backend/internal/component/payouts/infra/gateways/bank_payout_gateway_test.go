@@ -26,6 +26,7 @@ func TestHTTPBankPayoutGateway_Execute(t *testing.T) {
 		EmployeeID:  "emp-1",
 		AmountCents: 12500,
 		Currency:    "USD",
+		CostCenter:  "TREASURY-OPS",
 	}
 
 	t.Run("2xx sends idempotency key and parses reference", func(t *testing.T) {

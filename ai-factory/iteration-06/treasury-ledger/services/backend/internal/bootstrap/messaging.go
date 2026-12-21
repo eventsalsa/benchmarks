@@ -40,7 +40,7 @@ func (a *App) initMessaging(ctx context.Context, cfg Config) (consumer.Reactor, 
 	}
 	var relay consumer.Reactor = expensesreactors.NewApprovedRelay(
 		relayPublisher,
-		expensespublic.ExpenseApprovedV1Topic,
+		expensespublic.ExpenseApprovedV2Topic,
 	)
 	if cfg.Hooks.WrapExpensesRelay != nil {
 		relay = cfg.Hooks.WrapExpensesRelay(relay)
@@ -57,7 +57,7 @@ func (a *App) initMessaging(ctx context.Context, cfg Config) (consumer.Reactor, 
 	router, err := payoutsmessaging.NewRouter(payoutsmessaging.RouterConfig{
 		Publisher:   rawPublisher,
 		Subscriber:  rawSubscriber,
-		Topic:       expensespublic.ExpenseApprovedV1Topic,
+		Topic:       expensespublic.ExpenseApprovedV2Topic,
 		DLQTopic:    payoutspublic.DLQTopic,
 		HandlerName: subscriberHandler,
 		Handler:     handler,

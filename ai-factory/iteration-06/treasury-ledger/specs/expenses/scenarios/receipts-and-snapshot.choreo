@@ -7,7 +7,7 @@ scenario "expense-receipts-snapshot" {
   }
   flow expenses.ApproveExpense by Approver -> succeeded {
     reaches expenses.ExpenseApproved, payouts.PayoutQueued, payouts.PayoutExecuted
-    publishes expenses.integration.expense_approved.v1
+    publishes expenses.integration.expense_approved.v2
     calls BankPayoutGateway
   }
 }

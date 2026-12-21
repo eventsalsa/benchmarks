@@ -50,7 +50,7 @@ func (*BankPayoutPolicy) Name() string {
 //
 //nolint:gocritic // hugeParam: matches consumer.Reactor value contract
 func (r *BankPayoutPolicy) React(ctx context.Context, pe store.PersistedEvent) error {
-	ev, err := persistence.FromPayoutQueuedV1(pe)
+	ev, err := persistence.FromPayoutQueued(pe)
 	if err != nil {
 		return failure.Permanent(err)
 	}
@@ -61,6 +61,7 @@ func (r *BankPayoutPolicy) React(ctx context.Context, pe store.PersistedEvent) e
 		EmployeeID:  ev.EmployeeID,
 		AmountCents: ev.AmountCents,
 		Currency:    ev.Currency,
+		CostCenter:  ev.CostCenter,
 		Status:      domain.StatusQueued,
 	}
 
@@ -71,6 +72,7 @@ func (r *BankPayoutPolicy) React(ctx context.Context, pe store.PersistedEvent) e
 		EmployeeID:  ev.EmployeeID,
 		AmountCents: ev.AmountCents,
 		Currency:    ev.Currency,
+		CostCenter:  ev.CostCenter,
 	})
 	if callErr != nil {
 		outcome.TransportError = callErr.Error()

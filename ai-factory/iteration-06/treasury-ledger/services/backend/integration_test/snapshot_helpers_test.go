@@ -23,7 +23,7 @@ func newExpenseSnapshotRepo(t *testing.T) *snapshot.Repository[expensesdomain.Ex
 		expensespersistence.NewSnapshotStore(),
 		snapshot.RepositoryConfig[expensesdomain.Expense]{
 			StreamType:    expensespersistence.StreamType,
-			SchemaVersion: 1,
+			SchemaVersion: expensespersistence.SnapshotSchemaVersion,
 			Codec:         snapshot.JSON[expensesdomain.Expense](),
 			Initializer:   expensesdomain.Initial,
 			ApplyBatch: func(
@@ -83,21 +83,29 @@ func loadExpenseWithSnapshotAndReplay(
 	return loaded, full
 }
 
-func assertExpenseSnapshotAtVersion5(t *testing.T, expenseID string) {
+func assertExpenseSnapshotRow(t *testing.T, expenseID string) {
 	t.Helper()
 	snapshotCount := queryCount(t,
 		`SELECT count(*) FROM expenses.snapshots
-		 WHERE stream_type = $1 AND stream_id = $2 AND schema_version = 1 AND stream_version = 5`,
-		expensespersistence.StreamType, expenseID,
+		 WHERE stream_type = $1 AND stream_id = $2 AND schema_version = $3 AND stream_version = 5`,
+		expensespersistence.StreamType, expenseID, expensespersistence.SnapshotSchemaVersion,
 	)
 	if snapshotCount != 1 {
-		t.Fatalf("snapshots at version 5 = %d, want 1", snapshotCount)
+		t.Fatalf("schema_version %d snapshots at version 5 = %d, want 1",
+			expensespersistence.SnapshotSchemaVersion, snapshotCount)
 	}
+}
+
+func assertExpenseSnapshotAtVersion5(t *testing.T, expenseID string) {
+	t.Helper()
+	assertExpenseSnapshotRow(t, expenseID)
 
 	loaded, full := loadExpenseWithSnapshotAndReplay(t, expenseID)
-	if !loaded.SnapshotHit || loaded.SnapshotVersion != 5 || loaded.EventsReplayed != 0 {
-		t.Fatalf("snapshot load = hit:%v version:%d replayed:%d, want hit at v5 with 0 replayed",
-			loaded.SnapshotHit, loaded.SnapshotVersion, loaded.EventsReplayed)
+	if !loaded.SnapshotHit || loaded.SnapshotVersion != 5 || loaded.EventsReplayed != 0 ||
+		loaded.SnapshotSchemaVersion != expensespersistence.SnapshotSchemaVersion {
+		t.Fatalf("snapshot load = hit:%v version:%d schema:%d replayed:%d, want hit at v5 schema %d with 0 replayed",
+			loaded.SnapshotHit, loaded.SnapshotVersion, loaded.SnapshotSchemaVersion,
+			loaded.EventsReplayed, expensespersistence.SnapshotSchemaVersion)
 	}
 	if !reflect.DeepEqual(loaded.State, full) {
 		t.Fatalf("snapshot state = %#v, want replay state %#v", loaded.State, full)
@@ -110,10 +118,13 @@ func assertExpenseSnapshotAtVersion5(t *testing.T, expenseID string) {
 
 func assertExpenseSnapshotTailReplay(t *testing.T, expenseID string) {
 	t.Helper()
+	assertExpenseSnapshotRow(t, expenseID)
 	loaded, full := loadExpenseWithSnapshotAndReplay(t, expenseID)
-	if !loaded.SnapshotHit || loaded.SnapshotVersion != 5 || loaded.EventsReplayed != 1 {
-		t.Fatalf("snapshot load = hit:%v version:%d replayed:%d, want hit at v5 with 1 tail event",
-			loaded.SnapshotHit, loaded.SnapshotVersion, loaded.EventsReplayed)
+	if !loaded.SnapshotHit || loaded.SnapshotVersion != 5 || loaded.EventsReplayed != 1 ||
+		loaded.SnapshotSchemaVersion != expensespersistence.SnapshotSchemaVersion {
+		t.Fatalf("snapshot load = hit:%v version:%d schema:%d replayed:%d, want hit at v5 schema %d with 1 tail event",
+			loaded.SnapshotHit, loaded.SnapshotVersion, loaded.SnapshotSchemaVersion,
+			loaded.EventsReplayed, expensespersistence.SnapshotSchemaVersion)
 	}
 	if !reflect.DeepEqual(loaded.State, full) {
 		t.Fatalf("snapshot+tail state = %#v, want full replay %#v", loaded.State, full)

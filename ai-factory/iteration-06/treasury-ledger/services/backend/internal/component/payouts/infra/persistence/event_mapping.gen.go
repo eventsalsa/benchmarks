@@ -12,6 +12,7 @@ import (
 	"eventsalsa.dev/store"
 
 	v1 "github.com/eventsalsa/benchmarks/ai-factory/iteration-06/treasury-ledger/services/backend/internal/component/payouts/domain/events/v1"
+	v2 "github.com/eventsalsa/benchmarks/ai-factory/iteration-06/treasury-ledger/services/backend/internal/component/payouts/domain/events/v2"
 )
 
 // Option is a functional option for configuring event metadata.
@@ -53,6 +54,8 @@ func EventTypeOf(e any) (string, error) {
 	case v1.PayoutFailed, *v1.PayoutFailed:
 		return "PayoutFailed", nil
 	case v1.PayoutQueued, *v1.PayoutQueued:
+		return "PayoutQueued", nil
+	case v2.PayoutQueued, *v2.PayoutQueued:
 		return "PayoutQueued", nil
 	default:
 		return "", fmt.Errorf("%w: unknown event type %T", store.ErrUnknownEvent, e)
@@ -139,6 +142,8 @@ func getEventVersion(e any) int {
 		return 1
 	case v1.PayoutQueued, *v1.PayoutQueued:
 		return 1
+	case v2.PayoutQueued, *v2.PayoutQueued:
+		return 2
 	default:
 		return 1
 	}
@@ -200,6 +205,12 @@ func FromESEvent(pe store.PersistedEvent) (any, error) {
 			var e v1.PayoutQueued
 			if err := json.Unmarshal(pe.Payload, &e); err != nil {
 				return nil, fmt.Errorf("failed to unmarshal PayoutQueued v1: %w", err)
+			}
+			return e, nil
+		case 2:
+			var e v2.PayoutQueued
+			if err := json.Unmarshal(pe.Payload, &e); err != nil {
+				return nil, fmt.Errorf("failed to unmarshal PayoutQueued v2: %w", err)
 			}
 			return e, nil
 		default:
@@ -374,6 +385,55 @@ func FromPayoutQueuedV1(pe store.PersistedEvent) (v1.PayoutQueued, error) {
 	var e v1.PayoutQueued
 	if err := json.Unmarshal(pe.Payload, &e); err != nil {
 		return v1.PayoutQueued{}, fmt.Errorf("failed to unmarshal PayoutQueued v1: %w", err)
+	}
+
+	return e, nil
+}
+
+// ToPayoutQueuedV2 converts a domain event to a store.Event.
+func ToPayoutQueuedV2(streamType string, streamID string, e v2.PayoutQueued, opts ...Option) (store.Event, error) {
+	options := &eventOptions{}
+	for _, opt := range opts {
+		opt(options)
+	}
+
+	payload, err := json.Marshal(e)
+	if err != nil {
+		return store.Event{}, fmt.Errorf("failed to marshal PayoutQueued: %w", err)
+	}
+
+	metadata := options.metadata
+	if metadata == nil {
+		metadata = []byte("{}")
+	}
+
+	return store.Event{
+		StreamType:   streamType,
+		StreamID:     streamID,
+		EventType:    "PayoutQueued",
+		EventVersion: 2,
+		EventID:      uuid.New(),
+		Payload:      payload,
+		Metadata:     metadata,
+		CausationID:  options.causationID,
+		TraceID:      options.traceID,
+		CreatedAt:    time.Now(),
+	}, nil
+}
+
+// FromPayoutQueuedV2 converts a persisted event to a domain event.
+// Returns an error if the event type or version doesn't match.
+func FromPayoutQueuedV2(pe store.PersistedEvent) (v2.PayoutQueued, error) {
+	if pe.EventType != "PayoutQueued" {
+		return v2.PayoutQueued{}, fmt.Errorf("expected event type PayoutQueued, got %s", pe.EventType)
+	}
+	if pe.EventVersion != 2 {
+		return v2.PayoutQueued{}, fmt.Errorf("expected event version 2, got %d", pe.EventVersion)
+	}
+
+	var e v2.PayoutQueued
+	if err := json.Unmarshal(pe.Payload, &e); err != nil {
+		return v2.PayoutQueued{}, fmt.Errorf("failed to unmarshal PayoutQueued v2: %w", err)
 	}
 
 	return e, nil

@@ -22,4 +22,5 @@ message ExpenseSummary {
   string approved_at = 11;
   string rejected_at = 12;
   int64 version = 13;
+  string cost_center = 14;
 }

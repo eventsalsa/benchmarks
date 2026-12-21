@@ -13,7 +13,7 @@ import (
 	"eventsalsa.dev/cqrs"
 	"eventsalsa.dev/cqrs/command"
 
-	"github.com/eventsalsa/benchmarks/ai-factory/iteration-06/treasury-ledger/services/backend/internal/component/expenses/public/events"
+	publicv2 "github.com/eventsalsa/benchmarks/ai-factory/iteration-06/treasury-ledger/services/backend/internal/component/expenses/public/events/v2"
 	"github.com/eventsalsa/benchmarks/ai-factory/iteration-06/treasury-ledger/services/backend/internal/component/payouts/domain"
 	"github.com/eventsalsa/benchmarks/ai-factory/iteration-06/treasury-ledger/services/backend/internal/component/payouts/public/commands"
 )
@@ -46,9 +46,9 @@ func (s *ExpenseApprovedSubscriber) HandleMessage(msg *message.Message) error {
 		ctx = context.Background()
 	}
 
-	var contract events.ExpenseApproved
+	var contract publicv2.ExpenseApproved
 	if err := proto.Unmarshal(msg.Payload, &contract); err != nil {
-		return failure.Permanent(fmt.Errorf("expenses.expense_approved.v1 decode failed: %w", err))
+		return failure.Permanent(fmt.Errorf("expenses.expense_approved.v2 decode failed: %w", err))
 	}
 
 	eventID := msg.Metadata.Get(metadataEventID)
@@ -67,6 +67,7 @@ func (s *ExpenseApprovedSubscriber) HandleMessage(msg *message.Message) error {
 		ApproverID:  contract.GetApproverId(),
 		AmountCents: contract.GetAmountCents(),
 		Currency:    contract.GetCurrency(),
+		CostCenter:  contract.GetCostCenter(),
 		ApprovedAt:  contract.GetApprovedAt(),
 	}, queuedAt)
 
@@ -76,6 +77,7 @@ func (s *ExpenseApprovedSubscriber) HandleMessage(msg *message.Message) error {
 		EmployeeId:  queued.EmployeeID,
 		AmountCents: queued.AmountCents,
 		Currency:    queued.Currency,
+		CostCenter:  queued.CostCenter,
 	}
 	if err := s.bus.Dispatch(ctx, cmd); err != nil {
 		if command.IsRejected(err) {

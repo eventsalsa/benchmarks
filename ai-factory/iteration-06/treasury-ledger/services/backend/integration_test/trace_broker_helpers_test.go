@@ -55,7 +55,7 @@ func (p *tracePublisher) annotateMessage(msg *message.Message) error {
 	err := p.rec.BoundedContext(expensesBC).RunInStep(ctx, &choreo.Step{
 		Kind:         choreo.KindBoundary,
 		BoundaryRole: choreo.BoundaryOutboundACL,
-		Name:         expensespublic.ExpenseApprovedOutboundACL,
+		Name:         expensespublic.ExpenseApprovedV2OutboundACL,
 		Contract:     expenseApprovedContract,
 	}, func(aclCtx context.Context) error {
 		return p.rec.BoundedContext(expensesBC).RunInStep(aclCtx, &choreo.Step{
@@ -96,7 +96,7 @@ func wrapTraceInboundHandler(rec *choreo.Recorder) func(message.NoPublishHandler
 			return rec.BoundedContext(payoutsBC).RunInStep(ctx, &choreo.Step{
 				Kind:         choreo.KindBoundary,
 				BoundaryRole: choreo.BoundaryInboundACL,
-				Name:         payoutspublic.ExpenseApprovedInboundACL,
+				Name:         payoutspublic.ExpenseApprovedV2InboundACL,
 				Contract:     expenseApprovedContract,
 			}, func(aclCtx context.Context) error {
 				return rec.BoundedContext(payoutsBC).RunInStep(aclCtx, &choreo.Step{

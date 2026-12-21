@@ -13,7 +13,7 @@ import (
 
 	"github.com/eventsalsa/benchmarks/ai-factory/iteration-06/treasury-ledger/services/backend/internal/component/expenses/infra/persistence"
 	"github.com/eventsalsa/benchmarks/ai-factory/iteration-06/treasury-ledger/services/backend/internal/component/expenses/public"
-	publicevents "github.com/eventsalsa/benchmarks/ai-factory/iteration-06/treasury-ledger/services/backend/internal/component/expenses/public/events"
+	publiceventsv2 "github.com/eventsalsa/benchmarks/ai-factory/iteration-06/treasury-ledger/services/backend/internal/component/expenses/public/events/v2"
 )
 
 const (
@@ -41,20 +41,21 @@ func (*ApprovedRelay) Name() string {
 	return relayName
 }
 
-// React encodes ExpenseApproved as the public v1 Protobuf contract and publishes it.
+// React encodes ExpenseApproved as the public v2 Protobuf contract and publishes it.
 //
 //nolint:gocritic // hugeParam: matches consumer.Reactor value contract
 func (r *ApprovedRelay) React(ctx context.Context, pe store.PersistedEvent) error {
-	ev, err := persistence.FromExpenseApprovedV1(pe)
+	ev, err := persistence.FromExpenseApproved(pe)
 	if err != nil {
 		return err
 	}
-	contract := &publicevents.ExpenseApproved{
+	contract := &publiceventsv2.ExpenseApproved{
 		ExpenseId:   ev.ExpenseID,
 		EmployeeId:  ev.EmployeeID,
 		ApproverId:  ev.ApproverID,
 		AmountCents: ev.AmountCents,
 		Currency:    ev.Currency,
+		CostCenter:  ev.CostCenter,
 		ApprovedAt:  ev.ApprovedAt,
 	}
 	payload, err := proto.Marshal(contract)
@@ -69,7 +70,7 @@ func (r *ApprovedRelay) React(ctx context.Context, pe store.PersistedEvent) erro
 	msg.SetContext(ctx)
 	msg.Metadata.Set(metadataEventID, pe.EventID.String())
 	msg.Metadata.Set(metadataEventType, pe.EventType)
-	msg.Metadata.Set(metadataContract, public.ExpenseApprovedV1Contract)
+	msg.Metadata.Set(metadataContract, public.ExpenseApprovedV2Contract)
 	if pe.TraceID.Valid {
 		msg.Metadata.Set(metadataTraceID, pe.TraceID.String)
 	}

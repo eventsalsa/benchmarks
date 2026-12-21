@@ -20,6 +20,19 @@ context payouts {
     }
   }
 
+  event PayoutQueued v2 frozen upcasts v1 {
+    aggregate Payout
+    fields {
+      payout_id: string
+      expense_id: string
+      employee_id: string
+      amount_cents: int64
+      currency: string
+      cost_center: string
+      queued_at: string
+    }
+  }
+
   event PayoutExecuted v1 frozen {
     aggregate Payout
     fields {
@@ -65,7 +78,7 @@ context payouts {
   }
 
   policy ExpenseApprovedPayoutPolicy {
-    on contract expenses.integration.expense_approved.v1 via "ExpenseApproved Inbound ACL" {
+    on contract expenses.integration.expense_approved.v2 via "ExpenseApproved v2 Inbound ACL" {
       dispatches QueuePayout
     }
   }

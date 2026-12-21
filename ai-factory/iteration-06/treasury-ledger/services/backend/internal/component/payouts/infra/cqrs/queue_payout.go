@@ -19,6 +19,7 @@ func (h *Handlers) registerQueuePayout(bus *command.Bus) error {
 				EmployeeID:  cmd.GetEmployeeId(),
 				AmountCents: cmd.GetAmountCents(),
 				Currency:    cmd.GetCurrency(),
+				CostCenter:  cmd.GetCostCenter(),
 				QueuedAt:    h.timestamp(),
 			})
 		},

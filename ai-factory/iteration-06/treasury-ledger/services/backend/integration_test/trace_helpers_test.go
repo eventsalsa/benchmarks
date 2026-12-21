@@ -30,8 +30,8 @@ const (
 	expenseSummariesName     = "expense_summaries"
 	payoutLedgerName         = "payout_ledger"
 	projectionUpsertOp       = "upsert"
-	expenseApprovedContract  = expensespublic.ExpenseApprovedV1Contract
-	expenseApprovedEventName = expensespublic.ExpenseApprovedV1DisplayName
+	expenseApprovedContract  = expensespublic.ExpenseApprovedV2Contract
+	expenseApprovedEventName = expensespublic.ExpenseApprovedV2DisplayName
 )
 
 // traceHooks wires bootstrap Hooks with choreo/trace decorators; nil rec disables tracing.

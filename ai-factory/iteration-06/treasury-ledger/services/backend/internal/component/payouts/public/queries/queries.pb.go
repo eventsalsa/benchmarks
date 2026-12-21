@@ -79,6 +79,7 @@ type PayoutLedgerEntry struct {
 	ExecutedAt    string                 `protobuf:"bytes,10,opt,name=executed_at,json=executedAt,proto3" json:"executed_at,omitempty"`
 	FailedAt      string                 `protobuf:"bytes,11,opt,name=failed_at,json=failedAt,proto3" json:"failed_at,omitempty"`
 	Version       int64                  `protobuf:"varint,12,opt,name=version,proto3" json:"version,omitempty"`
+	CostCenter    string                 `protobuf:"bytes,13,opt,name=cost_center,json=costCenter,proto3" json:"cost_center,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -197,6 +198,13 @@ func (x *PayoutLedgerEntry) GetVersion() int64 {
 	return 0
 }
 
+func (x *PayoutLedgerEntry) GetCostCenter() string {
+	if x != nil {
+		return x.CostCenter
+	}
+	return ""
+}
+
 var File_payouts_v1_queries_proto protoreflect.FileDescriptor
 
 const file_payouts_v1_queries_proto_rawDesc = "" +
@@ -204,7 +212,7 @@ const file_payouts_v1_queries_proto_rawDesc = "" +
 	"\x18payouts/v1/queries.proto\x12\n" +
 	"payouts.v1\"(\n" +
 	"\tGetPayout\x12\x1b\n" +
-	"\tpayout_id\x18\x01 \x01(\tR\bpayoutId\"\xf5\x02\n" +
+	"\tpayout_id\x18\x01 \x01(\tR\bpayoutId\"\x96\x03\n" +
 	"\x11PayoutLedgerEntry\x12\x1b\n" +
 	"\tpayout_id\x18\x01 \x01(\tR\bpayoutId\x12\x1d\n" +
 	"\n" +
@@ -222,7 +230,9 @@ const file_payouts_v1_queries_proto_rawDesc = "" +
 	" \x01(\tR\n" +
 	"executedAt\x12\x1b\n" +
 	"\tfailed_at\x18\v \x01(\tR\bfailedAt\x12\x18\n" +
-	"\aversion\x18\f \x01(\x03R\aversionB\x8e\x01Z\x8b\x01github.com/eventsalsa/benchmarks/ai-factory/iteration-06/treasury-ledger/services/backend/internal/component/payouts/public/queries;queriesb\x06proto3"
+	"\aversion\x18\f \x01(\x03R\aversion\x12\x1f\n" +
+	"\vcost_center\x18\r \x01(\tR\n" +
+	"costCenterB\x8e\x01Z\x8b\x01github.com/eventsalsa/benchmarks/ai-factory/iteration-06/treasury-ledger/services/backend/internal/component/payouts/public/queries;queriesb\x06proto3"
 
 var (
 	file_payouts_v1_queries_proto_rawDescOnce sync.Once

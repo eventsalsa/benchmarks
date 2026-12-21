@@ -112,8 +112,19 @@ func (c *apiClient) attachReceipt(t *testing.T, expenseID, employeeID, receiptID
 
 func (c *apiClient) approveExpense(t *testing.T, expenseID, approverID string) int {
 	t.Helper()
+	return c.approveExpenseWithCostCenter(t, expenseID, approverID, "")
+}
+
+func (c *apiClient) approveExpenseWithCostCenter(
+	t *testing.T, expenseID, approverID, costCenter string,
+) int {
+	t.Helper()
+	payload := map[string]any{}
+	if costCenter != "" {
+		payload["cost_center"] = costCenter
+	}
 	status, _ := c.do(t, http.MethodPost, "/expenses/"+expenseID+"/approve",
-		rest.RoleApprover, approverID, map[string]any{})
+		rest.RoleApprover, approverID, payload)
 	return status
 }
 

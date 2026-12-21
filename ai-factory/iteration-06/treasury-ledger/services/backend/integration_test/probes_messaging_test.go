@@ -16,7 +16,7 @@ import (
 
 	"github.com/eventsalsa/benchmarks/ai-factory/iteration-06/treasury-ledger/services/backend/internal/bootstrap"
 	expensespublic "github.com/eventsalsa/benchmarks/ai-factory/iteration-06/treasury-ledger/services/backend/internal/component/expenses/public"
-	expenseevents "github.com/eventsalsa/benchmarks/ai-factory/iteration-06/treasury-ledger/services/backend/internal/component/expenses/public/events"
+	expenseeventsv2 "github.com/eventsalsa/benchmarks/ai-factory/iteration-06/treasury-ledger/services/backend/internal/component/expenses/public/events/v2"
 	payoutspublic "github.com/eventsalsa/benchmarks/ai-factory/iteration-06/treasury-ledger/services/backend/internal/component/payouts/public"
 )
 
@@ -41,12 +41,13 @@ func TestProbeDuplicateContractDeliveryIdempotency(t *testing.T) {
 
 	expenseID := "exp-dup-contract"
 	payoutID := "payout-" + expenseID
-	payload, err := proto.Marshal(&expenseevents.ExpenseApproved{
+	payload, err := proto.Marshal(&expenseeventsv2.ExpenseApproved{
 		ExpenseId:   expenseID,
 		EmployeeId:  "emp-1",
 		ApproverId:  "mgr-1",
 		AmountCents: 12500,
 		Currency:    "USD",
+		CostCenter:  "GENERAL",
 		ApprovedAt:  "2026-01-01T12:00:00Z",
 	})
 	if err != nil {
@@ -58,7 +59,7 @@ func TestProbeDuplicateContractDeliveryIdempotency(t *testing.T) {
 		msg := message.NewMessage(uuid.New().String(), payload)
 		msg.Metadata.Set("event_id", eventID)
 		msg.Metadata.Set("trace_id", traceID)
-		if pubErr := rawPublisher.Publish(expensespublic.ExpenseApprovedV1Topic, msg); pubErr != nil {
+		if pubErr := rawPublisher.Publish(expensespublic.ExpenseApprovedV2Topic, msg); pubErr != nil {
 			t.Fatalf("publish contract: %v", pubErr)
 		}
 	}
@@ -136,7 +137,7 @@ func TestProbeMalformedContractRoutedToDLQ(t *testing.T) {
 	}
 	malformed := []byte("not-a-valid-expense-approved-protobuf")
 	msg := message.NewMessage(uuid.New().String(), malformed)
-	if err := rawPublisher.Publish(expensespublic.ExpenseApprovedV1Topic, msg); err != nil {
+	if err := rawPublisher.Publish(expensespublic.ExpenseApprovedV2Topic, msg); err != nil {
 		t.Fatalf("publish malformed contract: %v", err)
 	}
 

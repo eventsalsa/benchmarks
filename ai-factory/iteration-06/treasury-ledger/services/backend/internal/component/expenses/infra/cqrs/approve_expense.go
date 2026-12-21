@@ -16,6 +16,7 @@ func (h *Handlers) registerApproveExpense(bus *command.Bus) error {
 			return domain.DecideApproveExpense(state, domain.ApproveExpense{
 				ExpenseID:  cmd.GetExpenseId(),
 				ApproverID: cmd.GetApproverId(),
+				CostCenter: cmd.GetCostCenter(),
 				ApprovedAt: h.timestamp(),
 			})
 		},

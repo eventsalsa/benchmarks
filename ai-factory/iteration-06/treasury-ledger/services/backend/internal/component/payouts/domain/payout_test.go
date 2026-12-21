@@ -6,6 +6,7 @@ import (
 	"eventsalsa.dev/spectest"
 
 	eventsv1 "github.com/eventsalsa/benchmarks/ai-factory/iteration-06/treasury-ledger/services/backend/internal/component/payouts/domain/events/v1"
+	eventsv2 "github.com/eventsalsa/benchmarks/ai-factory/iteration-06/treasury-ledger/services/backend/internal/component/payouts/domain/events/v2"
 )
 
 func validQueue() QueuePayout {
@@ -19,14 +20,15 @@ func validQueue() QueuePayout {
 	}
 }
 
-func queuedEvent() eventsv1.PayoutQueued {
+func queuedEvent() eventsv2.PayoutQueued {
 	c := validQueue()
-	return eventsv1.PayoutQueued{
+	return eventsv2.PayoutQueued{
 		PayoutID:    c.PayoutID,
 		ExpenseID:   c.ExpenseID,
 		EmployeeID:  c.EmployeeID,
 		AmountCents: c.AmountCents,
 		Currency:    c.Currency,
+		CostCenter:  "GENERAL",
 		QueuedAt:    c.QueuedAt,
 	}
 }
@@ -83,6 +85,7 @@ func TestPayoutRule1_ExpenseApprovedPolicy(t *testing.T) {
 		ApproverID:  "mgr-1",
 		AmountCents: 9900,
 		Currency:    "EUR",
+		CostCenter:  "TREASURY-OPS",
 		ApprovedAt:  "2026-02-01T09:00:00Z",
 	}
 
@@ -97,6 +100,7 @@ func TestPayoutRule1_ExpenseApprovedPolicy(t *testing.T) {
 		EmployeeID:  "emp-1",
 		AmountCents: 9900,
 		Currency:    "EUR",
+		CostCenter:  "TREASURY-OPS",
 		QueuedAt:    "2026-02-01T09:00:00Z",
 	}
 	if cmd != want {
@@ -109,12 +113,13 @@ func TestPayoutRule1_ExpenseApprovedPolicy(t *testing.T) {
 	t.Run("policy output queues a payout", func(t *testing.T) {
 		spectest.For(t, Initial, Evolve).
 			When(cmd.PayoutID, cmd, DecideQueuePayout).
-			Then(eventsv1.PayoutQueued{
+			Then(eventsv2.PayoutQueued{
 				PayoutID:    "payout-exp-42",
 				ExpenseID:   "exp-42",
 				EmployeeID:  "emp-1",
 				AmountCents: 9900,
 				Currency:    "EUR",
+				CostCenter:  "TREASURY-OPS",
 				QueuedAt:    "2026-02-01T09:00:00Z",
 			})
 	})
@@ -316,12 +321,13 @@ func TestPayoutRule7_RetryPayout(t *testing.T) {
 		spectest.For(t, Initial, Evolve).
 			Given(queuedEvent(), failedEvent()).
 			When("payout-exp-1", validRetry(), DecideRetryPayout).
-			Then(eventsv1.PayoutQueued{
+			Then(eventsv2.PayoutQueued{
 				PayoutID:    "payout-exp-1",
 				ExpenseID:   "exp-1",
 				EmployeeID:  "emp-1",
 				AmountCents: 12500,
 				Currency:    "USD",
+				CostCenter:  "GENERAL",
 				QueuedAt:    "2026-01-02T00:00:00Z",
 			}).
 			ThenState(func(state Payout) {

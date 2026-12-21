@@ -80,6 +80,7 @@ type ExpenseSummary struct {
 	ApprovedAt      string                 `protobuf:"bytes,11,opt,name=approved_at,json=approvedAt,proto3" json:"approved_at,omitempty"`
 	RejectedAt      string                 `protobuf:"bytes,12,opt,name=rejected_at,json=rejectedAt,proto3" json:"rejected_at,omitempty"`
 	Version         int64                  `protobuf:"varint,13,opt,name=version,proto3" json:"version,omitempty"`
+	CostCenter      string                 `protobuf:"bytes,14,opt,name=cost_center,json=costCenter,proto3" json:"cost_center,omitempty"`
 	unknownFields   protoimpl.UnknownFields
 	sizeCache       protoimpl.SizeCache
 }
@@ -205,6 +206,13 @@ func (x *ExpenseSummary) GetVersion() int64 {
 	return 0
 }
 
+func (x *ExpenseSummary) GetCostCenter() string {
+	if x != nil {
+		return x.CostCenter
+	}
+	return ""
+}
+
 var File_expenses_v1_queries_proto protoreflect.FileDescriptor
 
 const file_expenses_v1_queries_proto_rawDesc = "" +
@@ -213,7 +221,7 @@ const file_expenses_v1_queries_proto_rawDesc = "" +
 	"\n" +
 	"GetExpense\x12\x1d\n" +
 	"\n" +
-	"expense_id\x18\x01 \x01(\tR\texpenseId\"\xb9\x03\n" +
+	"expense_id\x18\x01 \x01(\tR\texpenseId\"\xda\x03\n" +
 	"\x0eExpenseSummary\x12\x1d\n" +
 	"\n" +
 	"expense_id\x18\x01 \x01(\tR\texpenseId\x12\x1f\n" +
@@ -233,7 +241,9 @@ const file_expenses_v1_queries_proto_rawDesc = "" +
 	"approvedAt\x12\x1f\n" +
 	"\vrejected_at\x18\f \x01(\tR\n" +
 	"rejectedAt\x12\x18\n" +
-	"\aversion\x18\r \x01(\x03R\aversionB\x8f\x01Z\x8c\x01github.com/eventsalsa/benchmarks/ai-factory/iteration-06/treasury-ledger/services/backend/internal/component/expenses/public/queries;queriesb\x06proto3"
+	"\aversion\x18\r \x01(\x03R\aversion\x12\x1f\n" +
+	"\vcost_center\x18\x0e \x01(\tR\n" +
+	"costCenterB\x8f\x01Z\x8c\x01github.com/eventsalsa/benchmarks/ai-factory/iteration-06/treasury-ledger/services/backend/internal/component/expenses/public/queries;queriesb\x06proto3"
 
 var (
 	file_expenses_v1_queries_proto_rawDescOnce sync.Once

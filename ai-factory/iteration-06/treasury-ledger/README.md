@@ -6,7 +6,7 @@ Monolith-first monorepo for expense approval and payout orchestration, modeled a
 
 ```text
 specs/                          # Choreography bundle: actors, bounded contexts, scenarios, journeys, domain/infra docs
-contracts/protos/               # Versioned public Protobuf contracts (expenses/v1, payouts/v1)
+contracts/protos/               # Versioned public Protobuf contracts (expenses/v1, expenses/v2, payouts/v1)
 services/backend/               # Go modular monolith (CQRS buses, Event-Sourced persistence, Watermill, consumers)
   cmd/server/                   # Runnable HTTP server entrypoint
   internal/component/expenses/  # Expenses bounded context (domain, public contracts, infra)
@@ -19,9 +19,10 @@ services/backend/               # Go modular monolith (CQRS buses, Event-Sourced
 
 ## Bounded Contexts & Invariants
 
-- **Expenses**: validates and submits expenses, attaches receipts, and approves or rejects them with actor-scoped self-approval protection. The `Expense` aggregate snapshots every 5 committed events into `expenses.snapshots`; `expenses.expense_summaries` is updated inline inside the write transaction. Duplicate/idempotent commands emit zero events (`-> noop`).
-- **Payouts**: translates the `expenses.integration.expense_approved.v1` contract into a deterministic `QueuePayout` (`payout-<expense_id>`) and drives `BankPayoutGateway` via an outbound HTTP ACL with an `Idempotency-Key` equal to `payout_id`. `400`/`422` responses record `PayoutFailed`; transport errors and `5xx` responses retry and eventually dead-letter. `payouts.payout_ledger` is updated by an async `consumer.TxProjection`; `RetryPayout` re-queues failed payouts and no-ops on queued or executed ones.
-- **Contracts & ACLs**: cross-context flows publish `expenses.integration.expense_approved.v1` through the `ExpenseApproved Outbound ACL` to the `ExpenseApproved Inbound ACL` policy `ExpenseApprovedPayoutPolicy`.
+- **Expenses**: validates and submits expenses, attaches receipts, and approves or rejects them with actor-scoped self-approval protection. `ApproveExpense` records `cost_center` (trimmed, defaulting blank values to `"GENERAL"`) on the `ExpenseApproved` v2 event. The `Expense` aggregate snapshots every 5 committed events into `expenses.snapshots` at `schema_version = 2`; `expenses.expense_summaries` is updated inline inside the write transaction. Duplicate/idempotent commands emit zero events (`-> noop`).
+- **Payouts**: translates the `expenses.integration.expense_approved.v2` contract into a deterministic `QueuePayout` (`payout-<expense_id>`), forwarding `cost_center`, and drives `BankPayoutGateway` via an outbound HTTP ACL with `Idempotency-Key` equal to `payout_id` and the payout's `cost_center` in the request body. `400`/`422` responses record `PayoutFailed`; transport errors and `5xx` responses retry and eventually dead-letter. `payouts.payout_ledger` is updated by an async `consumer.TxProjection` and stores `cost_center` (default `"GENERAL"`); `RetryPayout` re-queues failed payouts preserving `cost_center` and no-ops on queued or executed ones.
+- **Day-2 event evolution**: historical `ExpenseApproved` and `PayoutQueued` v1 domain events remain immutable and upcast to v2 during decode (`FromESEventAs[any]` plus v2 `UpcastFrom`), defaulting blank `cost_center` to `"GENERAL"` and blank `currency` to `"USD"`. New approvals and queue/retry commands emit v2 events.
+- **Contracts & ACLs**: cross-context flows publish `expenses.integration.expense_approved.v2` through the `ExpenseApproved v2 Outbound ACL` to the `ExpenseApproved v2 Inbound ACL` policy `ExpenseApprovedPayoutPolicy`. `expenses.integration.expense_approved.v1` is retained solely as a deprecated contract tombstone; no active producer or policy uses it.
 
 ## Verification
 
@@ -32,6 +33,7 @@ gofmt -l services/backend/
 go-arch-lint check --project-path services/backend
 eventsalsa check-specs -dir .
 eventsalsa check-events -dir .
+eventsalsa check-events -dir . -against HEAD
 choreo lint -strict ./specs
 ```
 
@@ -45,7 +47,7 @@ go test -race -count=1 ./...
 go test -tags=integration -c -o /dev/null ./integration_test
 ```
 
-Integration tests require Docker (testcontainers-go starts PostgreSQL), execute all five `.choreo` scenarios through the real HTTP router, and run additional untraced probes (auth, validation, idempotent contract delivery, retries/DLQ, optimistic concurrency). Export the traced run and verify it against the specs:
+Integration tests require Docker (testcontainers-go starts PostgreSQL), execute all five `.choreo` scenarios through the real HTTP router, and run additional untraced probes (auth, validation, idempotent contract delivery, retries/DLQ, optimistic concurrency, and historical v1 event replay). Export the traced run and verify it against the specs:
 
 ```bash
 cd services/backend
