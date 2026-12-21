@@ -1,0 +1,260 @@
+context lending {
+  aggregate Copy
+
+  aggregate PatronAccount
+
+  aggregate ReservationQueue
+
+  projection copy_catalog {
+    delivery inline
+    on CopyRegistered, CopyCheckedOut, LoanReturned
+  }
+
+  projection patron_late_fees {
+    delivery async
+    on LateFeeAssessed
+  }
+
+  projection reservation_queue {
+    delivery inline
+    on ReservationPlaced, ReservationCancelled, ReservationReady, ReservationClaimed
+  }
+
+  contract lending.integration.loan_returned.v1 {
+    fields {
+      event_id: string
+      copy_id: uuid
+      loan_id: uuid
+      patron_id: uuid
+      returned_at: string
+      due_at: string
+      late_days: int64
+    }
+  }
+
+  contract lending.integration.late_return_recorded.v1 {
+    fields {
+      event_id: string
+      copy_id: uuid
+      loan_id: uuid
+      patron_id: uuid
+      late_days: int64
+      returned_at: string
+    }
+  }
+
+  contract lending.integration.reservation_claim_requested.v1 {
+    fields {
+      event_id: string
+      copy_id: uuid
+      reservation_id: uuid
+      loan_id: uuid
+      patron_id: uuid
+      claimed_at: string
+    }
+  }
+
+  event CopyRegistered v1 frozen {
+    aggregate Copy
+    fields {
+      copy_id: uuid
+      isbn: string
+      title: string
+      registered_at: string
+    }
+  }
+
+  event CopyCheckedOut v1 frozen {
+    aggregate Copy
+    fields {
+      copy_id: uuid
+      loan_id: uuid
+      patron_id: uuid
+      checked_out_at: string
+      due_at: string
+    }
+  }
+
+  event LoanReturned v1 frozen {
+    aggregate Copy
+    fields {
+      copy_id: uuid
+      loan_id: uuid
+      patron_id: uuid
+      returned_at: string
+      due_at: string
+      late_days: int64
+    }
+  }
+
+  event LateReturnRecorded v1 frozen {
+    aggregate Copy
+    fields {
+      copy_id: uuid
+      loan_id: uuid
+      patron_id: uuid
+      late_days: int64
+      returned_at: string
+    }
+  }
+
+  event LateFeeAssessed v1 frozen {
+    aggregate PatronAccount
+    fields {
+      patron_id: uuid
+      loan_id: uuid
+      copy_id: uuid
+      late_days: int64
+      fee_cents: int64
+      assessed_at: string
+    }
+  }
+
+  event ReservationPlaced v1 frozen {
+    aggregate ReservationQueue
+    fields {
+      copy_id: uuid
+      reservation_id: uuid
+      patron_id: uuid
+      position: int64
+      placed_at: string
+    }
+  }
+
+  event ReservationCancelled v1 frozen {
+    aggregate ReservationQueue
+    fields {
+      copy_id: uuid
+      reservation_id: uuid
+      patron_id: uuid
+      cancelled_at: string
+    }
+  }
+
+  event ReservationReady v1 frozen {
+    aggregate ReservationQueue
+    fields {
+      copy_id: uuid
+      reservation_id: uuid
+      patron_id: uuid
+      ready_at: string
+    }
+  }
+
+  event ReservationQueueEmpty v1 frozen {
+    aggregate ReservationQueue
+    fields {
+      copy_id: uuid
+      loan_id: uuid
+      checked_at: string
+    }
+  }
+
+  event ReservationClaimRequested v1 frozen {
+    aggregate Copy
+    fields {
+      copy_id: uuid
+      reservation_id: uuid
+      loan_id: uuid
+      patron_id: uuid
+      claimed_at: string
+    }
+  }
+
+  event ReservationClaimed v1 frozen {
+    aggregate ReservationQueue
+    fields {
+      copy_id: uuid
+      reservation_id: uuid
+      loan_id: uuid
+      patron_id: uuid
+      claimed_at: string
+    }
+  }
+
+  command RegisterCopy {
+    aggregate Copy
+    rejects "invalid copy identifier", "invalid isbn", "blank title", "invalid timestamp", "copy already registered with different metadata"
+    emits CopyRegistered
+  }
+
+  command CheckoutCopy {
+    aggregate Copy
+    rejects "invalid copy identifier", "copy not found", "invalid loan identifier", "invalid patron identifier", "invalid reservation identifier", "invalid loan duration", "invalid timestamp", "copy already checked out", "copy reserved for another patron"
+    emits CopyCheckedOut, ReservationClaimRequested
+  }
+
+  command ReturnCopy {
+    aggregate Copy
+    rejects "invalid copy identifier", "copy not found", "invalid loan identifier", "invalid patron identifier", "invalid timestamp", "copy not checked out", "wrong borrower or loan"
+    emits LoanReturned, LateReturnRecorded
+  }
+
+  command AssessLateFee {
+    aggregate PatronAccount
+    rejects "invalid patron identifier", "invalid loan identifier", "invalid copy identifier", "invalid late days", "invalid fee amount"
+    emits LateFeeAssessed
+  }
+
+  command ReserveCopy {
+    aggregate ReservationQueue
+    rejects "invalid copy identifier", "invalid reservation identifier", "invalid patron identifier", "invalid timestamp", "patron already reserved copy", "reservation conflict"
+    emits ReservationPlaced
+  }
+
+  command CancelReservation {
+    aggregate ReservationQueue
+    rejects "invalid copy identifier", "invalid reservation identifier", "invalid patron identifier", "invalid timestamp", "reservation not found", "wrong reservation patron", "reservation already claimed"
+    emits ReservationCancelled
+  }
+
+  command OfferNextReservation {
+    aggregate ReservationQueue
+    rejects "invalid copy identifier", "invalid loan identifier", "invalid timestamp"
+    emits ReservationReady, ReservationQueueEmpty
+  }
+
+  command ClaimReservation {
+    aggregate ReservationQueue
+    rejects "invalid copy identifier", "invalid reservation identifier", "invalid loan identifier", "invalid patron identifier", "invalid timestamp", "reservation not found", "reservation not ready", "wrong reservation patron"
+    emits ReservationClaimed
+  }
+
+  actor Librarian {
+    dispatches RegisterCopy
+  }
+
+  actor Patron {
+    dispatches CheckoutCopy, ReturnCopy, ReserveCopy, CancelReservation
+  }
+
+  on LoanReturned {
+    publishes lending.integration.loan_returned.v1 via "LoanReturned Outbound ACL"
+  }
+
+  on LateReturnRecorded {
+    publishes lending.integration.late_return_recorded.v1 via "LateReturnRecorded Outbound ACL"
+  }
+
+  on ReservationClaimRequested {
+    publishes lending.integration.reservation_claim_requested.v1 via "ReservationClaimRequested Outbound ACL"
+  }
+
+  policy LateFeePolicy {
+    on contract lending.integration.late_return_recorded.v1 via "LateReturnRecorded Inbound ACL" {
+      dispatches AssessLateFee
+    }
+  }
+
+  policy ReservationPolicy {
+    on contract lending.integration.loan_returned.v1 via "LoanReturned Inbound ACL" {
+      dispatches OfferNextReservation
+    }
+  }
+
+  policy ReservationClaimPolicy {
+    on contract lending.integration.reservation_claim_requested.v1 via "ReservationClaimRequested Inbound ACL" {
+      dispatches ClaimReservation
+    }
+  }
+}

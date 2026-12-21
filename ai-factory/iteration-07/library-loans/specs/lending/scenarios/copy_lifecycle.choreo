@@ -1,0 +1,24 @@
+scenario "register-and-checkout-copy" {
+  flow lending.RegisterCopy by Librarian -> succeeded {
+    reaches lending.CopyRegistered
+  }
+  flow lending.CheckoutCopy by Patron -> succeeded {
+    reaches lending.CopyCheckedOut
+  }
+}
+
+scenario "register-copy-duplicate-noop" {
+  flow lending.RegisterCopy by Librarian -> noop
+}
+
+scenario "register-copy-invalid-rejected" {
+  flow lending.RegisterCopy by Librarian -> rejected
+}
+
+scenario "checkout-copy-duplicate-noop" {
+  flow lending.CheckoutCopy by Patron -> noop
+}
+
+scenario "checkout-copy-already-loaned-rejected" {
+  flow lending.CheckoutCopy by Patron -> rejected
+}
