@@ -29,6 +29,9 @@ func NewCopyStateRepository(tx pgx.Tx) *CopyStateRepository {
 
 // Load reads the current Copy aggregate state and its version.
 func (r *CopyStateRepository) Load(ctx context.Context, id string) (domain.CopyState, int64, error) {
+	if !validUUID(id) {
+		return domain.CopyState{}, 0, persist.ErrNotFound
+	}
 	var (
 		version       int64
 		isbn          string

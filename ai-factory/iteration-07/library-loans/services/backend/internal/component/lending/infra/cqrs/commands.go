@@ -16,6 +16,7 @@ import (
 func RegisterCommandHandlers(bus *command.Bus, pool *pgxpool.Pool, outbox persistence.OutboxWriter) error {
 	copyAdapter := NewCopyAdapter(pool, outbox)
 	patronAdapter := NewPatronAccountAdapter(pool, outbox)
+	reservationQueueAdapter := NewReservationQueueAdapter(pool, outbox)
 
 	registerCopy := persist.MustNewCommandHandler(copyAdapter,
 		func(cmd commandsv1.RegisterCopy) string { return cmd.CopyID },
@@ -32,18 +33,7 @@ func RegisterCommandHandlers(bus *command.Bus, pool *pgxpool.Pool, outbox persis
 		return err
 	}
 
-	checkoutCopy := persist.MustNewCommandHandler(copyAdapter,
-		func(cmd commandsv1.CheckoutCopy) string { return cmd.CopyID },
-		func(state domain.CopyState, cmd commandsv1.CheckoutCopy) ([]eventsv1.Event, error) {
-			return domain.DecideCheckoutCopy(state, domain.CheckoutCopy{
-				CopyID:       cmd.CopyID,
-				LoanID:       cmd.LoanID,
-				PatronID:     cmd.PatronID,
-				LoanDays:     cmd.LoanDays,
-				CheckedOutAt: cmd.CheckedOutAt,
-			})
-		},
-	)
+	checkoutCopy := NewCopyCheckoutAdapter(pool, outbox)
 	if err := command.Register(bus, checkoutCopy); err != nil {
 		return err
 	}
@@ -67,5 +57,51 @@ func RegisterCommandHandlers(bus *command.Bus, pool *pgxpool.Pool, outbox persis
 		func(cmd domain.AssessLateFee) string { return cmd.PatronID },
 		domain.DecideAssessLateFee,
 	)
-	return command.Register(bus, assessLateFee)
+	if err := command.Register(bus, assessLateFee); err != nil {
+		return err
+	}
+
+	reserveCopy := persist.MustNewCommandHandler(reservationQueueAdapter,
+		func(cmd commandsv1.ReserveCopy) string { return cmd.CopyID },
+		func(state domain.ReservationQueueState, cmd commandsv1.ReserveCopy) ([]eventsv1.Event, error) {
+			return domain.DecideReserveCopy(state, domain.ReserveCopy{
+				CopyID:        cmd.CopyID,
+				ReservationID: cmd.ReservationID,
+				PatronID:      cmd.PatronID,
+				PlacedAt:      cmd.PlacedAt,
+			})
+		},
+	)
+	if err := command.Register(bus, reserveCopy); err != nil {
+		return err
+	}
+
+	cancelReservation := persist.MustNewCommandHandler(reservationQueueAdapter,
+		func(cmd commandsv1.CancelReservation) string { return cmd.CopyID },
+		func(state domain.ReservationQueueState, cmd commandsv1.CancelReservation) ([]eventsv1.Event, error) {
+			return domain.DecideCancelReservation(state, domain.CancelReservation{
+				CopyID:        cmd.CopyID,
+				ReservationID: cmd.ReservationID,
+				PatronID:      cmd.PatronID,
+				CancelledAt:   cmd.CancelledAt,
+			})
+		},
+	)
+	if err := command.Register(bus, cancelReservation); err != nil {
+		return err
+	}
+
+	offerNextReservation := persist.MustNewCommandHandler(reservationQueueAdapter,
+		func(cmd domain.OfferNextReservation) string { return cmd.CopyID },
+		domain.DecideOfferNextReservation,
+	)
+	if err := command.Register(bus, offerNextReservation); err != nil {
+		return err
+	}
+
+	claimReservation := persist.MustNewCommandHandler(reservationQueueAdapter,
+		func(cmd domain.ClaimReservation) string { return cmd.CopyID },
+		domain.DecideClaimReservation,
+	)
+	return command.Register(bus, claimReservation)
 }

@@ -23,7 +23,6 @@ import (
 	"github.com/testcontainers/testcontainers-go/modules/postgres"
 	"github.com/testcontainers/testcontainers-go/wait"
 	"google.golang.org/protobuf/encoding/protojson"
-	"google.golang.org/protobuf/proto"
 
 	"eventsalsa.dev/choreo"
 	"eventsalsa.dev/choreo/trace"
@@ -33,22 +32,24 @@ import (
 	eventsv1 "eventsalsa.dev/benchmarks/library-loans/services/backend/internal/component/lending/domain/events/v1"
 	messaging "eventsalsa.dev/benchmarks/library-loans/services/backend/internal/component/lending/infra/messaging"
 	persistence "eventsalsa.dev/benchmarks/library-loans/services/backend/internal/component/lending/infra/persistence"
-	publiceventsv1 "eventsalsa.dev/benchmarks/library-loans/services/backend/internal/component/lending/public/events/v1"
 	queriesv1 "eventsalsa.dev/benchmarks/library-loans/services/backend/internal/component/lending/public/queries/v1"
 	deliveryhttp "eventsalsa.dev/benchmarks/library-loans/services/backend/internal/delivery/http"
 )
 
 const (
-	boundedContext                = "lending"
-	flowHeader                    = "X-Choreo-Flow-Key"
-	headerTraceID                 = "choreo_trace_id"
-	headerFlowKey                 = "choreo_flow_key"
-	headerParentStep              = "choreo_parent_step_id"
-	lateReturnRecordedHandlerName = "late_return_recorded_subscriber"
-	patronLateFeesHandlerName     = "patron_late_fees_projector"
-	contractLoanReturnedV1        = "lending.integration.loan_returned.v1"
-	contractLateReturnRecordedV1  = "lending.integration.late_return_recorded.v1"
-	untracedTrackerKey            = "untraced"
+	boundedContext                       = "lending"
+	flowHeader                           = "X-Choreo-Flow-Key"
+	headerTraceID                        = "choreo_trace_id"
+	headerFlowKey                        = "choreo_flow_key"
+	headerParentStep                     = "choreo_parent_step_id"
+	loanReturnedHandlerName              = "loan_returned_subscriber"
+	lateReturnRecordedHandlerName        = "late_return_recorded_subscriber"
+	reservationClaimRequestedHandlerName = "reservation_claim_requested_subscriber"
+	patronLateFeesHandlerName            = "patron_late_fees_projector"
+	contractLoanReturnedV1               = "lending.integration.loan_returned.v1"
+	contractLateReturnRecordedV1         = "lending.integration.late_return_recorded.v1"
+	contractReservationClaimRequestedV1  = "lending.integration.reservation_claim_requested.v1"
+	untracedTrackerKey                   = "untraced"
 )
 
 var baseClockTime = time.Date(2026, 1, 10, 9, 0, 0, 0, time.UTC)
@@ -60,7 +61,6 @@ type integrationFixture struct {
 	recorder *choreo.Recorder
 	clock    *testClock
 	tracker  *handlerTracker
-	observer *loanReturnedObserver
 	secret   []byte
 }
 
@@ -120,28 +120,6 @@ func TestMain(m *testing.M) {
 		log.Fatalf("seed outbox offset: %v", err)
 	}
 
-	observer := newLoanReturnedObserver()
-	observerCtx, stopObserver := context.WithCancel(ctx)
-	loanReturnedMessages, err := app.Broker.Subscribe(observerCtx, publiceventsv1.TopicLoanReturnedV1)
-	if err != nil {
-		log.Fatalf("subscribe loan returned observer: %v", err)
-	}
-	observerDone := make(chan struct{})
-	go func() {
-		defer close(observerDone)
-		for {
-			select {
-			case msg, ok := <-loanReturnedMessages:
-				if !ok {
-					return
-				}
-				observer.consume(msg)
-			case <-observerCtx.Done():
-				return
-			}
-		}
-	}()
-
 	routerErrCh := make(chan error, 1)
 	go func() {
 		routerErrCh <- app.Router.Run(ctx)
@@ -162,7 +140,6 @@ func TestMain(m *testing.M) {
 		recorder: recorder,
 		clock:    clock,
 		tracker:  tracker,
-		observer: observer,
 		secret:   secret,
 	}
 
@@ -180,8 +157,6 @@ func TestMain(m *testing.M) {
 	case <-time.After(15 * time.Second):
 		log.Printf("timed out waiting for router shutdown")
 	}
-	stopObserver()
-	<-observerDone
 	app.Pool.Close()
 	if err := container.Terminate(context.Background()); err != nil {
 		log.Printf("terminate postgres container: %v", err)
@@ -276,60 +251,6 @@ func (h *handlerTracker) WaitFor(t *testing.T, handlerName, key string, want int
 	}
 }
 
-type loanReturnedObserver struct {
-	mu         sync.Mutex
-	events     map[string]*publiceventsv1.LoanReturnedEvent
-	counts     map[string]int
-	decodeErrs []error
-}
-
-func newLoanReturnedObserver() *loanReturnedObserver {
-	return &loanReturnedObserver{
-		events: map[string]*publiceventsv1.LoanReturnedEvent{},
-		counts: map[string]int{},
-	}
-}
-
-func (o *loanReturnedObserver) consume(msg *message.Message) {
-	defer msg.Ack()
-	var event publiceventsv1.LoanReturnedEvent
-	if err := proto.Unmarshal(msg.Payload, &event); err != nil {
-		o.mu.Lock()
-		o.decodeErrs = append(o.decodeErrs, err)
-		o.mu.Unlock()
-		return
-	}
-	o.mu.Lock()
-	o.events[event.GetLoanId()] = &event
-	o.counts[event.GetLoanId()]++
-	o.mu.Unlock()
-}
-
-func (o *loanReturnedObserver) WaitFor(t *testing.T, loanID string, want int) *publiceventsv1.LoanReturnedEvent {
-	t.Helper()
-	deadline := time.Now().Add(10 * time.Second)
-	for {
-		o.mu.Lock()
-		count := o.counts[loanID]
-		event := o.events[loanID]
-		var decodeErr error
-		if count < want && len(o.decodeErrs) > 0 {
-			decodeErr = o.decodeErrs[0]
-		}
-		o.mu.Unlock()
-		if count >= want {
-			return event
-		}
-		if decodeErr != nil {
-			t.Fatalf("decode LoanReturnedEvent for loan_id=%s: %v", loanID, decodeErr)
-		}
-		if time.Now().After(deadline) {
-			t.Fatalf("timed out waiting for LoanReturnedEvent loan_id=%s count=%d (got %d)", loanID, want, count)
-		}
-		time.Sleep(5 * time.Millisecond)
-	}
-}
-
 type txBufferContextKey struct{}
 
 func txBufferMiddleware(rec *choreo.Recorder) command.Middleware {
@@ -414,6 +335,13 @@ func (w *tracedOutboxWriter) WriteEvent(
 			Operation: "upsert",
 			Delivery:  "inline",
 		})
+	case eventsv1.ReservationPlaced, eventsv1.ReservationCancelled, eventsv1.ReservationReady, eventsv1.ReservationClaimed:
+		buf.RecordProjectionUpdate(evtCtx, trace.ProjectionStep{
+			Name:      "reservation_queue",
+			ReadModel: "lending.reservation_queue",
+			Operation: "upsert",
+			Delivery:  "inline",
+		})
 	}
 
 	switch event.(type) {
@@ -433,6 +361,16 @@ func (w *tracedOutboxWriter) WriteEvent(
 			"LateReturnRecorded Outbound ACL",
 			"LateReturnRecorded v1",
 			contractLateReturnRecordedV1,
+		)
+		if hasState {
+			metadata[headerParentStep] = integrationStepID
+		}
+	case eventsv1.ReservationClaimRequested:
+		integrationStepID := w.recordBoundary(
+			evtCtx,
+			"ReservationClaimRequested Outbound ACL",
+			"ReservationClaimRequested v1",
+			contractReservationClaimRequestedV1,
 		)
 		if hasState {
 			metadata[headerParentStep] = integrationStepID
@@ -486,6 +424,21 @@ func traceSubscriberMiddleware(
 
 			var err error
 			switch handlerName {
+			case loanReturnedHandlerName:
+				aclCtx, _ := bc.RecordStepCtx(parentCtx, &choreo.Step{
+					Kind:         choreo.KindBoundary,
+					Name:         "LoanReturned Inbound ACL",
+					Contract:     contractLoanReturnedV1,
+					BoundaryRole: choreo.BoundaryInboundACL,
+					Outcome:      choreo.OutcomeSucceeded,
+				})
+				policyCtx, _ := bc.RecordStepCtx(aclCtx, &choreo.Step{
+					Kind:    choreo.KindPolicy,
+					Name:    "ReservationPolicy",
+					Outcome: choreo.OutcomeSucceeded,
+				})
+				msg.SetContext(policyCtx)
+				err = next(msg)
 			case lateReturnRecordedHandlerName:
 				aclCtx, _ := bc.RecordStepCtx(parentCtx, &choreo.Step{
 					Kind:         choreo.KindBoundary,
@@ -497,6 +450,21 @@ func traceSubscriberMiddleware(
 				policyCtx, _ := bc.RecordStepCtx(aclCtx, &choreo.Step{
 					Kind:    choreo.KindPolicy,
 					Name:    "LateFeePolicy",
+					Outcome: choreo.OutcomeSucceeded,
+				})
+				msg.SetContext(policyCtx)
+				err = next(msg)
+			case reservationClaimRequestedHandlerName:
+				aclCtx, _ := bc.RecordStepCtx(parentCtx, &choreo.Step{
+					Kind:         choreo.KindBoundary,
+					Name:         "ReservationClaimRequested Inbound ACL",
+					Contract:     contractReservationClaimRequestedV1,
+					BoundaryRole: choreo.BoundaryInboundACL,
+					Outcome:      choreo.OutcomeSucceeded,
+				})
+				policyCtx, _ := bc.RecordStepCtx(aclCtx, &choreo.Step{
+					Kind:    choreo.KindPolicy,
+					Name:    "ReservationClaimPolicy",
 					Outcome: choreo.OutcomeSucceeded,
 				})
 				msg.SetContext(policyCtx)
@@ -537,7 +505,9 @@ func resetState(t *testing.T) {
 		if _, err := tx.Exec(ctx, `TRUNCATE TABLE watermill_outbox`); err != nil {
 			return err
 		}
-		if _, err := tx.Exec(ctx, `TRUNCATE TABLE copies, patron_accounts, copy_catalog, patron_late_fees`); err != nil {
+		if _, err := tx.Exec(ctx, `
+			TRUNCATE TABLE copies, patron_accounts, copy_catalog, patron_late_fees,
+				patron_late_fee_entries, reservation_queues, reservation_queue`); err != nil {
 			return err
 		}
 		_, err := tx.Exec(ctx, `
@@ -568,13 +538,23 @@ type registerCopyBody struct {
 }
 
 type checkoutCopyBody struct {
-	LoanID   string `json:"loan_id"`
-	PatronID string `json:"patron_id"`
-	LoanDays int    `json:"loan_days"`
+	LoanID        string `json:"loan_id"`
+	PatronID      string `json:"patron_id"`
+	ReservationID string `json:"reservation_id,omitempty"`
+	LoanDays      int    `json:"loan_days"`
 }
 
 type returnCopyBody struct {
 	LoanID   string `json:"loan_id"`
+	PatronID string `json:"patron_id"`
+}
+
+type reserveCopyBody struct {
+	ReservationID string `json:"reservation_id"`
+	PatronID      string `json:"patron_id"`
+}
+
+type cancelReservationBody struct {
 	PatronID string `json:"patron_id"`
 }
 
@@ -652,12 +632,27 @@ func mustRegisterCopy(t *testing.T, copyID, isbn, title string) {
 
 func checkoutCopy(t *testing.T, copyID, loanID, patronID string, loanDays int, flowKey string) httpResult {
 	t.Helper()
+	return checkoutCopyWithReservation(t, copyID, loanID, patronID, "", loanDays, flowKey)
+}
+
+func checkoutCopyWithReservation(
+	t *testing.T,
+	copyID, loanID, patronID, reservationID string,
+	loanDays int,
+	flowKey string,
+) httpResult {
+	t.Helper()
 	return doJSON(
 		t,
 		http.MethodPost,
 		"/v1/copies/"+copyID+"/checkout",
 		tokenFor(t, patronID, deliveryhttp.RolePatron),
-		checkoutCopyBody{LoanID: loanID, PatronID: patronID, LoanDays: loanDays},
+		checkoutCopyBody{
+			LoanID:        loanID,
+			PatronID:      patronID,
+			ReservationID: reservationID,
+			LoanDays:      loanDays,
+		},
 		flowKey,
 	)
 }
@@ -684,11 +679,101 @@ func returnCopy(t *testing.T, copyID, loanID, patronID, flowKey string) httpResu
 
 func mustReturnCopySetup(t *testing.T, copyID, loanID, patronID string) {
 	t.Helper()
+	before := fx.tracker.Count(loanReturnedHandlerName, untracedTrackerKey)
 	res := returnCopy(t, copyID, loanID, patronID, "")
 	if res.status != http.StatusOK {
 		t.Fatalf("setup return status %d body %s", res.status, res.body)
 	}
-	fx.observer.WaitFor(t, loanID, 1)
+	fx.tracker.WaitFor(t, loanReturnedHandlerName, untracedTrackerKey, before+1)
+}
+
+func reserveCopy(t *testing.T, copyID, reservationID, patronID, flowKey string) httpResult {
+	t.Helper()
+	return doJSON(
+		t,
+		http.MethodPost,
+		"/v1/copies/"+copyID+"/reservations",
+		tokenFor(t, patronID, deliveryhttp.RolePatron),
+		reserveCopyBody{ReservationID: reservationID, PatronID: patronID},
+		flowKey,
+	)
+}
+
+func mustReserveCopy(t *testing.T, copyID, reservationID, patronID string) {
+	t.Helper()
+	res := reserveCopy(t, copyID, reservationID, patronID, "")
+	if res.status != http.StatusOK {
+		t.Fatalf("reserve copy status %d body %s", res.status, res.body)
+	}
+}
+
+func cancelReservation(t *testing.T, copyID, reservationID, patronID, flowKey string) httpResult {
+	t.Helper()
+	return doJSON(
+		t,
+		http.MethodDelete,
+		"/v1/copies/"+copyID+"/reservations/"+reservationID,
+		tokenFor(t, patronID, deliveryhttp.RolePatron),
+		cancelReservationBody{PatronID: patronID},
+		flowKey,
+	)
+}
+
+func mustCancelReservation(t *testing.T, copyID, reservationID, patronID string) {
+	t.Helper()
+	res := cancelReservation(t, copyID, reservationID, patronID, "")
+	if res.status != http.StatusOK {
+		t.Fatalf("cancel reservation status %d body %s", res.status, res.body)
+	}
+}
+
+func fetchReservationQueue(t *testing.T, copyID, token string) (*queriesv1.ReservationQueueView, httpResult) {
+	t.Helper()
+	res := doJSON(t, http.MethodGet, "/v1/copies/"+copyID+"/reservations", token, nil, "")
+	if res.status != http.StatusOK {
+		return nil, res
+	}
+	view := &queriesv1.ReservationQueueView{}
+	if err := protojson.Unmarshal(res.body, view); err != nil {
+		t.Fatalf("decode reservation queue: %v body=%s", err, res.body)
+	}
+	return view, res
+}
+
+func rawTraceCount(flowKey, kind, name string) int {
+	count := 0
+	for _, node := range fx.recorder.RawNodes() {
+		if node.FlowKey == flowKey && string(node.Kind) == kind && node.Name == name {
+			count++
+		}
+	}
+	return count
+}
+
+func waitForReservationStatus(
+	t *testing.T,
+	copyID, token, reservationID, wantStatus string,
+) *queriesv1.ReservationQueueEntry {
+	t.Helper()
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		view, res := fetchReservationQueue(t, copyID, token)
+		if res.status != http.StatusOK {
+			t.Fatalf("get reservation queue status %d body %s", res.status, res.body)
+		}
+		for _, entry := range view.GetEntries() {
+			if entry.GetReservationId() == reservationID && entry.GetStatus() == wantStatus {
+				return entry
+			}
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf(
+				"timed out waiting for reservation %s to reach %q (queue=%+v)",
+				reservationID, wantStatus, view.GetEntries(),
+			)
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
 }
 
 func fetchCopy(t *testing.T, copyID, token string) (*queriesv1.CopyCatalogEntry, httpResult) {

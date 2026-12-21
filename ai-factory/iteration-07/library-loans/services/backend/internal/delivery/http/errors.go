@@ -6,6 +6,7 @@ import (
 	"net/http"
 
 	"eventsalsa.dev/cqrs/command"
+	persist "eventsalsa.dev/cqrs/persistence"
 
 	public "eventsalsa.dev/benchmarks/library-loans/services/backend/internal/component/lending/public"
 )
@@ -33,19 +34,30 @@ func mapError(w http.ResponseWriter, err error) {
 		errors.Is(err, public.ErrBlankTitle),
 		errors.Is(err, public.ErrInvalidLoanID),
 		errors.Is(err, public.ErrInvalidPatronID),
+		errors.Is(err, public.ErrInvalidReservationID),
 		errors.Is(err, public.ErrInvalidLoanDuration),
 		errors.Is(err, public.ErrInvalidLateDays),
 		errors.Is(err, public.ErrInvalidFeeAmount),
 		errors.Is(err, public.ErrInvalidTimestamp):
 		status = http.StatusBadRequest
 		message = err.Error()
-	case errors.Is(err, public.ErrCopyNotFound):
+	case errors.Is(err, public.ErrCopyNotFound),
+		errors.Is(err, public.ErrReservationNotFound):
 		status = http.StatusNotFound
 		message = err.Error()
 	case errors.Is(err, public.ErrCopyMetadataConflict),
 		errors.Is(err, public.ErrCopyAlreadyCheckedOut),
 		errors.Is(err, public.ErrCopyNotCheckedOut),
-		errors.Is(err, public.ErrWrongBorrowerOrLoan):
+		errors.Is(err, public.ErrWrongBorrowerOrLoan),
+		errors.Is(err, public.ErrCopyReservedForAnotherPatron),
+		errors.Is(err, public.ErrPatronAlreadyReserved),
+		errors.Is(err, public.ErrReservationConflict),
+		errors.Is(err, public.ErrWrongReservationPatron),
+		errors.Is(err, public.ErrReservationAlreadyClaimed),
+		errors.Is(err, public.ErrReservationNotReady):
+		status = http.StatusConflict
+		message = err.Error()
+	case errors.Is(err, persist.ErrConcurrencyConflict):
 		status = http.StatusConflict
 		message = err.Error()
 	case command.IsRejected(err):

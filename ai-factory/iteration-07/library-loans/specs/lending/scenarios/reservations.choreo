@@ -1,0 +1,34 @@
+scenario "reserve-and-cancel-copy" {
+  flow lending.ReserveCopy by Patron -> succeeded {
+    reaches lending.ReservationPlaced
+  }
+  flow lending.CancelReservation by Patron -> succeeded {
+    reaches lending.ReservationCancelled
+  }
+}
+
+scenario "reserve-copy-duplicate-noop" {
+  flow lending.ReserveCopy by Patron -> noop
+}
+
+scenario "reserve-copy-conflict-rejected" {
+  flow lending.ReserveCopy by Patron -> rejected
+}
+
+scenario "return-notifies-and-claims-reservation" {
+  flow lending.ReserveCopy by Patron -> succeeded {
+    reaches lending.ReservationPlaced
+  }
+  flow lending.ReturnCopy by Patron -> succeeded {
+    reaches lending.LoanReturned, lending.ReservationReady
+    publishes lending.integration.loan_returned.v1
+  }
+  flow lending.CheckoutCopy by Patron -> succeeded {
+    reaches lending.CopyCheckedOut, lending.ReservationClaimRequested, lending.ReservationClaimed
+    publishes lending.integration.reservation_claim_requested.v1
+  }
+}
+
+scenario "checkout-blocked-by-ready-reservation-rejected" {
+  flow lending.CheckoutCopy by Patron -> rejected
+}

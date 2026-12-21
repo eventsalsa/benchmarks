@@ -28,6 +28,9 @@ func DecideRegisterCopy(state CopyState, cmd RegisterCopy) ([]eventsv1.Event, er
 	if title == "" {
 		return nil, ErrBlankTitle
 	}
+	if _, err := parseTimestamp(cmd.RegisteredAt); err != nil {
+		return nil, err
+	}
 	if state.Registered {
 		if state.ISBN == isbn && state.Title == title {
 			return nil, nil

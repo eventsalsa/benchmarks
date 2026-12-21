@@ -21,6 +21,15 @@ message CopyCatalogEntry {
   string updated_at = 12;
 }
 
+// PatronLateFeeEntry is one assessed late-fee ledger entry for a loan.
+message PatronLateFeeEntry {
+  string loan_id = 1;
+  string copy_id = 2;
+  int64 late_days = 3;
+  int64 fee_cents = 4;
+  string assessed_at = 5;
+}
+
 // PatronLateFeeSummary is the HTTP query DTO for the asynchronous
 // patron_late_fees read model.
 message PatronLateFeeSummary {
@@ -29,4 +38,29 @@ message PatronLateFeeSummary {
   int64 assessed_loans = 3;
   repeated string loan_ids = 4;
   string updated_at = 5;
+  int64 last_fee_cents = 6;
+  string last_loan_id = 7;
+  string last_copy_id = 8;
+  repeated PatronLateFeeEntry entries = 9;
+}
+
+// ReservationQueueEntry is one reservation row in a copy's queue.
+message ReservationQueueEntry {
+  string reservation_id = 1;
+  string copy_id = 2;
+  string patron_id = 3;
+  string status = 4;
+  int64 position = 5;
+  string loan_id = 6;
+  string placed_at = 7;
+  string ready_at = 8;
+  string claimed_at = 9;
+  string cancelled_at = 10;
+}
+
+// ReservationQueueView is the HTTP query DTO for the synchronous
+// reservation_queue read model of one copy.
+message ReservationQueueView {
+  string copy_id = 1;
+  repeated ReservationQueueEntry entries = 2;
 }

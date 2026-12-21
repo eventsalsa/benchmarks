@@ -20,9 +20,10 @@ type registerCopyRequest struct {
 }
 
 type checkoutCopyRequest struct {
-	LoanID   string `json:"loan_id"`
-	PatronID string `json:"patron_id"`
-	LoanDays int    `json:"loan_days"`
+	LoanID        string `json:"loan_id"`
+	PatronID      string `json:"patron_id"`
+	ReservationID string `json:"reservation_id"`
+	LoanDays      int    `json:"loan_days"`
 }
 
 type returnCopyRequest struct {
@@ -74,11 +75,12 @@ func (h *Handler) checkoutCopy(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	cmd := commandsv1.CheckoutCopy{
-		CopyID:       r.PathValue("copyID"),
-		LoanID:       req.LoanID,
-		PatronID:     req.PatronID,
-		LoanDays:     req.LoanDays,
-		CheckedOutAt: h.now(),
+		CopyID:        r.PathValue("copyID"),
+		LoanID:        req.LoanID,
+		PatronID:      req.PatronID,
+		ReservationID: req.ReservationID,
+		LoanDays:      req.LoanDays,
+		CheckedOutAt:  h.now(),
 	}
 	if err := h.commandBus.Dispatch(r.Context(), cmd); err != nil {
 		mapError(w, err)

@@ -18,9 +18,11 @@ import (
 )
 
 const (
-	lateReturnRecordedHandlerName = "late_return_recorded_subscriber"
-	patronLateFeesHandlerName     = "patron_late_fees_projector"
-	defaultBrokerChannelBuffer    = 1024
+	loanReturnedHandlerName              = "loan_returned_subscriber"
+	lateReturnRecordedHandlerName        = "late_return_recorded_subscriber"
+	reservationClaimRequestedHandlerName = "reservation_claim_requested_subscriber"
+	patronLateFeesHandlerName            = "patron_late_fees_projector"
+	defaultBrokerChannelBuffer           = 1024
 )
 
 type messagingWiring struct {
@@ -45,6 +47,18 @@ func newMessaging(
 		return nil, fmt.Errorf("create router: %w", err)
 	}
 
+	reservationPolicy := subscribers.NewReservationPolicySubscriber(commandBus)
+	reservationPolicyHandle := reservationPolicy.Handle
+	if subscriberMiddleware != nil {
+		reservationPolicyHandle = subscriberMiddleware(loanReturnedHandlerName, reservationPolicyHandle)
+	}
+	router.AddNoPublisherHandler(
+		loanReturnedHandlerName,
+		publiceventsv1.TopicLoanReturnedV1,
+		broker,
+		reservationPolicyHandle,
+	)
+
 	lateReturnRecorded := subscribers.NewLateReturnRecordedSubscriber(commandBus, clock)
 	lateReturnRecordedHandle := lateReturnRecorded.Handle
 	if subscriberMiddleware != nil {
@@ -55,6 +69,18 @@ func newMessaging(
 		publiceventsv1.TopicLateReturnRecordedV1,
 		broker,
 		lateReturnRecordedHandle,
+	)
+
+	reservationClaimPolicy := subscribers.NewReservationClaimPolicySubscriber(commandBus)
+	reservationClaimPolicyHandle := reservationClaimPolicy.Handle
+	if subscriberMiddleware != nil {
+		reservationClaimPolicyHandle = subscriberMiddleware(reservationClaimRequestedHandlerName, reservationClaimPolicyHandle)
+	}
+	router.AddNoPublisherHandler(
+		reservationClaimRequestedHandlerName,
+		publiceventsv1.TopicReservationClaimRequestedV1,
+		broker,
+		reservationClaimPolicyHandle,
 	)
 
 	projector := subscribers.NewPatronLateFeesProjector(pool)

@@ -2,6 +2,7 @@ package messaging
 
 import (
 	"context"
+	"fmt"
 
 	"github.com/ThreeDotsLabs/watermill"
 	watermillsql "github.com/ThreeDotsLabs/watermill-sql/v4/pkg/sql"
@@ -39,10 +40,20 @@ func (w *OutboxWriter) WriteEvent(ctx context.Context, tx pgx.Tx, event domainv1
 		return w.writeLoanReturned(ctx, tx, ev, metadata)
 	case domainv1.LateReturnRecorded:
 		return w.writeLateReturnRecorded(ctx, tx, ev, metadata)
+	case domainv1.ReservationClaimRequested:
+		return w.writeReservationClaimRequested(ctx, tx, ev, metadata)
 	case domainv1.LateFeeAssessed:
 		return w.writeLateFeeAssessed(ctx, tx, ev, metadata)
-	default:
+	case domainv1.CopyRegistered,
+		domainv1.CopyCheckedOut,
+		domainv1.ReservationPlaced,
+		domainv1.ReservationCancelled,
+		domainv1.ReservationReady,
+		domainv1.ReservationQueueEmpty,
+		domainv1.ReservationClaimed:
 		return nil
+	default:
+		return fmt.Errorf("unsupported domain event type %T", event)
 	}
 }
 
@@ -75,6 +86,21 @@ func (w *OutboxWriter) writeLateReturnRecorded(ctx context.Context, tx pgx.Tx, e
 		return err
 	}
 	return w.write(ctx, tx, publiceventsv1.TopicLateReturnRecordedV1, payload, metadata)
+}
+
+func (w *OutboxWriter) writeReservationClaimRequested(ctx context.Context, tx pgx.Tx, event domainv1.ReservationClaimRequested, metadata map[string]string) error {
+	payload, err := proto.Marshal(&publiceventsv1.ReservationClaimRequestedEvent{
+		EventId:       eventID(metadata),
+		CopyId:        event.CopyID,
+		ReservationId: event.ReservationID,
+		LoanId:        event.LoanID,
+		PatronId:      event.PatronID,
+		ClaimedAt:     event.ClaimedAt,
+	})
+	if err != nil {
+		return err
+	}
+	return w.write(ctx, tx, publiceventsv1.TopicReservationClaimRequestedV1, payload, metadata)
 }
 
 func (w *OutboxWriter) writeLateFeeAssessed(ctx context.Context, tx pgx.Tx, event domainv1.LateFeeAssessed, metadata map[string]string) error {

@@ -43,4 +43,25 @@ The `lending` bounded context manages physical library copy registration, patron
 ### Read Models & Freshness SLAs
 
 25. `copy_catalog` is updated synchronously inline in the same database transaction as `Copy` state writes (strong read-after-write consistency).
-26. `patron_late_fees` is updated asynchronously via the transactional SQL outbox and Watermill consumer after `LateFeeAssessed` commits (eventual consistency, target freshness under 2 seconds in normal operation).
+26. `patron_late_fees` (including per-loan fee ledger entries and latest fee fields) is updated asynchronously via the transactional SQL outbox and Watermill consumer after `LateFeeAssessed` commits (eventual consistency, target freshness under 2 seconds in normal operation).
+27. `reservation_queue` is updated synchronously inline in the same database transaction as `ReservationQueue` state writes (strong read-after-write consistency).
+
+### Timestamps
+
+28. All command timestamps (`registered_at`, `checked_out_at`, `returned_at`, `placed_at`, `cancelled_at`, `checked_at`, `claimed_at`) must be valid RFC3339 or RFC3339Nano timestamps; invalid timestamps are rejected as invalid input.
+
+### Reservation Queue (`ReserveCopy`, `CancelReservation`, `OfferNextReservation`, `ClaimReservation`)
+
+29. `ReserveCopy` requires valid non-empty UUIDs for `copy_id`, `reservation_id`, and `patron_id` plus a valid `placed_at` timestamp.
+30. Re-submitting `ReserveCopy` with an existing `reservation_id`, the same `patron_id`, and status `queued` or `ready` is an idempotent no-op that emits zero events.
+31. Re-submitting `ReserveCopy` with an existing `reservation_id` whose `patron_id` differs or whose status is `cancelled` or `claimed` is rejected as a reservation conflict.
+32. Placing a reservation for a `patron_id` that already holds another active (`queued` or `ready`) reservation on the same `copy_id` is rejected.
+33. Placing a valid new reservation appends it to the FIFO queue with 1-based `position`, emits `ReservationPlaced`, and updates `reservation_queue` inline.
+34. `CancelReservation` requires valid non-empty UUIDs for `copy_id`, `reservation_id`, and `patron_id` plus a valid `cancelled_at` timestamp; missing reservations are rejected as not found, mismatched patrons are rejected as wrong reservation patron, and `claimed` reservations are rejected as already claimed.
+35. Cancelling an already `cancelled` reservation with the matching `patron_id` is an idempotent no-op that emits zero events; cancelling a `queued` or `ready` reservation emits `ReservationCancelled`.
+36. `ReservationPolicy` consumes `lending.integration.loan_returned.v1` and dispatches `OfferNextReservation` for `ReservationQueue`.
+37. `OfferNextReservation` promotes the earliest `queued` entry (if no entry is currently `ready`) to `ready` and emits `ReservationReady`; if an entry is already `ready` it is an idempotent no-op; if no `queued` entry exists it emits `ReservationQueueEmpty`.
+38. During `CheckoutCopy`, if a `ready` reservation exists in the same-transaction `reservation_queue` lookup table for `copy_id`, checkout is rejected unless the supplied `reservation_id` and `patron_id` match that `ready` reservation; supplying an invalid non-empty `reservation_id` is rejected as invalid input.
+39. When `CheckoutCopy` succeeds with a matching `reservation_id`, it emits both `CopyCheckedOut` and `ReservationClaimRequested`, publishing `lending.integration.reservation_claim_requested.v1`.
+40. `ReservationClaimPolicy` consumes `lending.integration.reservation_claim_requested.v1` and dispatches `ClaimReservation` for `ReservationQueue`.
+41. `ClaimReservation` transitions a matching `ready` reservation to `claimed` with `loan_id` and emits `ReservationClaimed`; repeating the claim with the same `loan_id` and `patron_id` on an already `claimed` reservation is an idempotent no-op; missing, non-ready, or mismatched reservations are rejected.

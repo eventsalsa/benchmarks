@@ -35,6 +35,13 @@ func validatePatronID(raw string) error {
 	return nil
 }
 
+func validateReservationID(raw string) error {
+	if !isUUID(raw) {
+		return ErrInvalidReservationID
+	}
+	return nil
+}
+
 // normalizeISBN removes hyphens and spaces and validates 10 or 13 digits.
 func normalizeISBN(raw string) (string, error) {
 	var digits strings.Builder

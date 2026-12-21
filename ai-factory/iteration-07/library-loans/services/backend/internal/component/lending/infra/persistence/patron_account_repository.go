@@ -27,6 +27,9 @@ func NewPatronAccountRepository(tx pgx.Tx) *PatronAccountRepository {
 
 // Load reads the current PatronAccount aggregate state and its version.
 func (r *PatronAccountRepository) Load(ctx context.Context, id string) (domain.PatronAccountState, int64, error) {
+	if !validUUID(id) {
+		return domain.PatronAccountState{}, 0, persist.ErrNotFound
+	}
 	var (
 		version       int64
 		balanceCents  int64

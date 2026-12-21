@@ -27,6 +27,17 @@ message LateReturnRecordedEvent {
   string returned_at = 6;
 }
 
+// ReservationClaimRequestedEvent is the published integration contract emitted
+// when a checkout claims a ready reservation for a copy.
+message ReservationClaimRequestedEvent {
+  string event_id = 1;
+  string copy_id = 2;
+  string reservation_id = 3;
+  string loan_id = 4;
+  string patron_id = 5;
+  string claimed_at = 6;
+}
+
 // LateFeeAssessedEvent is the internal event published to drive the async
 // patron_late_fees projection.
 message LateFeeAssessedEvent {

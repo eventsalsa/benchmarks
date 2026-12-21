@@ -32,6 +32,6 @@ func (p *PatronLateFeesProjector) Handle(msg *message.Message) error {
 	}
 	ctx := msg.Context()
 	return pgx.BeginFunc(ctx, p.pool, func(tx pgx.Tx) error {
-		return projections.UpsertPatronLateFeeAssessment(ctx, tx, &event)
+		return projections.UpsertPatronLateFees(ctx, tx, &event)
 	})
 }

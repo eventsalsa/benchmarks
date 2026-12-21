@@ -45,6 +45,22 @@ func ClassifyError(err error) error {
 		return command.Reject(public.ErrInvalidFeeAmount)
 	case errors.Is(err, domain.ErrInvalidTimestamp):
 		return command.Reject(public.ErrInvalidTimestamp)
+	case errors.Is(err, domain.ErrInvalidReservationID):
+		return command.Reject(public.ErrInvalidReservationID)
+	case errors.Is(err, domain.ErrCopyReservedForAnotherPatron):
+		return command.Reject(public.ErrCopyReservedForAnotherPatron)
+	case errors.Is(err, domain.ErrPatronAlreadyReserved):
+		return command.Reject(public.ErrPatronAlreadyReserved)
+	case errors.Is(err, domain.ErrReservationConflict):
+		return command.Reject(public.ErrReservationConflict)
+	case errors.Is(err, domain.ErrReservationNotFound):
+		return command.Reject(public.ErrReservationNotFound)
+	case errors.Is(err, domain.ErrWrongReservationPatron):
+		return command.Reject(public.ErrWrongReservationPatron)
+	case errors.Is(err, domain.ErrReservationAlreadyClaimed):
+		return command.Reject(public.ErrReservationAlreadyClaimed)
+	case errors.Is(err, domain.ErrReservationNotReady):
+		return command.Reject(public.ErrReservationNotReady)
 	default:
 		return err
 	}

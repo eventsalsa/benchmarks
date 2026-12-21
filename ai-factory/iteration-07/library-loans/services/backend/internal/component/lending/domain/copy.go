@@ -58,6 +58,8 @@ func EvolveCopy(state CopyState, event eventsv1.Event) CopyState {
 		state.ReturnedAt = ev.ReturnedAt
 	case eventsv1.LateReturnRecorded:
 		// No additional Copy state; the event drives late-fee assessment.
+	case eventsv1.ReservationClaimRequested:
+		// No additional Copy state; the event drives reservation claiming.
 	}
 	return state
 }

@@ -1,28 +1,28 @@
 scenario "return-on-time" {
   flow lending.ReturnCopy by Patron -> succeeded {
-    reaches lending.LoanReturned
+    reaches lending.LoanReturned, lending.ReservationQueueEmpty
     publishes lending.integration.loan_returned.v1
   }
 }
 
 scenario "return-late-assesses-fee" {
   flow lending.ReturnCopy by Patron -> succeeded {
-    reaches lending.LoanReturned, lending.LateReturnRecorded, lending.LateFeeAssessed
+    reaches lending.LoanReturned, lending.ReservationQueueEmpty, lending.LateReturnRecorded, lending.LateFeeAssessed
     publishes lending.integration.loan_returned.v1, lending.integration.late_return_recorded.v1
   }
 }
 
 scenario "return-sibling-batch" {
   flow lending.ReturnCopy by Patron -> succeeded {
-    reaches lending.LoanReturned
+    reaches lending.LoanReturned, lending.ReservationQueueEmpty
     publishes lending.integration.loan_returned.v1
   }
   flow lending.ReturnCopy by Patron -> succeeded {
-    reaches lending.LoanReturned, lending.LateReturnRecorded, lending.LateFeeAssessed
+    reaches lending.LoanReturned, lending.ReservationQueueEmpty, lending.LateReturnRecorded, lending.LateFeeAssessed
     publishes lending.integration.loan_returned.v1, lending.integration.late_return_recorded.v1
   }
   flow lending.ReturnCopy by Patron -> succeeded {
-    reaches lending.LoanReturned
+    reaches lending.LoanReturned, lending.ReservationQueueEmpty
     publishes lending.integration.loan_returned.v1
   }
 }

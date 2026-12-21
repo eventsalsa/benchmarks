@@ -40,8 +40,48 @@ CREATE TABLE IF NOT EXISTS patron_late_fees (
     patron_id UUID PRIMARY KEY,
     total_fee_cents BIGINT NOT NULL DEFAULT 0,
     assessed_loans JSONB NOT NULL DEFAULT '{}'::jsonb,
+    updated_at TIMESTAMPTZ NOT NULL,
+    last_fee_cents BIGINT NOT NULL DEFAULT 0,
+    last_loan_id UUID,
+    last_copy_id UUID
+);
+
+ALTER TABLE patron_late_fees ADD COLUMN IF NOT EXISTS last_fee_cents BIGINT NOT NULL DEFAULT 0;
+ALTER TABLE patron_late_fees ADD COLUMN IF NOT EXISTS last_loan_id UUID;
+ALTER TABLE patron_late_fees ADD COLUMN IF NOT EXISTS last_copy_id UUID;
+
+CREATE TABLE IF NOT EXISTS patron_late_fee_entries (
+    patron_id UUID NOT NULL,
+    loan_id UUID NOT NULL,
+    copy_id UUID NOT NULL,
+    late_days BIGINT NOT NULL,
+    fee_cents BIGINT NOT NULL,
+    assessed_at TIMESTAMPTZ NOT NULL,
+    PRIMARY KEY (patron_id, loan_id)
+);
+
+CREATE TABLE IF NOT EXISTS reservation_queues (
+    id UUID PRIMARY KEY,
+    version BIGINT NOT NULL,
+    entries JSONB NOT NULL DEFAULT '[]'::jsonb
+);
+
+CREATE TABLE IF NOT EXISTS reservation_queue (
+    reservation_id UUID PRIMARY KEY,
+    copy_id UUID NOT NULL,
+    patron_id UUID NOT NULL,
+    status TEXT NOT NULL CHECK (status IN ('queued', 'ready', 'claimed', 'cancelled')),
+    position BIGINT NOT NULL,
+    loan_id UUID,
+    placed_at TIMESTAMPTZ NOT NULL,
+    ready_at TIMESTAMPTZ,
+    claimed_at TIMESTAMPTZ,
+    cancelled_at TIMESTAMPTZ,
     updated_at TIMESTAMPTZ NOT NULL
 );
+
+CREATE INDEX IF NOT EXISTS idx_reservation_queue_copy_status_position
+    ON reservation_queue (copy_id, status, position);
 
 CREATE TABLE IF NOT EXISTS watermill_outbox (
     "offset" BIGSERIAL,

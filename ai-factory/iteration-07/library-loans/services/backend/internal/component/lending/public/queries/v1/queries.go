@@ -9,3 +9,8 @@ type GetCopy struct {
 type GetPatronLateFees struct {
 	PatronID string
 }
+
+// GetReservationQueue requests the reservation_queue view for a copy.
+type GetReservationQueue struct {
+	CopyID string
+}

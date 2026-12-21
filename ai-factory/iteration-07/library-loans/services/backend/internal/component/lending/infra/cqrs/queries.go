@@ -45,7 +45,7 @@ func RegisterQueryHandlers(bus *query.Bus, pool *pgxpool.Pool) error {
 			var summary *queriesv1.PatronLateFeeSummary
 			err := pgx.BeginTxFunc(ctx, pool, pgx.TxOptions{AccessMode: pgx.ReadOnly}, func(tx pgx.Tx) error {
 				var readErr error
-				summary, readErr = projections.ReadPatronLateFeeSummary(ctx, tx, q.PatronID)
+				summary, readErr = projections.GetPatronLateFees(ctx, tx, q.PatronID)
 				return readErr
 			})
 			if err != nil {
@@ -54,7 +54,28 @@ func RegisterQueryHandlers(bus *query.Bus, pool *pgxpool.Pool) error {
 			return summary, nil
 		},
 	)
-	return query.Register(bus, getPatronLateFees)
+	if err := query.Register(bus, getPatronLateFees); err != nil {
+		return err
+	}
+
+	getReservationQueue := query.Func[queriesv1.GetReservationQueue, *queriesv1.ReservationQueueView](
+		func(ctx context.Context, q queriesv1.GetReservationQueue) (*queriesv1.ReservationQueueView, error) {
+			if !isValidUUID(q.CopyID) {
+				return nil, public.ErrInvalidCopyID
+			}
+			var view *queriesv1.ReservationQueueView
+			err := pgx.BeginTxFunc(ctx, pool, pgx.TxOptions{AccessMode: pgx.ReadOnly}, func(tx pgx.Tx) error {
+				var readErr error
+				view, readErr = projections.GetReservationQueue(ctx, tx, q.CopyID)
+				return readErr
+			})
+			if err != nil {
+				return nil, err
+			}
+			return view, nil
+		},
+	)
+	return query.Register(bus, getReservationQueue)
 }
 
 func isValidUUID(raw string) bool {

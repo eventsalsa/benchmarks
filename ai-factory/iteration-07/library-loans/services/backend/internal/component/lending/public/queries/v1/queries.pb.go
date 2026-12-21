@@ -155,6 +155,83 @@ func (x *CopyCatalogEntry) GetUpdatedAt() string {
 	return ""
 }
 
+// PatronLateFeeEntry is one assessed late-fee ledger entry for a loan.
+type PatronLateFeeEntry struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	LoanId        string                 `protobuf:"bytes,1,opt,name=loan_id,json=loanId,proto3" json:"loan_id,omitempty"`
+	CopyId        string                 `protobuf:"bytes,2,opt,name=copy_id,json=copyId,proto3" json:"copy_id,omitempty"`
+	LateDays      int64                  `protobuf:"varint,3,opt,name=late_days,json=lateDays,proto3" json:"late_days,omitempty"`
+	FeeCents      int64                  `protobuf:"varint,4,opt,name=fee_cents,json=feeCents,proto3" json:"fee_cents,omitempty"`
+	AssessedAt    string                 `protobuf:"bytes,5,opt,name=assessed_at,json=assessedAt,proto3" json:"assessed_at,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *PatronLateFeeEntry) Reset() {
+	*x = PatronLateFeeEntry{}
+	mi := &file_lending_queries_v1_queries_proto_msgTypes[1]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PatronLateFeeEntry) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PatronLateFeeEntry) ProtoMessage() {}
+
+func (x *PatronLateFeeEntry) ProtoReflect() protoreflect.Message {
+	mi := &file_lending_queries_v1_queries_proto_msgTypes[1]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PatronLateFeeEntry.ProtoReflect.Descriptor instead.
+func (*PatronLateFeeEntry) Descriptor() ([]byte, []int) {
+	return file_lending_queries_v1_queries_proto_rawDescGZIP(), []int{1}
+}
+
+func (x *PatronLateFeeEntry) GetLoanId() string {
+	if x != nil {
+		return x.LoanId
+	}
+	return ""
+}
+
+func (x *PatronLateFeeEntry) GetCopyId() string {
+	if x != nil {
+		return x.CopyId
+	}
+	return ""
+}
+
+func (x *PatronLateFeeEntry) GetLateDays() int64 {
+	if x != nil {
+		return x.LateDays
+	}
+	return 0
+}
+
+func (x *PatronLateFeeEntry) GetFeeCents() int64 {
+	if x != nil {
+		return x.FeeCents
+	}
+	return 0
+}
+
+func (x *PatronLateFeeEntry) GetAssessedAt() string {
+	if x != nil {
+		return x.AssessedAt
+	}
+	return ""
+}
+
 // PatronLateFeeSummary is the HTTP query DTO for the asynchronous
 // patron_late_fees read model.
 type PatronLateFeeSummary struct {
@@ -164,13 +241,17 @@ type PatronLateFeeSummary struct {
 	AssessedLoans int64                  `protobuf:"varint,3,opt,name=assessed_loans,json=assessedLoans,proto3" json:"assessed_loans,omitempty"`
 	LoanIds       []string               `protobuf:"bytes,4,rep,name=loan_ids,json=loanIds,proto3" json:"loan_ids,omitempty"`
 	UpdatedAt     string                 `protobuf:"bytes,5,opt,name=updated_at,json=updatedAt,proto3" json:"updated_at,omitempty"`
+	LastFeeCents  int64                  `protobuf:"varint,6,opt,name=last_fee_cents,json=lastFeeCents,proto3" json:"last_fee_cents,omitempty"`
+	LastLoanId    string                 `protobuf:"bytes,7,opt,name=last_loan_id,json=lastLoanId,proto3" json:"last_loan_id,omitempty"`
+	LastCopyId    string                 `protobuf:"bytes,8,opt,name=last_copy_id,json=lastCopyId,proto3" json:"last_copy_id,omitempty"`
+	Entries       []*PatronLateFeeEntry  `protobuf:"bytes,9,rep,name=entries,proto3" json:"entries,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *PatronLateFeeSummary) Reset() {
 	*x = PatronLateFeeSummary{}
-	mi := &file_lending_queries_v1_queries_proto_msgTypes[1]
+	mi := &file_lending_queries_v1_queries_proto_msgTypes[2]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -182,7 +263,7 @@ func (x *PatronLateFeeSummary) String() string {
 func (*PatronLateFeeSummary) ProtoMessage() {}
 
 func (x *PatronLateFeeSummary) ProtoReflect() protoreflect.Message {
-	mi := &file_lending_queries_v1_queries_proto_msgTypes[1]
+	mi := &file_lending_queries_v1_queries_proto_msgTypes[2]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -195,7 +276,7 @@ func (x *PatronLateFeeSummary) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PatronLateFeeSummary.ProtoReflect.Descriptor instead.
 func (*PatronLateFeeSummary) Descriptor() ([]byte, []int) {
-	return file_lending_queries_v1_queries_proto_rawDescGZIP(), []int{1}
+	return file_lending_queries_v1_queries_proto_rawDescGZIP(), []int{2}
 }
 
 func (x *PatronLateFeeSummary) GetPatronId() string {
@@ -233,6 +314,205 @@ func (x *PatronLateFeeSummary) GetUpdatedAt() string {
 	return ""
 }
 
+func (x *PatronLateFeeSummary) GetLastFeeCents() int64 {
+	if x != nil {
+		return x.LastFeeCents
+	}
+	return 0
+}
+
+func (x *PatronLateFeeSummary) GetLastLoanId() string {
+	if x != nil {
+		return x.LastLoanId
+	}
+	return ""
+}
+
+func (x *PatronLateFeeSummary) GetLastCopyId() string {
+	if x != nil {
+		return x.LastCopyId
+	}
+	return ""
+}
+
+func (x *PatronLateFeeSummary) GetEntries() []*PatronLateFeeEntry {
+	if x != nil {
+		return x.Entries
+	}
+	return nil
+}
+
+// ReservationQueueEntry is one reservation row in a copy's queue.
+type ReservationQueueEntry struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	ReservationId string                 `protobuf:"bytes,1,opt,name=reservation_id,json=reservationId,proto3" json:"reservation_id,omitempty"`
+	CopyId        string                 `protobuf:"bytes,2,opt,name=copy_id,json=copyId,proto3" json:"copy_id,omitempty"`
+	PatronId      string                 `protobuf:"bytes,3,opt,name=patron_id,json=patronId,proto3" json:"patron_id,omitempty"`
+	Status        string                 `protobuf:"bytes,4,opt,name=status,proto3" json:"status,omitempty"`
+	Position      int64                  `protobuf:"varint,5,opt,name=position,proto3" json:"position,omitempty"`
+	LoanId        string                 `protobuf:"bytes,6,opt,name=loan_id,json=loanId,proto3" json:"loan_id,omitempty"`
+	PlacedAt      string                 `protobuf:"bytes,7,opt,name=placed_at,json=placedAt,proto3" json:"placed_at,omitempty"`
+	ReadyAt       string                 `protobuf:"bytes,8,opt,name=ready_at,json=readyAt,proto3" json:"ready_at,omitempty"`
+	ClaimedAt     string                 `protobuf:"bytes,9,opt,name=claimed_at,json=claimedAt,proto3" json:"claimed_at,omitempty"`
+	CancelledAt   string                 `protobuf:"bytes,10,opt,name=cancelled_at,json=cancelledAt,proto3" json:"cancelled_at,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ReservationQueueEntry) Reset() {
+	*x = ReservationQueueEntry{}
+	mi := &file_lending_queries_v1_queries_proto_msgTypes[3]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ReservationQueueEntry) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ReservationQueueEntry) ProtoMessage() {}
+
+func (x *ReservationQueueEntry) ProtoReflect() protoreflect.Message {
+	mi := &file_lending_queries_v1_queries_proto_msgTypes[3]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ReservationQueueEntry.ProtoReflect.Descriptor instead.
+func (*ReservationQueueEntry) Descriptor() ([]byte, []int) {
+	return file_lending_queries_v1_queries_proto_rawDescGZIP(), []int{3}
+}
+
+func (x *ReservationQueueEntry) GetReservationId() string {
+	if x != nil {
+		return x.ReservationId
+	}
+	return ""
+}
+
+func (x *ReservationQueueEntry) GetCopyId() string {
+	if x != nil {
+		return x.CopyId
+	}
+	return ""
+}
+
+func (x *ReservationQueueEntry) GetPatronId() string {
+	if x != nil {
+		return x.PatronId
+	}
+	return ""
+}
+
+func (x *ReservationQueueEntry) GetStatus() string {
+	if x != nil {
+		return x.Status
+	}
+	return ""
+}
+
+func (x *ReservationQueueEntry) GetPosition() int64 {
+	if x != nil {
+		return x.Position
+	}
+	return 0
+}
+
+func (x *ReservationQueueEntry) GetLoanId() string {
+	if x != nil {
+		return x.LoanId
+	}
+	return ""
+}
+
+func (x *ReservationQueueEntry) GetPlacedAt() string {
+	if x != nil {
+		return x.PlacedAt
+	}
+	return ""
+}
+
+func (x *ReservationQueueEntry) GetReadyAt() string {
+	if x != nil {
+		return x.ReadyAt
+	}
+	return ""
+}
+
+func (x *ReservationQueueEntry) GetClaimedAt() string {
+	if x != nil {
+		return x.ClaimedAt
+	}
+	return ""
+}
+
+func (x *ReservationQueueEntry) GetCancelledAt() string {
+	if x != nil {
+		return x.CancelledAt
+	}
+	return ""
+}
+
+// ReservationQueueView is the HTTP query DTO for the synchronous
+// reservation_queue read model of one copy.
+type ReservationQueueView struct {
+	state         protoimpl.MessageState   `protogen:"open.v1"`
+	CopyId        string                   `protobuf:"bytes,1,opt,name=copy_id,json=copyId,proto3" json:"copy_id,omitempty"`
+	Entries       []*ReservationQueueEntry `protobuf:"bytes,2,rep,name=entries,proto3" json:"entries,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ReservationQueueView) Reset() {
+	*x = ReservationQueueView{}
+	mi := &file_lending_queries_v1_queries_proto_msgTypes[4]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ReservationQueueView) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ReservationQueueView) ProtoMessage() {}
+
+func (x *ReservationQueueView) ProtoReflect() protoreflect.Message {
+	mi := &file_lending_queries_v1_queries_proto_msgTypes[4]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ReservationQueueView.ProtoReflect.Descriptor instead.
+func (*ReservationQueueView) Descriptor() ([]byte, []int) {
+	return file_lending_queries_v1_queries_proto_rawDescGZIP(), []int{4}
+}
+
+func (x *ReservationQueueView) GetCopyId() string {
+	if x != nil {
+		return x.CopyId
+	}
+	return ""
+}
+
+func (x *ReservationQueueView) GetEntries() []*ReservationQueueEntry {
+	if x != nil {
+		return x.Entries
+	}
+	return nil
+}
+
 var File_lending_queries_v1_queries_proto protoreflect.FileDescriptor
 
 const file_lending_queries_v1_queries_proto_rawDesc = "" +
@@ -254,14 +534,43 @@ const file_lending_queries_v1_queries_proto_rawDesc = "" +
 	"\vreturned_at\x18\v \x01(\tR\n" +
 	"returnedAt\x12\x1d\n" +
 	"\n" +
-	"updated_at\x18\f \x01(\tR\tupdatedAt\"\xbc\x01\n" +
+	"updated_at\x18\f \x01(\tR\tupdatedAt\"\xa1\x01\n" +
+	"\x12PatronLateFeeEntry\x12\x17\n" +
+	"\aloan_id\x18\x01 \x01(\tR\x06loanId\x12\x17\n" +
+	"\acopy_id\x18\x02 \x01(\tR\x06copyId\x12\x1b\n" +
+	"\tlate_days\x18\x03 \x01(\x03R\blateDays\x12\x1b\n" +
+	"\tfee_cents\x18\x04 \x01(\x03R\bfeeCents\x12\x1f\n" +
+	"\vassessed_at\x18\x05 \x01(\tR\n" +
+	"assessedAt\"\xe8\x02\n" +
 	"\x14PatronLateFeeSummary\x12\x1b\n" +
 	"\tpatron_id\x18\x01 \x01(\tR\bpatronId\x12&\n" +
 	"\x0ftotal_fee_cents\x18\x02 \x01(\x03R\rtotalFeeCents\x12%\n" +
 	"\x0eassessed_loans\x18\x03 \x01(\x03R\rassessedLoans\x12\x19\n" +
 	"\bloan_ids\x18\x04 \x03(\tR\aloanIds\x12\x1d\n" +
 	"\n" +
-	"updated_at\x18\x05 \x01(\tR\tupdatedAtBqZoeventsalsa.dev/benchmarks/library-loans/services/backend/internal/component/lending/public/queries/v1;queriesv1b\x06proto3"
+	"updated_at\x18\x05 \x01(\tR\tupdatedAt\x12$\n" +
+	"\x0elast_fee_cents\x18\x06 \x01(\x03R\flastFeeCents\x12 \n" +
+	"\flast_loan_id\x18\a \x01(\tR\n" +
+	"lastLoanId\x12 \n" +
+	"\flast_copy_id\x18\b \x01(\tR\n" +
+	"lastCopyId\x12@\n" +
+	"\aentries\x18\t \x03(\v2&.lending.queries.v1.PatronLateFeeEntryR\aentries\"\xbb\x02\n" +
+	"\x15ReservationQueueEntry\x12%\n" +
+	"\x0ereservation_id\x18\x01 \x01(\tR\rreservationId\x12\x17\n" +
+	"\acopy_id\x18\x02 \x01(\tR\x06copyId\x12\x1b\n" +
+	"\tpatron_id\x18\x03 \x01(\tR\bpatronId\x12\x16\n" +
+	"\x06status\x18\x04 \x01(\tR\x06status\x12\x1a\n" +
+	"\bposition\x18\x05 \x01(\x03R\bposition\x12\x17\n" +
+	"\aloan_id\x18\x06 \x01(\tR\x06loanId\x12\x1b\n" +
+	"\tplaced_at\x18\a \x01(\tR\bplacedAt\x12\x19\n" +
+	"\bready_at\x18\b \x01(\tR\areadyAt\x12\x1d\n" +
+	"\n" +
+	"claimed_at\x18\t \x01(\tR\tclaimedAt\x12!\n" +
+	"\fcancelled_at\x18\n" +
+	" \x01(\tR\vcancelledAt\"t\n" +
+	"\x14ReservationQueueView\x12\x17\n" +
+	"\acopy_id\x18\x01 \x01(\tR\x06copyId\x12C\n" +
+	"\aentries\x18\x02 \x03(\v2).lending.queries.v1.ReservationQueueEntryR\aentriesBqZoeventsalsa.dev/benchmarks/library-loans/services/backend/internal/component/lending/public/queries/v1;queriesv1b\x06proto3"
 
 var (
 	file_lending_queries_v1_queries_proto_rawDescOnce sync.Once
@@ -275,17 +584,22 @@ func file_lending_queries_v1_queries_proto_rawDescGZIP() []byte {
 	return file_lending_queries_v1_queries_proto_rawDescData
 }
 
-var file_lending_queries_v1_queries_proto_msgTypes = make([]protoimpl.MessageInfo, 2)
+var file_lending_queries_v1_queries_proto_msgTypes = make([]protoimpl.MessageInfo, 5)
 var file_lending_queries_v1_queries_proto_goTypes = []any{
-	(*CopyCatalogEntry)(nil),     // 0: lending.queries.v1.CopyCatalogEntry
-	(*PatronLateFeeSummary)(nil), // 1: lending.queries.v1.PatronLateFeeSummary
+	(*CopyCatalogEntry)(nil),      // 0: lending.queries.v1.CopyCatalogEntry
+	(*PatronLateFeeEntry)(nil),    // 1: lending.queries.v1.PatronLateFeeEntry
+	(*PatronLateFeeSummary)(nil),  // 2: lending.queries.v1.PatronLateFeeSummary
+	(*ReservationQueueEntry)(nil), // 3: lending.queries.v1.ReservationQueueEntry
+	(*ReservationQueueView)(nil),  // 4: lending.queries.v1.ReservationQueueView
 }
 var file_lending_queries_v1_queries_proto_depIdxs = []int32{
-	0, // [0:0] is the sub-list for method output_type
-	0, // [0:0] is the sub-list for method input_type
-	0, // [0:0] is the sub-list for extension type_name
-	0, // [0:0] is the sub-list for extension extendee
-	0, // [0:0] is the sub-list for field type_name
+	1, // 0: lending.queries.v1.PatronLateFeeSummary.entries:type_name -> lending.queries.v1.PatronLateFeeEntry
+	3, // 1: lending.queries.v1.ReservationQueueView.entries:type_name -> lending.queries.v1.ReservationQueueEntry
+	2, // [2:2] is the sub-list for method output_type
+	2, // [2:2] is the sub-list for method input_type
+	2, // [2:2] is the sub-list for extension type_name
+	2, // [2:2] is the sub-list for extension extendee
+	0, // [0:2] is the sub-list for field type_name
 }
 
 func init() { file_lending_queries_v1_queries_proto_init() }
@@ -299,7 +613,7 @@ func file_lending_queries_v1_queries_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_lending_queries_v1_queries_proto_rawDesc), len(file_lending_queries_v1_queries_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   2,
+			NumMessages:   5,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

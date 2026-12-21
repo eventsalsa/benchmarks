@@ -20,4 +20,13 @@ var (
 	ErrInvalidLateDays       = errors.New("invalid late days")
 	ErrInvalidFeeAmount      = errors.New("invalid fee amount")
 	ErrInvalidTimestamp      = errors.New("invalid timestamp")
+
+	ErrInvalidReservationID         = errors.New("invalid reservation identifier")
+	ErrCopyReservedForAnotherPatron = errors.New("copy reserved for another patron")
+	ErrPatronAlreadyReserved        = errors.New("patron already reserved copy")
+	ErrReservationConflict          = errors.New("reservation conflict")
+	ErrReservationNotFound          = errors.New("reservation not found")
+	ErrWrongReservationPatron       = errors.New("wrong reservation patron")
+	ErrReservationAlreadyClaimed    = errors.New("reservation already claimed")
+	ErrReservationNotReady          = errors.New("reservation not ready")
 )

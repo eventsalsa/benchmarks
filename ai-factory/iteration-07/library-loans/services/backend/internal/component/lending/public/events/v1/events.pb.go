@@ -201,6 +201,92 @@ func (x *LateReturnRecordedEvent) GetReturnedAt() string {
 	return ""
 }
 
+// ReservationClaimRequestedEvent is the published integration contract emitted
+// when a checkout claims a ready reservation for a copy.
+type ReservationClaimRequestedEvent struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	EventId       string                 `protobuf:"bytes,1,opt,name=event_id,json=eventId,proto3" json:"event_id,omitempty"`
+	CopyId        string                 `protobuf:"bytes,2,opt,name=copy_id,json=copyId,proto3" json:"copy_id,omitempty"`
+	ReservationId string                 `protobuf:"bytes,3,opt,name=reservation_id,json=reservationId,proto3" json:"reservation_id,omitempty"`
+	LoanId        string                 `protobuf:"bytes,4,opt,name=loan_id,json=loanId,proto3" json:"loan_id,omitempty"`
+	PatronId      string                 `protobuf:"bytes,5,opt,name=patron_id,json=patronId,proto3" json:"patron_id,omitempty"`
+	ClaimedAt     string                 `protobuf:"bytes,6,opt,name=claimed_at,json=claimedAt,proto3" json:"claimed_at,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ReservationClaimRequestedEvent) Reset() {
+	*x = ReservationClaimRequestedEvent{}
+	mi := &file_lending_events_v1_events_proto_msgTypes[2]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ReservationClaimRequestedEvent) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ReservationClaimRequestedEvent) ProtoMessage() {}
+
+func (x *ReservationClaimRequestedEvent) ProtoReflect() protoreflect.Message {
+	mi := &file_lending_events_v1_events_proto_msgTypes[2]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ReservationClaimRequestedEvent.ProtoReflect.Descriptor instead.
+func (*ReservationClaimRequestedEvent) Descriptor() ([]byte, []int) {
+	return file_lending_events_v1_events_proto_rawDescGZIP(), []int{2}
+}
+
+func (x *ReservationClaimRequestedEvent) GetEventId() string {
+	if x != nil {
+		return x.EventId
+	}
+	return ""
+}
+
+func (x *ReservationClaimRequestedEvent) GetCopyId() string {
+	if x != nil {
+		return x.CopyId
+	}
+	return ""
+}
+
+func (x *ReservationClaimRequestedEvent) GetReservationId() string {
+	if x != nil {
+		return x.ReservationId
+	}
+	return ""
+}
+
+func (x *ReservationClaimRequestedEvent) GetLoanId() string {
+	if x != nil {
+		return x.LoanId
+	}
+	return ""
+}
+
+func (x *ReservationClaimRequestedEvent) GetPatronId() string {
+	if x != nil {
+		return x.PatronId
+	}
+	return ""
+}
+
+func (x *ReservationClaimRequestedEvent) GetClaimedAt() string {
+	if x != nil {
+		return x.ClaimedAt
+	}
+	return ""
+}
+
 // LateFeeAssessedEvent is the internal event published to drive the async
 // patron_late_fees projection.
 type LateFeeAssessedEvent struct {
@@ -218,7 +304,7 @@ type LateFeeAssessedEvent struct {
 
 func (x *LateFeeAssessedEvent) Reset() {
 	*x = LateFeeAssessedEvent{}
-	mi := &file_lending_events_v1_events_proto_msgTypes[2]
+	mi := &file_lending_events_v1_events_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -230,7 +316,7 @@ func (x *LateFeeAssessedEvent) String() string {
 func (*LateFeeAssessedEvent) ProtoMessage() {}
 
 func (x *LateFeeAssessedEvent) ProtoReflect() protoreflect.Message {
-	mi := &file_lending_events_v1_events_proto_msgTypes[2]
+	mi := &file_lending_events_v1_events_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -243,7 +329,7 @@ func (x *LateFeeAssessedEvent) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LateFeeAssessedEvent.ProtoReflect.Descriptor instead.
 func (*LateFeeAssessedEvent) Descriptor() ([]byte, []int) {
-	return file_lending_events_v1_events_proto_rawDescGZIP(), []int{2}
+	return file_lending_events_v1_events_proto_rawDescGZIP(), []int{3}
 }
 
 func (x *LateFeeAssessedEvent) GetEventId() string {
@@ -316,7 +402,15 @@ const file_lending_events_v1_events_proto_rawDesc = "" +
 	"\tpatron_id\x18\x04 \x01(\tR\bpatronId\x12\x1b\n" +
 	"\tlate_days\x18\x05 \x01(\x03R\blateDays\x12\x1f\n" +
 	"\vreturned_at\x18\x06 \x01(\tR\n" +
-	"returnedAt\"\xdb\x01\n" +
+	"returnedAt\"\xd0\x01\n" +
+	"\x1eReservationClaimRequestedEvent\x12\x19\n" +
+	"\bevent_id\x18\x01 \x01(\tR\aeventId\x12\x17\n" +
+	"\acopy_id\x18\x02 \x01(\tR\x06copyId\x12%\n" +
+	"\x0ereservation_id\x18\x03 \x01(\tR\rreservationId\x12\x17\n" +
+	"\aloan_id\x18\x04 \x01(\tR\x06loanId\x12\x1b\n" +
+	"\tpatron_id\x18\x05 \x01(\tR\bpatronId\x12\x1d\n" +
+	"\n" +
+	"claimed_at\x18\x06 \x01(\tR\tclaimedAt\"\xdb\x01\n" +
 	"\x14LateFeeAssessedEvent\x12\x19\n" +
 	"\bevent_id\x18\x01 \x01(\tR\aeventId\x12\x1b\n" +
 	"\tpatron_id\x18\x02 \x01(\tR\bpatronId\x12\x17\n" +
@@ -339,11 +433,12 @@ func file_lending_events_v1_events_proto_rawDescGZIP() []byte {
 	return file_lending_events_v1_events_proto_rawDescData
 }
 
-var file_lending_events_v1_events_proto_msgTypes = make([]protoimpl.MessageInfo, 3)
+var file_lending_events_v1_events_proto_msgTypes = make([]protoimpl.MessageInfo, 4)
 var file_lending_events_v1_events_proto_goTypes = []any{
-	(*LoanReturnedEvent)(nil),       // 0: lending.events.v1.LoanReturnedEvent
-	(*LateReturnRecordedEvent)(nil), // 1: lending.events.v1.LateReturnRecordedEvent
-	(*LateFeeAssessedEvent)(nil),    // 2: lending.events.v1.LateFeeAssessedEvent
+	(*LoanReturnedEvent)(nil),              // 0: lending.events.v1.LoanReturnedEvent
+	(*LateReturnRecordedEvent)(nil),        // 1: lending.events.v1.LateReturnRecordedEvent
+	(*ReservationClaimRequestedEvent)(nil), // 2: lending.events.v1.ReservationClaimRequestedEvent
+	(*LateFeeAssessedEvent)(nil),           // 3: lending.events.v1.LateFeeAssessedEvent
 }
 var file_lending_events_v1_events_proto_depIdxs = []int32{
 	0, // [0:0] is the sub-list for method output_type
@@ -364,7 +459,7 @@ func file_lending_events_v1_events_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_lending_events_v1_events_proto_rawDesc), len(file_lending_events_v1_events_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   3,
+			NumMessages:   4,
 			NumExtensions: 0,
 			NumServices:   0,
 		},
