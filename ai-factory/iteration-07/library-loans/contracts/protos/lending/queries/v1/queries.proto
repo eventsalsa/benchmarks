@@ -1,0 +1,32 @@
+syntax = "proto3";
+
+package lending.queries.v1;
+
+option go_package = "eventsalsa.dev/benchmarks/library-loans/services/backend/internal/component/lending/public/queries/v1;queriesv1";
+
+// CopyCatalogEntry is the HTTP query DTO for the synchronous copy_catalog
+// read model.
+message CopyCatalogEntry {
+  string copy_id = 1;
+  string isbn = 2;
+  string title = 3;
+  string status = 4;
+  string current_loan_id = 5;
+  string current_patron_id = 6;
+  string due_at = 7;
+  string checked_out_at = 8;
+  string last_loan_id = 9;
+  string last_borrower_id = 10;
+  string returned_at = 11;
+  string updated_at = 12;
+}
+
+// PatronLateFeeSummary is the HTTP query DTO for the asynchronous
+// patron_late_fees read model.
+message PatronLateFeeSummary {
+  string patron_id = 1;
+  int64 total_fee_cents = 2;
+  int64 assessed_loans = 3;
+  repeated string loan_ids = 4;
+  string updated_at = 5;
+}

@@ -1,0 +1,10 @@
+version: v2
+plugins:
+  - local:
+      - go
+      - tool
+      - protoc-gen-go
+    out: .
+    opt:
+      - paths=import
+      - module=eventsalsa.dev/benchmarks/library-loans/services/backend

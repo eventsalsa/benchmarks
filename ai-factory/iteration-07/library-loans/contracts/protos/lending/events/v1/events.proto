@@ -1,0 +1,40 @@
+syntax = "proto3";
+
+package lending.events.v1;
+
+option go_package = "eventsalsa.dev/benchmarks/library-loans/services/backend/internal/component/lending/public/events/v1;eventsv1";
+
+// LoanReturnedEvent is the published integration contract emitted when a
+// checked-out copy is returned.
+message LoanReturnedEvent {
+  string event_id = 1;
+  string copy_id = 2;
+  string loan_id = 3;
+  string patron_id = 4;
+  string returned_at = 5;
+  string due_at = 6;
+  int64 late_days = 7;
+}
+
+// LateReturnRecordedEvent is the published integration contract emitted when a
+// checked-out copy is returned after its due date.
+message LateReturnRecordedEvent {
+  string event_id = 1;
+  string copy_id = 2;
+  string loan_id = 3;
+  string patron_id = 4;
+  int64 late_days = 5;
+  string returned_at = 6;
+}
+
+// LateFeeAssessedEvent is the internal event published to drive the async
+// patron_late_fees projection.
+message LateFeeAssessedEvent {
+  string event_id = 1;
+  string patron_id = 2;
+  string loan_id = 3;
+  string copy_id = 4;
+  int64 late_days = 5;
+  int64 fee_cents = 6;
+  string assessed_at = 7;
+}
