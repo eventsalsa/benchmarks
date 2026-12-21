@@ -1,0 +1,56 @@
+syntax = "proto3";
+
+package consultation.v1;
+
+option go_package = "github.com/eventsalsa/benchmarks/clinic-queue/services/backend/internal/component/consultation/public;public";
+
+import "google/protobuf/timestamp.proto";
+
+message OpenConsultation {
+  string consultation_id = 1;
+  string entry_id = 2;
+  string patient_id = 3;
+  string room = 4;
+  google.protobuf.Timestamp opened_at = 5;
+}
+
+message StartConsultation {
+  string consultation_id = 1;
+  string clinician_id = 2;
+  string billing_ref = 3;
+  google.protobuf.Timestamp started_at = 4;
+}
+
+message RecordClinicalNote {
+  string consultation_id = 1;
+  string note_id = 2;
+  string note_text = 3;
+  google.protobuf.Timestamp recorded_at = 4;
+}
+
+message CompleteConsultation {
+  string consultation_id = 1;
+  string outcome = 2;
+  google.protobuf.Timestamp completed_at = 3;
+}
+
+message RedactPatientConsultation {
+  string consultation_id = 1;
+  string patient_id = 2;
+  google.protobuf.Timestamp erased_at = 3;
+}
+
+message ScheduleFollowUp {
+  string follow_up_id = 1;
+  string consultation_id = 2;
+  string patient_id = 3;
+  google.protobuf.Timestamp scheduled_for = 4;
+  string instructions = 5;
+  google.protobuf.Timestamp scheduled_at = 6;
+}
+
+message CancelFollowUp {
+  string follow_up_id = 1;
+  string reason_code = 2;
+  google.protobuf.Timestamp cancelled_at = 3;
+}

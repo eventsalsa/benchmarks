@@ -1,0 +1,63 @@
+syntax = "proto3";
+
+package consultation.v1;
+
+option go_package = "github.com/eventsalsa/benchmarks/clinic-queue/services/backend/internal/component/consultation/public;public";
+
+import "google/protobuf/timestamp.proto";
+
+message GetConsultationRequest {
+  string consultation_id = 1;
+}
+
+message GetConsultationResponse {
+  string consultation_id = 1;
+  string entry_id = 2;
+  string patient_id = 3;
+  string room = 4;
+  string status = 5;
+  string clinician_id = 6;
+  string billing_ref = 7;
+  int32 note_count = 8;
+  bool redacted = 9;
+  google.protobuf.Timestamp opened_at = 10;
+  google.protobuf.Timestamp started_at = 11;
+  google.protobuf.Timestamp completed_at = 12;
+  google.protobuf.Timestamp erased_at = 13;
+}
+
+message ListConsultationsRequest {
+  string patient_id = 1;
+}
+
+message ConsultationSummary {
+  string consultation_id = 1;
+  string entry_id = 2;
+  string patient_id = 3;
+  string room = 4;
+  string status = 5;
+  bool redacted = 6;
+  google.protobuf.Timestamp opened_at = 7;
+  google.protobuf.Timestamp completed_at = 8;
+  google.protobuf.Timestamp erased_at = 9;
+}
+
+message ListConsultationsResponse {
+  repeated ConsultationSummary consultations = 1;
+}
+
+message GetFollowUp {
+  string follow_up_id = 1;
+}
+
+message FollowUpView {
+  string follow_up_id = 1;
+  string consultation_id = 2;
+  string patient_id = 3;
+  google.protobuf.Timestamp scheduled_for = 4;
+  string instructions = 5;
+  string status = 6;
+  string reason_code = 7;
+  google.protobuf.Timestamp updated_at = 8;
+  bool patient_erased = 9;
+}

@@ -1,0 +1,166 @@
+context reception {
+  aggregate Patient {
+    snapshot every 5
+  }
+
+  aggregate QueueEntry {
+    snapshot every 5
+  }
+
+  projection patient_directory {
+    table "reception.patient_directory"
+    delivery inline
+    operation "upsert"
+    on PatientRegistered, PatientContactUpdated, PatientErased
+  }
+
+  projection queue_board {
+    table "reception.queue_board"
+    delivery inline
+    operation "upsert"
+    on PatientCheckedIn, PatientCalled, QueueEntryCancelled, PatientMarkedNoShow
+  }
+
+  contract reception.integration.patient_called.v1 {
+    fields {
+      event_id: string
+      entry_id: string
+      patient_id: string
+      room: string
+      called_at: string
+    }
+  }
+
+  contract reception.integration.patient_erased.v1 {
+    fields {
+      event_id: string
+      patient_id: string
+      erased_at: string
+    }
+  }
+
+  event PatientRegistered v1 {
+    aggregate Patient
+    fields {
+      patient_id: string
+      full_name: string @encrypt(erasable)
+      contact_phone: string @encrypt(erasable)
+      registered_at: string
+    }
+  }
+
+  event PatientContactUpdated v1 {
+    aggregate Patient
+    fields {
+      patient_id: string
+      contact_phone: string @encrypt(erasable)
+      updated_at: string
+    }
+  }
+
+  event PatientErased v1 {
+    aggregate Patient
+    fields {
+      patient_id: string
+      erased_at: string
+    }
+  }
+
+  event PatientCheckedIn v1 {
+    aggregate QueueEntry
+    fields {
+      entry_id: string
+      patient_id: string
+      priority: string
+      visit_reason: string @encrypt(erasable, by: patient_id)
+      checked_in_at: string
+    }
+  }
+
+  event PatientCalled v1 {
+    aggregate QueueEntry
+    fields {
+      entry_id: string
+      patient_id: string
+      room: string
+      called_at: string
+    }
+  }
+
+  event QueueEntryCancelled v1 {
+    aggregate QueueEntry
+    fields {
+      entry_id: string
+      patient_id: string
+      reason_code: string
+      cancelled_at: string
+    }
+  }
+
+  event PatientMarkedNoShow v1 {
+    aggregate QueueEntry
+    fields {
+      entry_id: string
+      patient_id: string
+      marked_at: string
+    }
+  }
+
+  command RegisterPatient {
+    aggregate Patient
+    rejects "invalid patient details", "patient already registered", "phone already in use", "patient erased"
+    emits PatientRegistered
+  }
+
+  command UpdatePatientContact {
+    aggregate Patient
+    rejects "unknown patient", "patient erased", "invalid contact phone", "phone already in use"
+    emits PatientContactUpdated
+  }
+
+  command ErasePatient {
+    aggregate Patient
+    rejects "unknown patient"
+    emits PatientErased
+  }
+
+  command CheckInPatient {
+    aggregate QueueEntry
+    rejects "invalid queue entry", "queue entry already checked in", "unknown patient", "patient erased", "invalid priority"
+    emits PatientCheckedIn
+  }
+
+  command CallNextPatient {
+    aggregate QueueEntry
+    rejects "unknown queue entry", "entry cancelled", "entry marked no-show", "invalid room"
+    emits PatientCalled
+  }
+
+  command CancelQueueEntry {
+    aggregate QueueEntry
+    rejects "unknown queue entry", "entry called", "entry marked no-show", "invalid cancellation reason"
+    emits QueueEntryCancelled
+  }
+
+  command MarkNoShow {
+    aggregate QueueEntry
+    rejects "unknown queue entry", "entry called", "entry cancelled"
+    emits PatientMarkedNoShow
+  }
+
+  actor Receptionist {
+    dispatches RegisterPatient, UpdatePatientContact, CheckInPatient, CallNextPatient, CancelQueueEntry, MarkNoShow
+  }
+
+  actor PrivacyOfficer {
+    dispatches ErasePatient
+  }
+
+  on PatientCalled {
+    publishes reception.integration.patient_called.v1 via "PatientCalled Outbound ACL"
+  }
+
+  on PatientErased {
+    publishes reception.integration.patient_erased.v1 via "PatientErased Outbound ACL"
+  }
+}

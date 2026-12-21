@@ -1,0 +1,155 @@
+context consultation {
+  aggregate Consultation {
+    snapshot every 5
+  }
+
+  aggregate FollowUp {
+    snapshot every 5
+  }
+
+  projection consultation_summaries {
+    table "consultation.consultation_summaries"
+    delivery inline
+    operation "upsert"
+    on ConsultationOpened, ConsultationStarted, ClinicalNoteRecorded, ConsultationCompleted, ConsultationPatientErased
+  }
+
+  projection follow_up_schedule {
+    table "consultation.follow_up_schedule"
+    delivery inline
+    operation "upsert"
+    on FollowUpScheduled, FollowUpCancelled
+  }
+
+  event ConsultationOpened v1 {
+    aggregate Consultation
+    fields {
+      consultation_id: string
+      entry_id: string
+      patient_id: string
+      room: string
+      opened_at: string
+    }
+  }
+
+  event ConsultationStarted v1 {
+    aggregate Consultation
+    fields {
+      consultation_id: string
+      patient_id: string
+      clinician_id: string
+      billing_ref: string @encrypt(rotatable, by: consultation_id)
+      started_at: string
+    }
+  }
+
+  event ClinicalNoteRecorded v1 {
+    aggregate Consultation
+    fields {
+      consultation_id: string
+      patient_id: string
+      note_id: string
+      note_text: string @encrypt(erasable, by: patient_id)
+      recorded_at: string
+    }
+  }
+
+  event ConsultationCompleted v1 {
+    aggregate Consultation
+    fields {
+      consultation_id: string
+      patient_id: string
+      outcome: string
+      completed_at: string
+    }
+  }
+
+  event ConsultationPatientErased v1 {
+    aggregate Consultation
+    fields {
+      consultation_id: string
+      patient_id: string
+      erased_at: string
+    }
+  }
+
+  event FollowUpScheduled v1 {
+    aggregate FollowUp
+    fields {
+      follow_up_id: string
+      consultation_id: string
+      patient_id: string
+      scheduled_for: timestamp
+      instructions: string @encrypt(erasable, by: patient_id)
+      scheduled_at: timestamp
+    }
+  }
+
+  event FollowUpCancelled v1 {
+    aggregate FollowUp
+    fields {
+      follow_up_id: string
+      patient_id: string
+      reason_code: string
+      cancelled_at: timestamp
+    }
+  }
+
+  command OpenConsultation {
+    aggregate Consultation
+    rejects "invalid consultation request"
+    emits ConsultationOpened
+  }
+
+  command StartConsultation {
+    aggregate Consultation
+    rejects "unknown consultation", "consultation already completed", "consultation redacted", "invalid billing reference"
+    emits ConsultationStarted
+  }
+
+  command RecordClinicalNote {
+    aggregate Consultation
+    rejects "unknown consultation", "patient erased", "invalid clinical note"
+    emits ClinicalNoteRecorded
+  }
+
+  command CompleteConsultation {
+    aggregate Consultation
+    rejects "unknown consultation", "consultation redacted", "invalid outcome"
+    emits ConsultationCompleted
+  }
+
+  command RedactPatientConsultation {
+    aggregate Consultation
+    rejects "unknown consultation"
+    emits ConsultationPatientErased
+  }
+
+  command ScheduleFollowUp {
+    aggregate FollowUp
+    rejects "invalid follow up schedule", "follow up already scheduled", "follow up cancelled", "unknown patient", "patient erased"
+    emits FollowUpScheduled
+  }
+
+  command CancelFollowUp {
+    aggregate FollowUp
+    rejects "unknown follow up", "invalid follow up cancellation"
+    emits FollowUpCancelled
+  }
+
+  actor Clinician {
+    dispatches StartConsultation, RecordClinicalNote, CompleteConsultation, ScheduleFollowUp, CancelFollowUp
+  }
+
+  policy PatientCalledPolicy {
+    on contract reception.integration.patient_called.v1 via "PatientCalled Inbound ACL" {
+      dispatches OpenConsultation
+    }
+  }
+
+  policy PatientErasedPolicy {
+    on contract reception.integration.patient_erased.v1 via "PatientErased Inbound ACL" {
+      dispatches RedactPatientConsultation
+    }
+  }
+}

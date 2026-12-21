@@ -1,0 +1,21 @@
+syntax = "proto3";
+
+package reception.v1;
+
+option go_package = "github.com/eventsalsa/benchmarks/clinic-queue/services/backend/internal/component/reception/public;public";
+
+import "google/protobuf/timestamp.proto";
+
+message PatientCalledIntegrationEvent {
+  string event_id = 1;
+  string entry_id = 2;
+  string patient_id = 3;
+  string room = 4;
+  google.protobuf.Timestamp called_at = 5;
+}
+
+message PatientErasedIntegrationEvent {
+  string event_id = 1;
+  string patient_id = 2;
+  google.protobuf.Timestamp erased_at = 3;
+}

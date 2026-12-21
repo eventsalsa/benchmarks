@@ -1,0 +1,52 @@
+scenario "check-in-patient" {
+  flow reception.CheckInPatient by Receptionist -> succeeded {
+    reaches reception.PatientCheckedIn
+  }
+}
+
+scenario "check-in-patient-noop" {
+  flow reception.CheckInPatient by Receptionist -> noop
+}
+
+scenario "check-in-patient-rejected" {
+  flow reception.CheckInPatient by Receptionist -> rejected
+}
+
+scenario "call-next-patient" {
+  flow reception.CallNextPatient by Receptionist -> succeeded {
+    reaches reception.PatientCalled
+    publishes reception.integration.patient_called.v1
+  }
+}
+
+scenario "call-next-patient-noop" {
+  flow reception.CallNextPatient by Receptionist -> noop
+}
+
+scenario "cancel-queue-entry" {
+  flow reception.CancelQueueEntry by Receptionist -> succeeded {
+    reaches reception.QueueEntryCancelled
+  }
+}
+
+scenario "cancel-queue-entry-noop" {
+  flow reception.CancelQueueEntry by Receptionist -> noop
+}
+
+scenario "cancel-queue-entry-rejected" {
+  flow reception.CancelQueueEntry by Receptionist -> rejected
+}
+
+scenario "mark-no-show" {
+  flow reception.MarkNoShow by Receptionist -> succeeded {
+    reaches reception.PatientMarkedNoShow
+  }
+}
+
+scenario "mark-no-show-noop" {
+  flow reception.MarkNoShow by Receptionist -> noop
+}
+
+scenario "mark-no-show-rejected" {
+  flow reception.MarkNoShow by Receptionist -> rejected
+}

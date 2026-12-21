@@ -1,0 +1,24 @@
+scenario "schedule-and-cancel-follow-up" {
+  flow consultation.ScheduleFollowUp by Clinician -> succeeded {
+    reaches consultation.FollowUpScheduled
+  }
+  flow consultation.CancelFollowUp by Clinician -> succeeded {
+    reaches consultation.FollowUpCancelled
+  }
+}
+
+scenario "schedule-follow-up-duplicate-noop" {
+  flow consultation.ScheduleFollowUp by Clinician -> noop
+}
+
+scenario "schedule-follow-up-invalid-rejected" {
+  flow consultation.ScheduleFollowUp by Clinician -> rejected
+}
+
+scenario "schedule-follow-up-erased-patient-rejected" {
+  flow consultation.ScheduleFollowUp by Clinician -> rejected
+}
+
+scenario "cancel-follow-up-duplicate-noop" {
+  flow consultation.CancelFollowUp by Clinician -> noop
+}
