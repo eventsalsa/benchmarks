@@ -1,0 +1,6 @@
+scenario "register-copy" {
+  flow lending.RegisterCopy by Librarian -> succeeded {
+    reaches lending.CopyRegistered
+    publishes lending.integration.copy_registered.v1
+  }
+}

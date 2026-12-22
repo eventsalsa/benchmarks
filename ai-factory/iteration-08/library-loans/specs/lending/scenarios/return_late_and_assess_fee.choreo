@@ -1,0 +1,7 @@
+scenario "return-late-and-assess-fee" {
+  flow lending.ReturnCopy by Patron -> succeeded {
+    reaches lending.LoanReturnedLate
+    publishes lending.integration.loan_returned_late.v1
+    reaches lending.LateFeeAssessed
+  }
+}

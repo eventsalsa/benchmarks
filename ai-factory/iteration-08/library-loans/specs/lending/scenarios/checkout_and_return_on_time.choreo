@@ -1,0 +1,8 @@
+scenario "checkout-and-return-on-time" {
+  flow lending.CheckoutCopy by Patron -> succeeded {
+    reaches lending.CopyCheckedOut
+  }
+  flow lending.ReturnCopy by Patron -> succeeded {
+    reaches lending.LoanReturnedOnTime
+  }
+}

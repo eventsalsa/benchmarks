@@ -1,0 +1,28 @@
+syntax = "proto3";
+
+package lending.v1;
+
+import "google/protobuf/timestamp.proto";
+
+option go_package = "example.com/library-loans/services/backend/internal/component/lending/public/events;events";
+
+// CopyRegistered is published when a new library copy is registered.
+message CopyRegistered {
+  string copy_id = 1;
+  string isbn = 2;
+  string title = 3;
+  int64 daily_late_fee_cents = 4;
+  int64 max_loan_days = 5;
+}
+
+// LoanReturnedLate is published when a checked-out copy is returned after its due date.
+message LoanReturnedLate {
+  string copy_id = 1;
+  string patron_id = 2;
+  string checkout_ref = 3;
+  string return_ref = 4;
+  google.protobuf.Timestamp returned_at = 5;
+  google.protobuf.Timestamp due_at = 6;
+  int64 days_late = 7;
+  int64 fee_cents = 8;
+}

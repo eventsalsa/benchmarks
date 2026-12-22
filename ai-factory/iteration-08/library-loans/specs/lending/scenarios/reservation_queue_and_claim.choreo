@@ -1,0 +1,16 @@
+scenario "reservation-queue-and-claim" {
+  flow lending.CheckoutCopy by Patron -> succeeded {
+    reaches lending.CopyCheckedOut
+  }
+  flow lending.ReserveCopy by Patron -> succeeded {
+    reaches lending.CopyReserved
+  }
+  flow lending.ReturnCopy by Patron -> succeeded {
+    reaches lending.LoanReturnedOnTime
+    reaches lending.ReservationReady
+  }
+  flow lending.CheckoutCopy by Patron -> succeeded {
+    reaches lending.ReservationClaimed
+    reaches lending.CopyCheckedOut
+  }
+}

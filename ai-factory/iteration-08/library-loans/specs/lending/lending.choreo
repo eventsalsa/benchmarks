@@ -1,0 +1,207 @@
+context lending {
+  aggregate Copy
+  aggregate LateFee
+
+  projection catalog_entries {
+    delivery inline
+    on CopyRegistered, CopyCheckedOut, LoanReturnedOnTime, LoanReturnedLate, ReservationReady, ReservationCancelled
+  }
+  projection late_fee_ledger {
+    delivery inline
+    on LateFeeAssessed
+  }
+  projection reservations {
+    delivery inline
+    on CopyReserved, ReservationCancelled, ReservationReady, ReservationClaimed
+  }
+  projection patron_late_fee_summaries {
+    delivery inline
+    on LateFeeAssessed
+  }
+
+  contract lending.integration.copy_registered.v1 {
+    fields {
+      copy_id: uuid
+      isbn: string
+      title: string
+      daily_late_fee_cents: int64
+      max_loan_days: int64
+    }
+  }
+
+  contract lending.integration.loan_returned_late.v1 {
+    fields {
+      copy_id: uuid
+      patron_id: uuid
+      checkout_ref: string
+      return_ref: string
+      returned_at: timestamp
+      due_at: timestamp
+      days_late: int64
+      fee_cents: int64
+    }
+  }
+
+  event CopyRegistered v1 frozen {
+    aggregate Copy
+    fields {
+      copy_id: uuid
+      isbn: string
+      title: string
+      daily_late_fee_cents: int64
+      max_loan_days: int64
+    }
+  }
+
+  event CopyCheckedOut v1 frozen {
+    aggregate Copy
+    fields {
+      copy_id: uuid
+      patron_id: uuid
+      checkout_ref: string
+      checked_out_at: timestamp
+      due_at: timestamp
+    }
+  }
+
+  event LoanReturnedOnTime v1 frozen {
+    aggregate Copy
+    fields {
+      copy_id: uuid
+      patron_id: uuid
+      checkout_ref: string
+      return_ref: string
+      returned_at: timestamp
+    }
+  }
+
+  event LoanReturnedLate v1 frozen {
+    aggregate Copy
+    fields {
+      copy_id: uuid
+      patron_id: uuid
+      checkout_ref: string
+      return_ref: string
+      returned_at: timestamp
+      due_at: timestamp
+      days_late: int64
+      fee_cents: int64
+    }
+  }
+
+  event LateFeeAssessed v1 frozen {
+    aggregate LateFee
+    fields {
+      fee_id: uuid
+      copy_id: uuid
+      patron_id: uuid
+      return_ref: string
+      days_late: int64
+      amount_cents: int64
+      assessed_at: timestamp
+    }
+  }
+
+  event CopyReserved v1 frozen {
+    aggregate Copy
+    fields {
+      copy_id: uuid
+      reservation_id: uuid
+      patron_id: uuid
+      reserved_at: timestamp
+      queue_position: int64
+    }
+  }
+
+  event ReservationCancelled v1 frozen {
+    aggregate Copy
+    fields {
+      copy_id: uuid
+      reservation_id: uuid
+      patron_id: uuid
+      cancelled_at: timestamp
+    }
+  }
+
+  event ReservationReady v1 frozen {
+    aggregate Copy
+    fields {
+      copy_id: uuid
+      reservation_id: uuid
+      patron_id: uuid
+      ready_at: timestamp
+    }
+  }
+
+  event ReservationClaimed v1 frozen {
+    aggregate Copy
+    fields {
+      copy_id: uuid
+      reservation_id: uuid
+      patron_id: uuid
+      claimed_at: timestamp
+    }
+  }
+
+  command RegisterCopy {
+    aggregate Copy
+    rejects "invalid copy attributes"
+    rejects "conflicting copy already exists"
+    emits CopyRegistered
+  }
+
+  command CheckoutCopy {
+    aggregate Copy
+    rejects "copy not found"
+    rejects "copy unavailable"
+    rejects "copy reserved for another patron"
+    emits CopyCheckedOut, ReservationClaimed
+  }
+
+  command ReturnCopy {
+    aggregate Copy
+    rejects "copy not found"
+    rejects "copy not checked out"
+    rejects "not borrower"
+    emits LoanReturnedOnTime, LoanReturnedLate, ReservationReady
+  }
+
+  command ReserveCopy {
+    aggregate Copy
+    rejects "copy not found"
+    rejects "copy available for checkout"
+    rejects "reservation already active"
+    emits CopyReserved
+  }
+
+  command CancelReservation {
+    aggregate Copy
+    rejects "copy not found"
+    rejects "reservation not found"
+    rejects "not reservation owner"
+    emits ReservationCancelled
+  }
+
+  command AssessLateFee {
+    aggregate LateFee
+    rejects "invalid late fee input"
+    emits LateFeeAssessed
+  }
+
+  actor Librarian { dispatches RegisterCopy }
+  actor Patron { dispatches CheckoutCopy, ReturnCopy, ReserveCopy, CancelReservation }
+
+  on CopyRegistered {
+    publishes lending.integration.copy_registered.v1 via "CopyRegistered Outbound ACL"
+  }
+
+  on LoanReturnedLate {
+    publishes lending.integration.loan_returned_late.v1 via "LoanReturnedLate Outbound ACL"
+  }
+
+  policy LateFeePolicy {
+    on contract lending.integration.loan_returned_late.v1 via "LoanReturnedLate Inbound ACL" {
+      dispatches AssessLateFee
+    }
+  }
+}

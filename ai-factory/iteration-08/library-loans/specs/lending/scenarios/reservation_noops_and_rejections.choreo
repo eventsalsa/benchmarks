@@ -1,0 +1,6 @@
+scenario "reservation-noops-and-rejections" {
+  flow lending.ReserveCopy by Patron -> noop
+  flow lending.CancelReservation by Patron -> noop
+  flow lending.ReserveCopy by Patron -> rejected
+  flow lending.CheckoutCopy by Patron -> rejected
+}

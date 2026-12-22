@@ -1,0 +1,11 @@
+scenario "cancel-reservation" {
+  flow lending.CheckoutCopy by Patron -> succeeded {
+    reaches lending.CopyCheckedOut
+  }
+  flow lending.ReserveCopy by Patron -> succeeded {
+    reaches lending.CopyReserved
+  }
+  flow lending.CancelReservation by Patron -> succeeded {
+    reaches lending.ReservationCancelled
+  }
+}

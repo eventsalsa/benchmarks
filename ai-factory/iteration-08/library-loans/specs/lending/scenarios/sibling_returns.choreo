@@ -1,0 +1,11 @@
+scenario "sibling-returns" {
+  flow lending.ReturnCopy by Patron -> succeeded {
+    reaches lending.LoanReturnedLate
+  }
+  flow lending.ReturnCopy by Patron -> succeeded {
+    reaches lending.LoanReturnedLate
+  }
+  flow lending.ReturnCopy by Patron -> succeeded {
+    reaches lending.LoanReturnedLate
+  }
+}

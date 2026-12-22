@@ -1,0 +1,5 @@
+scenario "idempotent-noops" {
+  flow lending.RegisterCopy by Librarian -> noop
+  flow lending.CheckoutCopy by Patron -> noop
+  flow lending.ReturnCopy by Patron -> noop
+}

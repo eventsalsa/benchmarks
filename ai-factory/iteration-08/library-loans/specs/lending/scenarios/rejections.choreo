@@ -1,0 +1,5 @@
+scenario "rejections" {
+  flow lending.RegisterCopy by Librarian -> rejected
+  flow lending.CheckoutCopy by Patron -> rejected
+  flow lending.ReturnCopy by Patron -> rejected
+}
