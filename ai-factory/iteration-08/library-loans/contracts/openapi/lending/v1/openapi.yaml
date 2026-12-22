@@ -1,0 +1,485 @@
+openapi: 3.0.3
+info:
+  title: Lending API
+  version: 1.0.0
+  description: HTTP delivery for the lending bounded context.
+servers:
+  - url: /
+paths:
+  /v1/copies:
+    post:
+      operationId: registerCopy
+      tags: [copies]
+      summary: Register a library copy
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegisterCopyRequest'
+      responses:
+        '201':
+          description: Copy registered (or already registered with identical attributes)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CatalogEntry'
+        default:
+          $ref: '#/components/responses/ProblemResponse'
+    get:
+      operationId: listCatalog
+      tags: [copies]
+      summary: List catalog entries
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Catalog entries
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ListCatalogResponse'
+        default:
+          $ref: '#/components/responses/ProblemResponse'
+  /v1/copies/{copyId}:
+    get:
+      operationId: getCatalogEntry
+      tags: [copies]
+      summary: Get a catalog entry
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/CopyId'
+      responses:
+        '200':
+          description: Catalog entry
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CatalogEntry'
+        '404':
+          description: Catalog entry not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        default:
+          $ref: '#/components/responses/ProblemResponse'
+  /v1/copies/{copyId}/checkouts:
+    post:
+      operationId: checkoutCopy
+      tags: [loans]
+      summary: Check out a copy
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/CopyId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CheckoutCopyRequest'
+      responses:
+        '200':
+          description: Copy checked out
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CatalogEntry'
+        default:
+          $ref: '#/components/responses/ProblemResponse'
+  /v1/copies/{copyId}/returns:
+    post:
+      operationId: returnCopy
+      tags: [loans]
+      summary: Return a checked-out copy
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/CopyId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReturnCopyRequest'
+      responses:
+        '200':
+          description: Copy returned
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CatalogEntry'
+        default:
+          $ref: '#/components/responses/ProblemResponse'
+  /v1/copies/{copyId}/reservations:
+    post:
+      operationId: reserveCopy
+      tags: [reservations]
+      summary: Join the reservation queue for a copy
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/CopyId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReserveCopyRequest'
+      responses:
+        '201':
+          description: Reservation queued (or already active with identical reservation id)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReservationEntry'
+        default:
+          $ref: '#/components/responses/ProblemResponse'
+    get:
+      operationId: listReservations
+      tags: [reservations]
+      summary: List reservations for a copy
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/CopyId'
+      responses:
+        '200':
+          description: Reservations for the copy
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ListReservationsResponse'
+        default:
+          $ref: '#/components/responses/ProblemResponse'
+  /v1/copies/{copyId}/reservations/{reservationId}:
+    delete:
+      operationId: cancelReservation
+      tags: [reservations]
+      summary: Cancel a reservation
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/CopyId'
+        - $ref: '#/components/parameters/ReservationId'
+      responses:
+        '200':
+          description: Reservation cancelled (or already cancelled)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReservationEntry'
+        default:
+          $ref: '#/components/responses/ProblemResponse'
+  /v1/patrons/{patronId}/late-fee-summary:
+    get:
+      operationId: getPatronLateFeeSummary
+      tags: [late-fees]
+      summary: Get a patron late fee summary
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/PatronId'
+      responses:
+        '200':
+          description: Patron late fee summary (zero counts when no fees have been assessed)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PatronLateFeeSummary'
+        default:
+          $ref: '#/components/responses/ProblemResponse'
+  /v1/late-fees:
+    get:
+      operationId: listLateFees
+      tags: [late-fees]
+      summary: List assessed late fees
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Late fees
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ListLateFeesResponse'
+        default:
+          $ref: '#/components/responses/ProblemResponse'
+  /v1/late-fees/{feeId}:
+    get:
+      operationId: getLateFee
+      tags: [late-fees]
+      summary: Get an assessed late fee
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/FeeId'
+      responses:
+        '200':
+          description: Late fee
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LateFeeEntry'
+        '404':
+          description: Late fee not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        default:
+          $ref: '#/components/responses/ProblemResponse'
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: opaque
+  parameters:
+    CopyId:
+      name: copyId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    FeeId:
+      name: feeId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    ReservationId:
+      name: reservationId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    PatronId:
+      name: patronId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+  responses:
+    ProblemResponse:
+      description: Error response
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+  schemas:
+    Problem:
+      type: object
+      required: [code, message]
+      properties:
+        code:
+          type: string
+        message:
+          type: string
+    CatalogEntry:
+      type: object
+      required:
+        - copyId
+        - isbn
+        - title
+        - dailyLateFeeCents
+        - maxLoanDays
+        - status
+      properties:
+        copyId:
+          type: string
+          format: uuid
+        isbn:
+          type: string
+        title:
+          type: string
+        dailyLateFeeCents:
+          type: integer
+          format: int64
+          minimum: 0
+        maxLoanDays:
+          type: integer
+          format: int64
+          minimum: 1
+        status:
+          type: string
+          enum: [available, checked_out, reserved]
+        borrowerPatronId:
+          type: string
+          format: uuid
+        dueAt:
+          type: string
+          format: date-time
+    RegisterCopyRequest:
+      type: object
+      required:
+        - copyId
+        - isbn
+        - title
+        - dailyLateFeeCents
+        - maxLoanDays
+      properties:
+        copyId:
+          type: string
+          format: uuid
+        isbn:
+          type: string
+          minLength: 1
+        title:
+          type: string
+          minLength: 1
+        dailyLateFeeCents:
+          type: integer
+          format: int64
+          minimum: 0
+        maxLoanDays:
+          type: integer
+          format: int64
+          minimum: 1
+    CheckoutCopyRequest:
+      type: object
+      required: [checkoutRef]
+      properties:
+        checkoutRef:
+          type: string
+          minLength: 1
+        checkedOutAt:
+          type: string
+          format: date-time
+    ReturnCopyRequest:
+      type: object
+      required: [returnRef]
+      properties:
+        returnRef:
+          type: string
+          minLength: 1
+        returnedAt:
+          type: string
+          format: date-time
+    ListCatalogResponse:
+      type: object
+      required: [entries]
+      properties:
+        entries:
+          type: array
+          items:
+            $ref: '#/components/schemas/CatalogEntry'
+    LateFeeEntry:
+      type: object
+      required:
+        - feeId
+        - copyId
+        - patronId
+        - returnRef
+        - daysLate
+        - amountCents
+        - assessedAt
+      properties:
+        feeId:
+          type: string
+          format: uuid
+        copyId:
+          type: string
+          format: uuid
+        patronId:
+          type: string
+          format: uuid
+        returnRef:
+          type: string
+        daysLate:
+          type: integer
+          format: int64
+        amountCents:
+          type: integer
+          format: int64
+        assessedAt:
+          type: string
+          format: date-time
+    ListLateFeesResponse:
+      type: object
+      required: [fees]
+      properties:
+        fees:
+          type: array
+          items:
+            $ref: '#/components/schemas/LateFeeEntry'
+    ReserveCopyRequest:
+      type: object
+      required: [reservationId]
+      properties:
+        reservationId:
+          type: string
+          format: uuid
+        reservedAt:
+          type: string
+          format: date-time
+    ReservationEntry:
+      type: object
+      required:
+        - reservationId
+        - copyId
+        - patronId
+        - status
+        - queuePosition
+        - reservedAt
+        - updatedAt
+      properties:
+        reservationId:
+          type: string
+          format: uuid
+        copyId:
+          type: string
+          format: uuid
+        patronId:
+          type: string
+          format: uuid
+        status:
+          type: string
+          enum: [queued, ready, claimed, cancelled]
+        queuePosition:
+          type: integer
+          format: int64
+          minimum: 1
+        reservedAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    ListReservationsResponse:
+      type: object
+      required: [reservations]
+      properties:
+        reservations:
+          type: array
+          items:
+            $ref: '#/components/schemas/ReservationEntry'
+    PatronLateFeeSummary:
+      type: object
+      required:
+        - patronId
+        - feeCount
+        - totalAmountCents
+      properties:
+        patronId:
+          type: string
+          format: uuid
+        feeCount:
+          type: integer
+          format: int64
+          minimum: 0
+        totalAmountCents:
+          type: integer
+          format: int64
+          minimum: 0
+        lastAssessedAt:
+          type: string
+          format: date-time

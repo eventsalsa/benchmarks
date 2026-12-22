@@ -1,0 +1,14 @@
+scenario "return-late-with-reservation" {
+  flow lending.CheckoutCopy by Patron -> succeeded {
+    reaches lending.CopyCheckedOut
+  }
+  flow lending.ReserveCopy by Patron -> succeeded {
+    reaches lending.CopyReserved
+  }
+  flow lending.ReturnCopy by Patron -> succeeded {
+    reaches lending.LoanReturnedLate
+    reaches lending.ReservationReady
+    publishes lending.integration.loan_returned_late.v1
+    reaches lending.LateFeeAssessed
+  }
+}
