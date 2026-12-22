@@ -1,0 +1,39 @@
+scenario "expense-attach-receipt-noop" {
+  flow expenses.SubmitExpense by Employee -> succeeded {
+    reaches expenses.ExpenseSubmitted
+  }
+  flow expenses.AttachReceipt by Employee -> succeeded {
+    reaches expenses.ReceiptAttached
+  }
+  flow expenses.AttachReceipt by Employee -> noop
+}
+
+scenario "expense-rejected" {
+  flow expenses.SubmitExpense by Employee -> succeeded {
+    reaches expenses.ExpenseSubmitted
+  }
+  flow expenses.RejectExpense by Manager -> succeeded {
+    reaches expenses.ExpenseRejected
+  }
+}
+
+scenario "expense-self-approval-rejected" {
+  flow expenses.SubmitExpense by Employee -> succeeded {
+    reaches expenses.ExpenseSubmitted
+  }
+  flow expenses.ApproveExpense by Manager -> rejected
+}
+
+scenario "expense-duplicate-submit-noop" {
+  flow expenses.SubmitExpense by Employee -> succeeded {
+    reaches expenses.ExpenseSubmitted
+  }
+  flow expenses.SubmitExpense by Employee -> noop
+}
+
+scenario "expense-receipt-required-rejected" {
+  flow expenses.SubmitExpense by Employee -> succeeded {
+    reaches expenses.ExpenseSubmitted
+  }
+  flow expenses.ApproveExpense by Manager -> rejected
+}

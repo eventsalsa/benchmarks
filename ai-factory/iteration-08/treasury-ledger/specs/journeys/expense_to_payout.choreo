@@ -1,0 +1,27 @@
+scenario "expense-to-payout-settled" {
+  flow expenses.SubmitExpense by Employee -> succeeded {
+    reaches expenses.ExpenseSubmitted
+  }
+  flow expenses.AttachReceipt by Employee -> succeeded {
+    reaches expenses.ReceiptAttached
+  }
+  flow expenses.ApproveExpense by Manager -> succeeded {
+    reaches expenses.ExpenseApproved, payouts.PayoutQueued, payouts.PayoutSubmissionPrepared, payouts.PayoutAuditRecorded, payouts.PayoutSubmitted
+    publishes expenses.integration.expense_approved.v2
+    calls BankPayoutGateway
+  }
+  flow payouts.RecordBankWebhook from BankWebhook -> succeeded {
+    reaches payouts.PayoutSettled
+  }
+}
+
+scenario "expense-to-payout-bank-rejected" {
+  flow expenses.SubmitExpense by Employee -> succeeded {
+    reaches expenses.ExpenseSubmitted
+  }
+  flow expenses.ApproveExpense by Manager -> succeeded {
+    reaches expenses.ExpenseApproved, payouts.PayoutQueued, payouts.PayoutSubmissionPrepared, payouts.PayoutAuditRecorded, payouts.PayoutFailed, payouts.PayoutRetried
+    publishes expenses.integration.expense_approved.v2
+    calls BankPayoutGateway
+  }
+}

@@ -1,0 +1,21 @@
+scenario "payout-webhook-settled" {
+  flow payouts.RecordBankWebhook from BankWebhook -> succeeded {
+    reaches payouts.PayoutSettled
+  }
+}
+
+scenario "payout-webhook-failed" {
+  flow payouts.RecordBankWebhook from BankWebhook -> succeeded {
+    reaches payouts.PayoutFailed, payouts.PayoutRetried
+  }
+}
+
+scenario "payout-manual-retry" {
+  flow payouts.RetryPayout by FinanceOps -> succeeded {
+    reaches payouts.PayoutRetried
+  }
+}
+
+scenario "payout-retry-not-failed-rejected" {
+  flow payouts.RetryPayout by FinanceOps -> rejected
+}

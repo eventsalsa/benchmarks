@@ -1,0 +1,170 @@
+context payouts {
+  aggregate Payout {
+    snapshot every 5
+  }
+
+  aggregate PayoutAudit {
+    snapshot every 5
+  }
+
+  projection payout_ledger {
+    table "payouts.payout_ledger"
+    delivery async
+    operation "upsert"
+    on PayoutQueued, PayoutSubmissionPrepared, PayoutAuditRecorded, PayoutSubmitted, PayoutSettled, PayoutFailed, PayoutRetried
+  }
+
+  event PayoutQueued v1 frozen {
+    aggregate Payout
+    fields {
+      payout_id: string
+      expense_id: string
+      recipient_id: string
+      amount_cents: int64
+      queued_at: string
+    }
+  }
+
+  event PayoutQueued v2 frozen upcasts v1 {
+    aggregate Payout
+    fields {
+      payout_id: string
+      expense_id: string
+      recipient_id: string
+      amount_cents: int64
+      currency: string
+      cost_center: string
+      queued_at: string
+    }
+  }
+
+  event PayoutSubmissionPrepared v1 frozen {
+    aggregate Payout
+    fields {
+      payout_id: string
+      idempotency_key: string
+      amount_cents: int64
+      prepared_at: string
+    }
+  }
+
+  event PayoutAuditRecorded v1 frozen {
+    aggregate PayoutAudit
+    fields {
+      audit_id: string
+      payout_id: string
+      expense_id: string
+      amount_cents: int64
+      recorded_at: string
+    }
+  }
+
+  event PayoutSubmitted v1 frozen {
+    aggregate Payout
+    fields {
+      payout_id: string
+      external_ref: string
+      submitted_at: string
+    }
+  }
+
+  event PayoutFailed v1 frozen {
+    aggregate Payout
+    fields {
+      payout_id: string
+      failure_code: string
+      reason: string
+      failed_at: string
+    }
+  }
+
+  event PayoutSettled v1 frozen {
+    aggregate Payout
+    fields {
+      payout_id: string
+      external_ref: string
+      settled_at: string
+    }
+  }
+
+  event PayoutRetried v1 frozen {
+    aggregate Payout
+    fields {
+      payout_id: string
+      retry_count: int64
+      requested_by: string
+      retried_at: string
+    }
+  }
+
+  command QueuePayout {
+    aggregate Payout
+    rejects "invalid payout", "payout conflict"
+    emits PayoutQueued
+  }
+
+  command PrepareBankSubmission {
+    aggregate Payout
+    rejects "payout not found", "invalid state"
+    emits PayoutSubmissionPrepared
+  }
+
+  command RecordPayoutAudit {
+    aggregate PayoutAudit
+    rejects "invalid audit"
+    emits PayoutAuditRecorded
+  }
+
+  command RecordBankSubmissionOutcome {
+    aggregate Payout
+    rejects "payout not found", "invalid state"
+    emits PayoutSubmitted, PayoutFailed
+  }
+
+  command RecordBankWebhook {
+    aggregate Payout
+    rejects "payout not found", "invalid webhook", "invalid state"
+    emits PayoutSettled, PayoutFailed
+  }
+
+  command RetryPayout {
+    aggregate Payout
+    rejects "payout not found", "invalid payout", "payout not retryable", "retry limit exceeded"
+    emits PayoutRetried
+  }
+
+  actor FinanceOps {
+    dispatches RetryPayout
+  }
+
+  external BankPayoutGateway
+
+  external BankWebhook {
+    dispatches RecordBankWebhook via "Bank Webhook ACL"
+  }
+
+  policy ExpenseApprovedPolicy {
+    on contract expenses.integration.expense_approved.v2 via "ExpenseApproved Inbound ACL" {
+      dispatches QueuePayout
+    }
+  }
+
+  policy PayoutDispatchPolicy {
+    on PayoutQueued {
+      dispatches PrepareBankSubmission, RecordPayoutAudit
+    }
+  }
+
+  policy BankTransferPolicy {
+    on PayoutSubmissionPrepared {
+      calls BankPayoutGateway via "Bank Payout Gateway ACL"
+      dispatches RecordBankSubmissionOutcome
+    }
+  }
+
+  policy PayoutRetryPolicy {
+    on PayoutFailed {
+      dispatches RetryPayout
+    }
+  }
+}

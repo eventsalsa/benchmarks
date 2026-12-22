@@ -1,0 +1,534 @@
+openapi: 3.0.3
+info:
+  title: Treasury Ledger API
+  version: 1.0.0
+  description: >
+    REST API for expenses, payouts, and the signed bank webhook. Protected
+    operations require an HTTP Bearer token. The bank webhook endpoint is
+    authenticated by an HMAC-SHA256 signature over the exact raw request body
+    in the X-Bank-Signature header.
+servers:
+  - url: /
+paths:
+  /api/v1/expenses:
+    post:
+      operationId: SubmitExpense
+      summary: Submit an expense
+      tags: [expenses]
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SubmitExpenseRequest'
+      responses:
+        '201':
+          description: Expense submitted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExpenseSummary'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+    get:
+      operationId: ListExpenseSummaries
+      summary: List expense summaries
+      tags: [expenses]
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Expense summaries
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ExpenseSummary'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /api/v1/expenses/{expenseId}:
+    get:
+      operationId: GetExpenseSummary
+      summary: Get an expense summary
+      tags: [expenses]
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/ExpenseId'
+      responses:
+        '200':
+          description: Expense summary
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExpenseSummary'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /api/v1/expenses/{expenseId}/receipts:
+    post:
+      operationId: AttachReceipt
+      summary: Attach a receipt to a submitted expense
+      tags: [expenses]
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/ExpenseId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AttachReceiptRequest'
+      responses:
+        '200':
+          description: Receipt attached
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExpenseSummary'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /api/v1/expenses/{expenseId}/approve:
+    post:
+      operationId: ApproveExpense
+      summary: Approve a submitted expense
+      tags: [expenses]
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/ExpenseId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ApproveExpenseRequest'
+      responses:
+        '200':
+          description: Expense approved
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExpenseSummary'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /api/v1/expenses/{expenseId}/reject:
+    post:
+      operationId: RejectExpense
+      summary: Reject a submitted expense
+      tags: [expenses]
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/ExpenseId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RejectExpenseRequest'
+      responses:
+        '200':
+          description: Expense rejected
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExpenseSummary'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /api/v1/payouts:
+    get:
+      operationId: ListPayoutLedgerEntries
+      summary: List payout ledger entries
+      tags: [payouts]
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Payout ledger entries
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/PayoutLedgerEntry'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /api/v1/payouts/{payoutId}:
+    get:
+      operationId: GetPayoutLedgerEntry
+      summary: Get a payout ledger entry
+      tags: [payouts]
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/PayoutId'
+      responses:
+        '200':
+          description: Payout ledger entry
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PayoutLedgerEntry'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /api/v1/payouts/{payoutId}/retry:
+    post:
+      operationId: RetryPayout
+      summary: Retry a failed payout
+      tags: [payouts]
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/PayoutId'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RetryPayoutRequest'
+      responses:
+        '200':
+          description: Payout retry requested
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RetryPayoutResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /api/v1/webhooks/bank:
+    post:
+      operationId: RecordBankWebhook
+      summary: Record a signed bank webhook
+      description: >
+        Verified by HMAC-SHA256 over the exact raw request body. The hex-encoded
+        signature is supplied in X-Bank-Signature.
+      tags: [webhooks]
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/BankSignature'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BankWebhookRequest'
+      responses:
+        '200':
+          description: Webhook accepted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BankWebhookAccepted'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: token
+  parameters:
+    ExpenseId:
+      name: expenseId
+      in: path
+      required: true
+      schema:
+        type: string
+    PayoutId:
+      name: payoutId
+      in: path
+      required: true
+      schema:
+        type: string
+    BankSignature:
+      name: X-Bank-Signature
+      in: header
+      required: true
+      schema:
+        type: string
+      description: Hex-encoded HMAC-SHA256 signature of the raw request body.
+  schemas:
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: string
+    SubmitExpenseRequest:
+      type: object
+      required: [expense_id, submitter_id, amount_cents, description]
+      properties:
+        expense_id:
+          type: string
+        submitter_id:
+          type: string
+        amount_cents:
+          type: integer
+          format: int64
+        description:
+          type: string
+    AttachReceiptRequest:
+      type: object
+      required: [receipt_id, storage_uri]
+      properties:
+        receipt_id:
+          type: string
+        storage_uri:
+          type: string
+    ApproveExpenseRequest:
+      type: object
+      required: [approver_id]
+      properties:
+        approver_id:
+          type: string
+    RejectExpenseRequest:
+      type: object
+      required: [approver_id, reason]
+      properties:
+        approver_id:
+          type: string
+        reason:
+          type: string
+    RetryPayoutRequest:
+      type: object
+      properties:
+        requested_by:
+          type: string
+    RetryPayoutResponse:
+      type: object
+      required: [payout_id, status, requested_by, retried_at]
+      properties:
+        payout_id:
+          type: string
+        status:
+          type: string
+        requested_by:
+          type: string
+        retried_at:
+          type: string
+    BankWebhookRequest:
+      type: object
+      required: [payout_id, external_ref, status, failure_code, reason, occurred_at]
+      properties:
+        payout_id:
+          type: string
+        external_ref:
+          type: string
+        status:
+          type: string
+        failure_code:
+          type: string
+        reason:
+          type: string
+        occurred_at:
+          type: string
+    BankWebhookAccepted:
+      type: object
+      required: [payout_id, status]
+      properties:
+        payout_id:
+          type: string
+        status:
+          type: string
+    ExpenseSummary:
+      type: object
+      required: [expense_id, submitter_id, amount_cents, description, status, approver_id, reason, receipt_ids]
+      properties:
+        expense_id:
+          type: string
+        submitter_id:
+          type: string
+        amount_cents:
+          type: integer
+          format: int64
+        description:
+          type: string
+        status:
+          type: string
+        approver_id:
+          type: string
+        reason:
+          type: string
+        receipt_ids:
+          type: array
+          items:
+            type: string
+    PayoutLedgerEntry:
+      type: object
+      required:
+        - payout_id
+        - expense_id
+        - recipient_id
+        - amount_cents
+        - status
+        - audit_id
+        - idempotency_key
+        - external_ref
+        - failure_code
+        - reason
+        - retry_count
+        - updated_at
+      properties:
+        payout_id:
+          type: string
+        expense_id:
+          type: string
+        recipient_id:
+          type: string
+        amount_cents:
+          type: integer
+          format: int64
+        status:
+          type: string
+        audit_id:
+          type: string
+        idempotency_key:
+          type: string
+        external_ref:
+          type: string
+        failure_code:
+          type: string
+        reason:
+          type: string
+        retry_count:
+          type: integer
+          format: int64
+        updated_at:
+          type: string
+  responses:
+    BadRequest:
+      description: Invalid request
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    Unauthorized:
+      description: Unauthorized
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    Forbidden:
+      description: Forbidden
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    NotFound:
+      description: Not found
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    Conflict:
+      description: Conflict
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    UnprocessableEntity:
+      description: Unprocessable entity
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    InternalServerError:
+      description: Internal server error
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
