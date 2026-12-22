@@ -1,0 +1,62 @@
+scenario "patient-queue-happy" {
+  flow reception.RegisterPatient by Receptionist -> succeeded {
+    reaches reception.PatientRegistered
+  }
+  flow reception.CheckInPatient by Receptionist -> succeeded {
+    reaches reception.PatientCheckedIn
+  }
+  flow reception.CallNextPatient by Receptionist -> succeeded {
+    reaches reception.PatientCalled
+    publishes reception.integration.patient_called.v1
+  }
+}
+
+scenario "patient-contact-and-cancel" {
+  flow reception.RegisterPatient by Receptionist -> succeeded {
+    reaches reception.PatientRegistered
+  }
+  flow reception.UpdatePatientContact by Receptionist -> succeeded {
+    reaches reception.PatientContactUpdated
+  }
+  flow reception.CheckInPatient by Receptionist -> succeeded {
+    reaches reception.PatientCheckedIn
+  }
+  flow reception.CancelCheckIn by Receptionist -> succeeded {
+    reaches reception.CheckInCancelled
+  }
+  flow reception.CheckInPatient by Receptionist -> succeeded {
+    reaches reception.PatientCheckedIn
+  }
+  flow reception.MarkNoShow by Receptionist -> succeeded {
+    reaches reception.PatientMarkedNoShow
+  }
+}
+
+scenario "patient-erasure" {
+  flow reception.RegisterPatient by Receptionist -> succeeded {
+    reaches reception.PatientRegistered
+  }
+  flow reception.ErasePatient by Admin -> succeeded {
+    reaches reception.PatientErased
+    publishes reception.integration.patient_erased.v1
+  }
+}
+
+scenario "kiosk-token-lifecycle" {
+  flow reception.IssueKioskToken by Admin -> succeeded {
+    reaches reception.KioskTokenIssued
+  }
+  flow reception.RotateKioskToken by Admin -> succeeded {
+    reaches reception.KioskTokenRotated
+  }
+  flow reception.PurgeKioskToken by Admin -> succeeded {
+    reaches reception.KioskTokenPurged
+  }
+}
+
+scenario "duplicate-registration-noop" {
+  flow reception.RegisterPatient by Receptionist -> succeeded {
+    reaches reception.PatientRegistered
+  }
+  flow reception.RegisterPatient by Receptionist -> noop
+}

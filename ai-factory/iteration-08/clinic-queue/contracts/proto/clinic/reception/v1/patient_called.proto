@@ -1,0 +1,25 @@
+syntax = "proto3";
+
+package clinic.reception.v1;
+
+import "clinic/reception/v1/sealed_payload.proto";
+import "google/protobuf/timestamp.proto";
+
+option go_package = "clinic-queue/backend/internal/component/reception/public/events;events";
+
+// PatientCalledV1 notifies downstream contexts that a queued patient was called.
+// Sensitive patient details travel only inside sealed_payload.
+message PatientCalledV1 {
+  string event_id = 1;
+  string queue_entry_id = 2;
+  string patient_id = 3;
+  string room = 4;
+  google.protobuf.Timestamp called_at = 5;
+  SealedPayload sealed_payload = 6;
+}
+
+// PatientCalledPayloadV1 is the plaintext sealed inside PatientCalledV1.sealed_payload.
+message PatientCalledPayloadV1 {
+  string display_name = 1;
+  string reason = 2;
+}

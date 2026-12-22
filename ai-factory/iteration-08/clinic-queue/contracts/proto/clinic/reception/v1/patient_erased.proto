@@ -1,0 +1,14 @@
+syntax = "proto3";
+
+package clinic.reception.v1;
+
+import "google/protobuf/timestamp.proto";
+
+option go_package = "clinic-queue/backend/internal/component/reception/public/events;events";
+
+// PatientErasedV1 notifies downstream contexts that a patient's data must be crypto-shredded.
+message PatientErasedV1 {
+  string event_id = 1;
+  string patient_id = 2;
+  google.protobuf.Timestamp erased_at = 3;
+}

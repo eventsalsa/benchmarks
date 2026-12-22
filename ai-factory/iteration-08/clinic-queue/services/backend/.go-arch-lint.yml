@@ -1,0 +1,60 @@
+version: 3
+allow: { depOnAnyVendor: false }
+excludeFiles: [_test\.go$]
+
+components:
+  reception/domain: { in: internal/component/reception/domain/** }
+  reception/public: { in: internal/component/reception/public/** }
+  reception/infra: { in: internal/component/reception/infra/** }
+  consultation/domain: { in: internal/component/consultation/domain/** }
+  consultation/public: { in: internal/component/consultation/public/** }
+  consultation/infra: { in: internal/component/consultation/infra/** }
+  delivery: { in: internal/delivery/** }
+  bootstrap: { in: internal/bootstrap/** }
+  migrations: { in: migrations/** }
+  entrypoints: { in: cmd/** }
+
+deps:
+  reception/domain: { mayDependOn: [reception/domain] }
+  consultation/domain: { mayDependOn: [consultation/domain] }
+  reception/public: { mayDependOn: [reception/public], anyVendorDeps: true }
+  consultation/public: { mayDependOn: [consultation/public], anyVendorDeps: true }
+  reception/infra:
+    mayDependOn:
+      - reception/infra
+      - reception/domain
+      - reception/public
+      - consultation/public
+    anyVendorDeps: true
+  consultation/infra:
+    mayDependOn:
+      - consultation/infra
+      - consultation/domain
+      - consultation/public
+      - reception/public
+    anyVendorDeps: true
+  delivery:
+    mayDependOn:
+      - delivery
+      - reception/public
+      - consultation/public
+    anyVendorDeps: true
+  bootstrap:
+    mayDependOn:
+      - reception/domain
+      - reception/public
+      - reception/infra
+      - consultation/domain
+      - consultation/public
+      - consultation/infra
+      - delivery
+      - migrations
+    anyVendorDeps: true
+  migrations: { mayDependOn: [migrations], anyVendorDeps: true }
+  entrypoints:
+    mayDependOn:
+      - bootstrap
+      - delivery
+      - reception/public
+      - consultation/public
+    anyVendorDeps: true

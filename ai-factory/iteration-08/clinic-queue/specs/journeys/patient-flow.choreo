@@ -1,0 +1,21 @@
+scenario "reception-to-consultation-journey" {
+  flow reception.RegisterPatient by Receptionist -> succeeded {
+    reaches reception.PatientRegistered
+  }
+  flow reception.CheckInPatient by Receptionist -> succeeded {
+    reaches reception.PatientCheckedIn
+  }
+  flow reception.CallNextPatient by Receptionist -> succeeded {
+    reaches reception.PatientCalled
+    publishes reception.integration.patient_called.v1
+  }
+  flow consultation.RecordClinicalNote by Clinician -> succeeded {
+    reaches consultation.ClinicalNoteRecorded
+  }
+  flow consultation.CompleteConsultation by Clinician -> succeeded {
+    reaches consultation.ConsultationCompleted
+  }
+  flow consultation.ScheduleFollowUp by Clinician -> succeeded {
+    reaches consultation.FollowUpScheduled
+  }
+}

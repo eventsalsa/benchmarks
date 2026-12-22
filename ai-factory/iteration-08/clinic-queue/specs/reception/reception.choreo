@@ -1,0 +1,184 @@
+context reception {
+  aggregate Patient
+  aggregate QueueEntry
+  aggregate KioskToken
+
+  projection patient_directory {
+    delivery inline
+    on PatientRegistered, PatientContactUpdated, PatientErased
+  }
+
+  projection queue_directory {
+    delivery inline
+    on PatientCheckedIn, PatientCalled, CheckInCancelled, PatientMarkedNoShow, PatientErased
+  }
+
+  contract reception.integration.patient_called.v1
+  contract reception.integration.patient_erased.v1
+
+  event PatientRegistered v1 {
+    aggregate Patient
+    fields {
+      patient_id: uuid
+      full_name: string @encrypt(erasable)
+      contact_info: string @encrypt(erasable)
+      registered_at: timestamp
+    }
+  }
+
+  event PatientContactUpdated v1 {
+    aggregate Patient
+    fields {
+      patient_id: uuid
+      contact_info: string @encrypt(erasable)
+      updated_at: timestamp
+    }
+  }
+
+  event PatientErased v1 {
+    aggregate Patient
+    fields {
+      patient_id: uuid
+      erased_at: timestamp
+    }
+  }
+
+  event PatientCheckedIn v1 {
+    aggregate QueueEntry
+    fields {
+      queue_entry_id: uuid
+      patient_id: uuid
+      display_name: string @encrypt(erasable, by: patient_id)
+      reason: string @encrypt(erasable, by: patient_id)
+      checked_in_at: timestamp
+    }
+  }
+
+  event PatientCalled v1 {
+    aggregate QueueEntry
+    fields {
+      queue_entry_id: uuid
+      patient_id: uuid
+      room: string
+      display_name: string @encrypt(erasable, by: patient_id)
+      called_at: timestamp
+    }
+  }
+
+  event CheckInCancelled v1 {
+    aggregate QueueEntry
+    fields {
+      queue_entry_id: uuid
+      cancelled_at: timestamp
+    }
+  }
+
+  event PatientMarkedNoShow v1 {
+    aggregate QueueEntry
+    fields {
+      queue_entry_id: uuid
+      marked_at: timestamp
+    }
+  }
+
+  event KioskTokenIssued v1 {
+    aggregate KioskToken
+    fields {
+      kiosk_id: uuid
+      token: string @encrypt(rotatable)
+      issued_at: timestamp
+    }
+  }
+
+  event KioskTokenRotated v1 {
+    aggregate KioskToken
+    fields {
+      kiosk_id: uuid
+      token: string @encrypt(rotatable)
+      rotated_at: timestamp
+    }
+  }
+
+  event KioskTokenPurged v1 {
+    aggregate KioskToken
+    fields {
+      kiosk_id: uuid
+      purged_at: timestamp
+    }
+  }
+
+  command RegisterPatient {
+    aggregate Patient
+    rejects "patient already erased"
+    emits PatientRegistered
+  }
+
+  command UpdatePatientContact {
+    aggregate Patient
+    rejects "patient not found", "patient already erased"
+    emits PatientContactUpdated
+  }
+
+  command ErasePatient {
+    aggregate Patient
+    rejects "patient not found"
+    emits PatientErased
+  }
+
+  command CheckInPatient {
+    aggregate QueueEntry
+    rejects "patient not found", "patient already erased"
+    emits PatientCheckedIn
+  }
+
+  command CallNextPatient {
+    aggregate QueueEntry
+    rejects "queue entry not found", "queue entry is not active", "patient already erased"
+    emits PatientCalled
+  }
+
+  command CancelCheckIn {
+    aggregate QueueEntry
+    rejects "queue entry not found", "queue entry is not active"
+    emits CheckInCancelled
+  }
+
+  command MarkNoShow {
+    aggregate QueueEntry
+    rejects "queue entry not found", "queue entry is not active"
+    emits PatientMarkedNoShow
+  }
+
+  command IssueKioskToken {
+    aggregate KioskToken
+    emits KioskTokenIssued
+  }
+
+  command RotateKioskToken {
+    aggregate KioskToken
+    rejects "kiosk token is not active"
+    emits KioskTokenRotated
+  }
+
+  command PurgeKioskToken {
+    aggregate KioskToken
+    rejects "kiosk token not found"
+    emits KioskTokenPurged
+  }
+
+  actor Receptionist {
+    dispatches RegisterPatient, UpdatePatientContact, CheckInPatient, CallNextPatient, CancelCheckIn, MarkNoShow
+  }
+
+  actor Admin {
+    dispatches ErasePatient, IssueKioskToken, RotateKioskToken, PurgeKioskToken
+  }
+
+  on PatientCalled {
+    publishes reception.integration.patient_called.v1 via "PatientCalled Outbound ACL"
+  }
+
+  on PatientErased {
+    publishes reception.integration.patient_erased.v1 via "PatientErased Outbound ACL"
+  }
+}
