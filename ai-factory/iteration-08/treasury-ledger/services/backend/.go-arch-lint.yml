@@ -1,0 +1,29 @@
+version: 3
+allow: { depOnAnyVendor: false }
+excludeFiles: [_test\.go$]
+
+components:
+  expenses/domain: { in: internal/component/expenses/domain/** }
+  expenses/public: { in: internal/component/expenses/public/** }
+  expenses/infra: { in: internal/component/expenses/infra/** }
+  payouts/domain: { in: internal/component/payouts/domain/** }
+  payouts/public: { in: internal/component/payouts/public/** }
+  payouts/infra: { in: internal/component/payouts/infra/** }
+  shared: { in: internal/shared/** }
+  migrations: { in: migrations/** }
+  delivery/gen: { in: internal/delivery/http/gen/** }
+  delivery: { in: internal/delivery/** }
+  bootstrap: { in: internal/bootstrap/** }
+  entrypoints: { in: cmd/** }
+
+deps:
+  expenses/domain: { mayDependOn: [expenses/domain] }
+  payouts/domain: { mayDependOn: [payouts/domain] }
+  expenses/public: { mayDependOn: [expenses/public], anyVendorDeps: true }
+  payouts/public: { mayDependOn: [payouts/public], anyVendorDeps: true }
+  expenses/infra: { mayDependOn: [expenses/infra, expenses/domain, expenses/public], anyVendorDeps: true }
+  payouts/infra: { mayDependOn: [payouts/infra, payouts/domain, payouts/public, expenses/public], anyVendorDeps: true }
+  delivery/gen: { mayDependOn: [delivery], anyVendorDeps: true }
+  delivery: { mayDependOn: [expenses/public, payouts/public, delivery/gen], anyVendorDeps: true }
+  bootstrap: { mayDependOn: [expenses/domain, expenses/public, expenses/infra, payouts/domain, payouts/public, payouts/infra, shared, migrations], anyVendorDeps: true }
+  entrypoints: { mayDependOn: [bootstrap, delivery, expenses/public, payouts/public], anyVendorDeps: true }

@@ -1,0 +1,127 @@
+context expenses {
+  aggregate Expense {
+    snapshot every 5
+  }
+
+  projection expense_summaries {
+    table "expenses.expense_summaries"
+    delivery inline
+    operation "upsert"
+    on ExpenseSubmitted, ReceiptAttached, ExpenseApproved, ExpenseRejected
+  }
+
+  contract expenses.integration.expense_approved.v1 deprecated {
+    name "Expense Approved v1"
+    fields {
+      expense_id: string
+      submitter_id: string
+      approver_id: string
+      amount_cents: int64
+      approved_at: string
+    }
+  }
+
+  contract expenses.integration.expense_approved.v2 {
+    name "Expense Approved v2"
+    fields {
+      expense_id: string
+      submitter_id: string
+      approver_id: string
+      amount_cents: int64
+      currency: string
+      cost_center: string
+      approved_at: string
+    }
+  }
+
+  event ExpenseSubmitted v1 frozen {
+    aggregate Expense
+    fields {
+      expense_id: string
+      submitter_id: string
+      amount_cents: int64
+      description: string
+      submitted_at: string
+    }
+  }
+
+  event ReceiptAttached v1 frozen {
+    aggregate Expense
+    fields {
+      expense_id: string
+      receipt_id: string
+      storage_uri: string
+      attached_at: string
+    }
+  }
+
+  event ExpenseApproved v1 frozen {
+    aggregate Expense
+    fields {
+      expense_id: string
+      submitter_id: string
+      approver_id: string
+      amount_cents: int64
+      approved_at: string
+    }
+  }
+
+  event ExpenseApproved v2 frozen upcasts v1 {
+    aggregate Expense
+    fields {
+      expense_id: string
+      submitter_id: string
+      approver_id: string
+      amount_cents: int64
+      currency: string
+      cost_center: string
+      approved_at: string
+    }
+  }
+
+  event ExpenseRejected v1 frozen {
+    aggregate Expense
+    fields {
+      expense_id: string
+      approver_id: string
+      reason: string
+      rejected_at: string
+    }
+  }
+
+  command SubmitExpense {
+    aggregate Expense
+    rejects "invalid expense", "expense already exists with different payload"
+    emits ExpenseSubmitted
+  }
+
+  command AttachReceipt {
+    aggregate Expense
+    rejects "expense not found", "expense finalized", "invalid receipt"
+    emits ReceiptAttached
+  }
+
+  command ApproveExpense {
+    aggregate Expense
+    rejects "expense not found", "invalid approver", "self-approval forbidden", "receipt required", "expense finalized"
+    emits ExpenseApproved
+  }
+
+  command RejectExpense {
+    aggregate Expense
+    rejects "expense not found", "invalid approver", "self-approval forbidden", "invalid reason", "expense finalized"
+    emits ExpenseRejected
+  }
+
+  actor Employee {
+    dispatches SubmitExpense, AttachReceipt
+  }
+
+  actor Manager {
+    dispatches ApproveExpense, RejectExpense
+  }
+
+  on ExpenseApproved {
+    publishes expenses.integration.expense_approved.v2 via "ExpenseApproved Outbound ACL"
+  }
+}

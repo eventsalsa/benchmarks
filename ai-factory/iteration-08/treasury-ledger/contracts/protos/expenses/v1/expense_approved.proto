@@ -1,0 +1,15 @@
+syntax = "proto3";
+
+package expenses.v1;
+
+option go_package = "treasury-ledger/backend/internal/component/expenses/public/events/v1;eventsv1";
+
+// ExpenseApprovedV1 is the immutable cross-context contract published when an
+// expense is approved.
+message ExpenseApprovedV1 {
+  string expense_id = 1;
+  string submitter_id = 2;
+  string approver_id = 3;
+  int64 amount_cents = 4;
+  string approved_at = 5;
+}
