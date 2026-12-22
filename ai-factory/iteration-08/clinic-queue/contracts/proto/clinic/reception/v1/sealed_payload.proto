@@ -1,0 +1,19 @@
+syntax = "proto3";
+
+package clinic.reception.v1;
+
+option go_package = "clinic-queue/backend/internal/component/reception/public/events;events";
+
+// SealedPayload carries application-layer envelope-encrypted bytes across a
+// bounded-context contract. The receiver validates algorithm against an explicit
+// allowlist and recomputes AAD from the outer contract identity before opening.
+message SealedPayload {
+  // Cipher algorithm identifier, for example "aes-256-gcm".
+  string algorithm = 1;
+  // KEK identifier used to wrap wrapped_dek.
+  string kek_id = 2;
+  // Stateless DEK wrapped by kek_id and bound to recomputed AAD.
+  bytes wrapped_dek = 3;
+  // Self-contained AEAD output: [nonce][ciphertext][tag].
+  bytes ciphertext = 4;
+}

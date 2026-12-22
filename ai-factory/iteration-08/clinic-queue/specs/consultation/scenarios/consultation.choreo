@@ -1,0 +1,34 @@
+scenario "consultation-happy" {
+  flow consultation.StartConsultation by Clinician -> succeeded {
+    reaches consultation.ConsultationStarted
+  }
+  flow consultation.RecordClinicalNote by Clinician -> succeeded {
+    reaches consultation.ClinicalNoteRecorded
+  }
+  flow consultation.CompleteConsultation by Clinician -> succeeded {
+    reaches consultation.ConsultationCompleted
+  }
+  flow consultation.ScheduleFollowUp by Clinician -> succeeded {
+    reaches consultation.FollowUpScheduled
+  }
+}
+
+scenario "consultation-erasure" {
+  flow consultation.StartConsultation by Clinician -> succeeded {
+    reaches consultation.ConsultationStarted
+  }
+  flow consultation.ErasePatientRecords by Admin -> succeeded {
+    reaches consultation.PatientRecordsErased
+  }
+  flow consultation.ScheduleFollowUp by Clinician -> rejected
+}
+
+scenario "follow-up-duplicate-noop" {
+  flow consultation.StartConsultation by Clinician -> succeeded {
+    reaches consultation.ConsultationStarted
+  }
+  flow consultation.ScheduleFollowUp by Clinician -> succeeded {
+    reaches consultation.FollowUpScheduled
+  }
+  flow consultation.ScheduleFollowUp by Clinician -> noop
+}

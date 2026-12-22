@@ -1,0 +1,11 @@
+version: v2
+plugins:
+  - local:
+      - go
+      - -C
+      - ../../services/backend
+      - tool
+      - protoc-gen-go
+    out: ../../services/backend
+    opt:
+      - module=clinic-queue/backend

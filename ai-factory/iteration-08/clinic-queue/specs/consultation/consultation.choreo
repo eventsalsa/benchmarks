@@ -1,0 +1,112 @@
+context consultation {
+  aggregate Consultation
+  aggregate FollowUp
+
+  projection consultation_directory {
+    delivery inline
+    on ConsultationStarted, ClinicalNoteRecorded, ConsultationCompleted, PatientRecordsErased
+  }
+
+  projection follow_up_directory {
+    delivery inline
+    on FollowUpScheduled, PatientRecordsErased
+  }
+
+  event ConsultationStarted v1 {
+    aggregate Consultation
+    fields {
+      consultation_id: uuid
+      patient_id: uuid
+      room: string
+      patient_display_name: string @encrypt(erasable, by: patient_id)
+      started_at: timestamp
+    }
+  }
+
+  event ClinicalNoteRecorded v1 {
+    aggregate Consultation
+    fields {
+      consultation_id: uuid
+      patient_id: uuid
+      note_text: string @encrypt(erasable, by: patient_id)
+      recorded_at: timestamp
+    }
+  }
+
+  event ConsultationCompleted v1 {
+    aggregate Consultation
+    fields {
+      consultation_id: uuid
+      completed_at: timestamp
+    }
+  }
+
+  event PatientRecordsErased v1 {
+    aggregate Consultation
+    fields {
+      patient_id: uuid
+      erased_at: timestamp
+    }
+  }
+
+  event FollowUpScheduled v1 {
+    aggregate FollowUp
+    fields {
+      follow_up_id: uuid
+      patient_id: uuid
+      consultation_id: uuid
+      reason: string @encrypt(erasable, by: patient_id)
+      scheduled_for: timestamp
+      scheduled_at: timestamp
+    }
+  }
+
+  command StartConsultation {
+    aggregate Consultation
+    rejects "patient already erased"
+    emits ConsultationStarted
+  }
+
+  command RecordClinicalNote {
+    aggregate Consultation
+    rejects "consultation not found", "consultation already completed", "patient already erased"
+    emits ClinicalNoteRecorded
+  }
+
+  command CompleteConsultation {
+    aggregate Consultation
+    rejects "consultation not found", "patient already erased"
+    emits ConsultationCompleted
+  }
+
+  command ErasePatientRecords {
+    aggregate Consultation
+    emits PatientRecordsErased
+  }
+
+  command ScheduleFollowUp {
+    aggregate FollowUp
+    rejects "patient already erased", "patient not found"
+    emits FollowUpScheduled
+  }
+
+  actor Clinician {
+    dispatches StartConsultation, RecordClinicalNote, CompleteConsultation, ScheduleFollowUp
+  }
+
+  actor Admin {
+    dispatches ErasePatientRecords
+  }
+
+  policy PatientCalledInbound {
+    on contract reception.integration.patient_called.v1 via "PatientCalled Inbound ACL" {
+      dispatches StartConsultation
+    }
+  }
+
+  policy PatientErasedInbound {
+    on contract reception.integration.patient_erased.v1 via "PatientErased Inbound ACL" {
+      dispatches ErasePatientRecords
+    }
+  }
+}

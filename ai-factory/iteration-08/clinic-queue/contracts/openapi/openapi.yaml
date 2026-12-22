@@ -1,0 +1,768 @@
+openapi: 3.0.3
+info:
+  title: Clinic Queue API
+  version: 1.0.0
+  description: Reception and consultation APIs for the clinic-queue iteration.
+servers:
+  - url: /
+paths:
+  /patients:
+    post:
+      operationId: registerPatient
+      summary: Register a patient
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegisterPatientRequest'
+      responses:
+        '204':
+          description: Patient registered or already present
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '410':
+          $ref: '#/components/responses/Gone'
+  /patients/{patientId}/contact:
+    patch:
+      operationId: updatePatientContact
+      summary: Update a patient's contact information
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/PatientId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdatePatientContactRequest'
+      responses:
+        '204':
+          description: Contact updated or unchanged
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '410':
+          $ref: '#/components/responses/Gone'
+  /patients/{patientId}:
+    get:
+      operationId: getPatientSummary
+      summary: Get a patient directory summary
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/PatientId'
+      responses:
+        '200':
+          description: Patient summary
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PatientSummary'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '410':
+          $ref: '#/components/responses/Gone'
+    delete:
+      operationId: erasePatient
+      summary: Crypto-shred a patient's reception data
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/PatientId'
+      responses:
+        '204':
+          description: Patient erased or already erased
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '410':
+          $ref: '#/components/responses/Gone'
+  /queue-entries/{queueEntryId}/check-in:
+    post:
+      operationId: checkInPatient
+      summary: Check a patient into the queue
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/QueueEntryId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CheckInPatientRequest'
+      responses:
+        '204':
+          description: Patient checked in or already checked in
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '410':
+          $ref: '#/components/responses/Gone'
+  /queue-entries/{queueEntryId}/call:
+    post:
+      operationId: callNextPatient
+      summary: Call a checked-in patient into a room
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/QueueEntryId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CallNextPatientRequest'
+      responses:
+        '204':
+          description: Patient called or already called
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '410':
+          $ref: '#/components/responses/Gone'
+  /queue-entries/{queueEntryId}/cancel:
+    post:
+      operationId: cancelCheckIn
+      summary: Cancel a queue check-in
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/QueueEntryId'
+      responses:
+        '204':
+          description: Check-in cancelled or already cancelled
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '410':
+          $ref: '#/components/responses/Gone'
+  /queue-entries/{queueEntryId}/no-show:
+    post:
+      operationId: markNoShow
+      summary: Mark a checked-in patient as a no-show
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/QueueEntryId'
+      responses:
+        '204':
+          description: Patient marked as no-show or already marked
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '410':
+          $ref: '#/components/responses/Gone'
+  /queue:
+    get:
+      operationId: listQueueEntries
+      summary: List queue directory entries
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: patient_id
+          in: query
+          required: false
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Queue entries
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/QueueEntryList'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /kiosk-tokens/{kioskId}:
+    post:
+      operationId: issueKioskToken
+      summary: Issue an operational kiosk token
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/KioskId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/KioskTokenRequest'
+      responses:
+        '204':
+          description: Kiosk token issued or already active
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+    delete:
+      operationId: purgeKioskToken
+      summary: Purge an operational kiosk token key
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/KioskId'
+      responses:
+        '204':
+          description: Kiosk token purged or already purged
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /kiosk-tokens/{kioskId}/rotate:
+    post:
+      operationId: rotateKioskToken
+      summary: Rotate an operational kiosk token
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/KioskId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/KioskTokenRequest'
+      responses:
+        '204':
+          description: Kiosk token rotated
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /consultations:
+    post:
+      operationId: startConsultation
+      summary: Start a clinical consultation
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StartConsultationRequest'
+      responses:
+        '204':
+          description: Consultation started or already started
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '410':
+          $ref: '#/components/responses/Gone'
+  /consultations/{consultationId}/notes:
+    post:
+      operationId: recordClinicalNote
+      summary: Record an encrypted clinical note
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/ConsultationId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RecordClinicalNoteRequest'
+      responses:
+        '204':
+          description: Clinical note recorded
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '410':
+          $ref: '#/components/responses/Gone'
+  /consultations/{consultationId}/complete:
+    post:
+      operationId: completeConsultation
+      summary: Complete a consultation
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/ConsultationId'
+      responses:
+        '204':
+          description: Consultation completed or already completed
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '410':
+          $ref: '#/components/responses/Gone'
+  /consultations/patients/{patientId}:
+    delete:
+      operationId: erasePatientRecords
+      summary: Crypto-shred a patient's consultation data
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/PatientId'
+      responses:
+        '204':
+          description: Consultation records erased or already erased
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /consultations/{consultationId}:
+    get:
+      operationId: getConsultationSummary
+      summary: Get a consultation summary
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/ConsultationId'
+      responses:
+        '200':
+          description: Consultation summary
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ConsultationSummary'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '410':
+          $ref: '#/components/responses/Gone'
+  /follow-ups:
+    post:
+      operationId: scheduleFollowUp
+      summary: Schedule a patient follow-up
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ScheduleFollowUpRequest'
+      responses:
+        '201':
+          description: Follow-up scheduled or already scheduled
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '410':
+          $ref: '#/components/responses/Gone'
+  /follow-ups/{followUpId}:
+    get:
+      operationId: getFollowUp
+      summary: Get a follow-up summary
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/FollowUpId'
+      responses:
+        '200':
+          description: Follow-up summary
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FollowUp'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: opaque
+  parameters:
+    PatientId:
+      name: patientId
+      in: path
+      required: true
+      schema:
+        type: string
+        minLength: 1
+    QueueEntryId:
+      name: queueEntryId
+      in: path
+      required: true
+      schema:
+        type: string
+        minLength: 1
+    KioskId:
+      name: kioskId
+      in: path
+      required: true
+      schema:
+        type: string
+        minLength: 1
+    ConsultationId:
+      name: consultationId
+      in: path
+      required: true
+      schema:
+        type: string
+        minLength: 1
+    FollowUpId:
+      name: followUpId
+      in: path
+      required: true
+      schema:
+        type: string
+        minLength: 1
+  responses:
+    BadRequest:
+      description: Validation error
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    Unauthorized:
+      description: Missing or invalid credentials
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    Forbidden:
+      description: Credentials lack the required role
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    NotFound:
+      description: Resource not found
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    Conflict:
+      description: Business rejection or state conflict
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    Gone:
+      description: Patient data has been erased
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+  schemas:
+    ErrorResponse:
+      type: object
+      required:
+        - code
+        - message
+      properties:
+        code:
+          type: string
+        message:
+          type: string
+    RegisterPatientRequest:
+      type: object
+      required:
+        - patient_id
+        - full_name
+        - contact_info
+      properties:
+        patient_id:
+          type: string
+          minLength: 1
+        full_name:
+          type: string
+          minLength: 1
+        contact_info:
+          type: string
+          minLength: 1
+    UpdatePatientContactRequest:
+      type: object
+      required:
+        - contact_info
+      properties:
+        contact_info:
+          type: string
+          minLength: 1
+    CheckInPatientRequest:
+      type: object
+      required:
+        - patient_id
+        - display_name
+      properties:
+        patient_id:
+          type: string
+          minLength: 1
+        display_name:
+          type: string
+          minLength: 1
+        reason:
+          type: string
+    CallNextPatientRequest:
+      type: object
+      required:
+        - patient_id
+        - room
+        - display_name
+      properties:
+        patient_id:
+          type: string
+          minLength: 1
+        room:
+          type: string
+          minLength: 1
+        display_name:
+          type: string
+          minLength: 1
+    KioskTokenRequest:
+      type: object
+      required:
+        - token
+      properties:
+        token:
+          type: string
+          minLength: 1
+    StartConsultationRequest:
+      type: object
+      required:
+        - consultation_id
+        - patient_id
+        - room
+        - patient_display_name
+      properties:
+        consultation_id:
+          type: string
+          minLength: 1
+        patient_id:
+          type: string
+          minLength: 1
+        room:
+          type: string
+          minLength: 1
+        patient_display_name:
+          type: string
+          minLength: 1
+    RecordClinicalNoteRequest:
+      type: object
+      required:
+        - patient_id
+        - note_text
+      properties:
+        patient_id:
+          type: string
+          minLength: 1
+        note_text:
+          type: string
+          minLength: 1
+    PatientSummary:
+      type: object
+      required:
+        - patient_id
+        - full_name
+        - contact_info
+        - erased
+      properties:
+        patient_id:
+          type: string
+        full_name:
+          type: string
+        contact_info:
+          type: string
+        erased:
+          type: boolean
+    QueueEntrySummary:
+      type: object
+      required:
+        - queue_entry_id
+        - patient_id
+        - display_name
+        - reason
+        - room
+        - status
+      properties:
+        queue_entry_id:
+          type: string
+        patient_id:
+          type: string
+        display_name:
+          type: string
+        reason:
+          type: string
+        room:
+          type: string
+        status:
+          type: string
+    QueueEntryList:
+      type: object
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/QueueEntrySummary'
+    ConsultationSummary:
+      type: object
+      required:
+        - consultation_id
+        - patient_id
+        - room
+        - patient_display_name
+        - notes
+        - completed
+        - erased
+      properties:
+        consultation_id:
+          type: string
+        patient_id:
+          type: string
+        room:
+          type: string
+        patient_display_name:
+          type: string
+        notes:
+          type: array
+          items:
+            type: string
+        completed:
+          type: boolean
+        erased:
+          type: boolean
+    ScheduleFollowUpRequest:
+      type: object
+      required:
+        - follow_up_id
+        - patient_id
+        - consultation_id
+        - reason
+        - scheduled_for
+      properties:
+        follow_up_id:
+          type: string
+          minLength: 1
+        patient_id:
+          type: string
+          minLength: 1
+        consultation_id:
+          type: string
+          minLength: 1
+        reason:
+          type: string
+          minLength: 1
+        scheduled_for:
+          type: string
+          format: date-time
+    FollowUp:
+      type: object
+      required:
+        - follow_up_id
+        - patient_id
+        - consultation_id
+        - reason
+        - scheduled_for
+        - scheduled_at
+        - status
+      properties:
+        follow_up_id:
+          type: string
+        patient_id:
+          type: string
+        consultation_id:
+          type: string
+        reason:
+          type: string
+        scheduled_for:
+          type: string
+          format: date-time
+        scheduled_at:
+          type: string
+          format: date-time
+        status:
+          type: string
