@@ -1,0 +1,110 @@
+context transfers {
+  aggregate Transfer {
+    snapshot every 2
+  }
+
+  projection transfer_summaries {
+    delivery inline
+    on TransferCreated, TransferProcessing, TransferSettled, TransferFailed
+  }
+
+  contract transfers.integration.transfer_settled.v1
+
+  contract transfers.integration.transfer_settled.v2
+
+  event TransferCreated v1 frozen {
+    aggregate Transfer
+    fields {
+      transfer_id: uuid
+      customer_id: uuid
+      amount_minor: int64
+      currency: string
+      source_account_holder: string @encrypt(rotatable)
+      source_account_number: string @encrypt(rotatable)
+      source_bank_code: string @encrypt(rotatable)
+      destination_account_holder: string @encrypt(rotatable)
+      destination_account_number: string @encrypt(rotatable)
+      destination_bank_code: string @encrypt(rotatable)
+      created_at: timestamp
+    }
+  }
+
+  event TransferProcessing v1 frozen {
+    aggregate Transfer
+    fields {
+      transfer_id: uuid
+      customer_id: uuid
+      amount_minor: int64
+      currency: string
+      provider_reference: string
+      provider_event_id: string
+      occurred_at: timestamp
+    }
+  }
+
+  event TransferSettled v1 frozen {
+    aggregate Transfer
+    fields {
+      transfer_id: uuid
+      customer_id: uuid
+      amount_minor: int64
+      currency: string
+      provider_reference: string
+      provider_event_id: string
+      settled_at: timestamp
+    }
+  }
+
+  event TransferFailed v1 frozen {
+    aggregate Transfer
+    fields {
+      transfer_id: uuid
+      customer_id: uuid
+      amount_minor: int64
+      currency: string
+      provider_reference: string
+      failure_code: string
+      provider_event_id: string
+      failed_at: timestamp
+    }
+  }
+
+  command CreateTransfer {
+    aggregate Transfer
+    rejects "amount is not positive", "currency is not a three-letter uppercase code", "required banking details are missing", "transfer already exists"
+    emits TransferCreated
+  }
+
+  command RecordPaymentProviderWebhook {
+    aggregate Transfer
+    rejects "transfer does not exist", "provider reference is missing", "failure code is missing for failed status", "provider status is unsupported"
+    emits TransferProcessing, TransferSettled, TransferFailed
+  }
+
+  actor Customer {
+    dispatches CreateTransfer
+  }
+
+  external PaymentProvider {
+    dispatches RecordPaymentProviderWebhook via "PaymentProvider Webhook ACL"
+  }
+
+  external CustomerNotifier
+
+  on TransferSettled {
+    publishes transfers.integration.transfer_settled.v1 via "TransferSettled Outbound ACL"
+    publishes transfers.integration.transfer_settled.v2 via "TransferSettled V2 Outbound ACL"
+  }
+
+  policy PaymentSubmissionPolicy {
+    on TransferCreated {
+      calls PaymentProvider via "PaymentProvider Submission ACL"
+    }
+  }
+
+  policy SettlementNotificationPolicy {
+    on TransferSettled {
+      calls CustomerNotifier via "CustomerNotifier Outbound ACL"
+    }
+  }
+}

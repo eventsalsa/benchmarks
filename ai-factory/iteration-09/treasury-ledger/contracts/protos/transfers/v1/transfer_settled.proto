@@ -1,0 +1,16 @@
+syntax = "proto3";
+
+package transfers.v1;
+
+import "google/protobuf/timestamp.proto";
+
+option go_package = "example.com/treasury-ledger/internal/component/transfers/public/events/v1;eventsv1";
+
+message TransferSettled {
+  string transfer_id = 1;
+  string debit_account_id = 2;
+  string credit_account_id = 3;
+  int64 amount_minor = 4;
+  string currency = 5;
+  google.protobuf.Timestamp settled_at = 6;
+}

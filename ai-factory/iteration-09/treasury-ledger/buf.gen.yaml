@@ -1,0 +1,8 @@
+version: v2
+# Generate paths are relative to the services/backend module context, where
+# go generate invokes `go tool -C ... buf generate` with the repo-root input.
+plugins:
+  - local: ["go", "-C", ".", "tool", "protoc-gen-go"]
+    out: .
+    opt:
+      - module=example.com/treasury-ledger

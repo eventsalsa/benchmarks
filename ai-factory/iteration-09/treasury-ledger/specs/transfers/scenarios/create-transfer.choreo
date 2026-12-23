@@ -1,0 +1,10 @@
+scenario "create-transfer" {
+  flow transfers.CreateTransfer by Customer -> succeeded {
+    reaches transfers.TransferCreated
+    calls PaymentProvider
+  }
+}
+
+scenario "create-transfer-rejected" {
+  flow transfers.CreateTransfer by Customer -> rejected
+}

@@ -1,0 +1,507 @@
+openapi: 3.0.3
+info:
+  title: Treasury Transfer and Settlement API
+  version: 1.0.0
+servers:
+  - url: /
+paths:
+  /v1/transfers:
+    post:
+      operationId: createTransfer
+      summary: Create a pending transfer
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateTransferRequest'
+      responses:
+        '201':
+          description: Transfer created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TransferSummary'
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /v1/transfers/{transfer_id}:
+    get:
+      operationId: getTransfer
+      summary: Get a transfer summary
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: transfer_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Transfer summary
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TransferSummary'
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /v1/webhooks/payment-provider:
+    post:
+      operationId: receivePaymentProviderWebhook
+      summary: Receive a signed payment-provider webhook
+      parameters:
+        - name: X-Payment-Provider-Timestamp
+          in: header
+          required: true
+          schema:
+            type: string
+        - name: X-Payment-Provider-Signature
+          in: header
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PaymentProviderWebhookEvent'
+      responses:
+        '200':
+          description: Webhook accepted or idempotent no-op
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WebhookAcceptedResponse'
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /v1/ledger/postings/{transfer_id}:
+    get:
+      operationId: getLedgerPosting
+      summary: Get a ledger posting by transfer identifier
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: transfer_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Ledger posting
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LedgerPosting'
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /v1/ledger/accounts/{account_id}/balances:
+    get:
+      operationId: getLedgerAccountBalances
+      summary: Get ledger balances for an account
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: account_id
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: currency
+          in: query
+          required: false
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Account balances
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/AccountBalance'
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /v1/compliance/reviews/{transfer_id}:
+    get:
+      operationId: getComplianceReview
+      summary: Get a compliance review by transfer identifier
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: transfer_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Compliance review
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ComplianceReview'
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /v1/compliance/reviews/{transfer_id}/decision:
+    post:
+      operationId: recordComplianceDecision
+      summary: Record a compliance review decision
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: transfer_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ComplianceReviewDecisionRequest'
+      responses:
+        '200':
+          description: Updated compliance review
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ComplianceReview'
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /healthz:
+    get:
+      operationId: getHealth
+      summary: Health check
+      responses:
+        '200':
+          description: Service is healthy
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthResponse'
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+  schemas:
+    BankAccountDetails:
+      type: object
+      additionalProperties: false
+      required:
+        - account_holder
+        - account_number
+        - bank_code
+      properties:
+        account_holder:
+          type: string
+          minLength: 1
+          maxLength: 200
+        account_number:
+          type: string
+          minLength: 1
+          maxLength: 64
+        bank_code:
+          type: string
+          minLength: 1
+          maxLength: 32
+    CreateTransferRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - amount_minor
+        - currency
+        - source_account
+        - destination_account
+      properties:
+        amount_minor:
+          type: integer
+          format: int64
+          minimum: 1
+        currency:
+          type: string
+          pattern: '^[A-Z]{3}$'
+        source_account:
+          $ref: '#/components/schemas/BankAccountDetails'
+        destination_account:
+          $ref: '#/components/schemas/BankAccountDetails'
+    TransferSummary:
+      type: object
+      required:
+        - transfer_id
+        - customer_id
+        - status
+        - amount_minor
+        - currency
+        - source_account_last4
+        - destination_account_last4
+        - created_at
+      properties:
+        transfer_id:
+          type: string
+          format: uuid
+        customer_id:
+          type: string
+          format: uuid
+        status:
+          type: string
+          enum: [pending, processing, settled, failed]
+        amount_minor:
+          type: integer
+          format: int64
+        currency:
+          type: string
+        source_account_last4:
+          type: string
+        destination_account_last4:
+          type: string
+        provider_reference:
+          type: string
+          nullable: true
+        failure_code:
+          type: string
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+        settled_at:
+          type: string
+          format: date-time
+          nullable: true
+        failed_at:
+          type: string
+          format: date-time
+          nullable: true
+    PaymentProviderWebhookEvent:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - type
+        - occurred_at
+        - data
+      properties:
+        id:
+          type: string
+          minLength: 1
+        type:
+          type: string
+          enum:
+            - transfer.processing
+            - transfer.settled
+            - transfer.failed
+        occurred_at:
+          type: string
+          format: date-time
+        data:
+          $ref: '#/components/schemas/PaymentProviderWebhookData'
+    PaymentProviderWebhookData:
+      type: object
+      additionalProperties: false
+      required:
+        - transfer_id
+        - provider_reference
+      properties:
+        transfer_id:
+          type: string
+          format: uuid
+        provider_reference:
+          type: string
+          minLength: 1
+        failure_code:
+          type: string
+          nullable: true
+    WebhookAcceptedResponse:
+      type: object
+      required:
+        - status
+      properties:
+        status:
+          type: string
+          enum: [accepted]
+    LedgerPosting:
+      type: object
+      required:
+        - transfer_id
+        - debit_account_id
+        - credit_account_id
+        - amount_minor
+        - currency
+        - settled_at
+        - posted_at
+      properties:
+        transfer_id:
+          type: string
+          format: uuid
+        debit_account_id:
+          type: string
+        credit_account_id:
+          type: string
+        amount_minor:
+          type: integer
+          format: int64
+        currency:
+          type: string
+        settled_at:
+          type: string
+          format: date-time
+        posted_at:
+          type: string
+          format: date-time
+    AccountBalance:
+      type: object
+      required:
+        - account_id
+        - currency
+        - debit_total_minor
+        - credit_total_minor
+        - balance_minor
+      properties:
+        account_id:
+          type: string
+        currency:
+          type: string
+        debit_total_minor:
+          type: integer
+          format: int64
+        credit_total_minor:
+          type: integer
+          format: int64
+        balance_minor:
+          type: integer
+          format: int64
+    ErrorResponse:
+      type: object
+      required:
+        - error
+      properties:
+        error:
+          $ref: '#/components/schemas/ErrorDetail'
+    ErrorDetail:
+      type: object
+      required:
+        - code
+        - message
+      properties:
+        code:
+          type: string
+        message:
+          type: string
+    ComplianceReviewStatus:
+      type: string
+      enum: [pending, approved, rejected]
+    ComplianceReviewDecision:
+      type: string
+      enum: [approved, rejected]
+    ComplianceReview:
+      type: object
+      required:
+        - transfer_id
+        - customer_id
+        - amount_minor
+        - currency
+        - threshold_minor
+        - status
+        - settled_at
+        - requested_at
+      properties:
+        transfer_id:
+          type: string
+          format: uuid
+        customer_id:
+          type: string
+          format: uuid
+        amount_minor:
+          type: integer
+          format: int64
+        currency:
+          type: string
+        threshold_minor:
+          type: integer
+          format: int64
+        status:
+          $ref: '#/components/schemas/ComplianceReviewStatus'
+        reason:
+          type: string
+          nullable: true
+        reviewer_id:
+          type: string
+          nullable: true
+        settled_at:
+          type: string
+          format: date-time
+        requested_at:
+          type: string
+          format: date-time
+        decided_at:
+          type: string
+          format: date-time
+          nullable: true
+    ComplianceReviewDecisionRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - decision
+        - reason
+      properties:
+        decision:
+          $ref: '#/components/schemas/ComplianceReviewDecision'
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 1000
+    HealthResponse:
+      type: object
+      required:
+        - status
+      properties:
+        status:
+          type: string
+          enum: [ok]

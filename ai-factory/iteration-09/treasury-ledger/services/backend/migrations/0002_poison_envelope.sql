@@ -1,0 +1,7 @@
+ALTER TABLE transfers.consumer_poison
+    ADD COLUMN IF NOT EXISTS global_position BIGINT NOT NULL DEFAULT 0,
+    ADD COLUMN IF NOT EXISTS stream_version BIGINT NOT NULL DEFAULT 0,
+    ADD COLUMN IF NOT EXISTS trace_id TEXT,
+    ADD COLUMN IF NOT EXISTS causation_id TEXT,
+    ADD COLUMN IF NOT EXISTS metadata JSONB,
+    ADD COLUMN IF NOT EXISTS event_created_at TIMESTAMPTZ;

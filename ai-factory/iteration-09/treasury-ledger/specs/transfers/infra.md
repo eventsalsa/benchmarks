@@ -1,0 +1,14 @@
+# Transfers infrastructure parameters
+
+1. Transfer event streams, snapshots, inline `transfer_summaries` projection, encryption key store, consumer tables, and outbox tables live in the `transfers` PostgreSQL schema.
+2. `Transfer` aggregates use event sourcing through `eventsalsa.dev/store`, `eventsalsa.dev/snapshot`, and `cqrspostgres` with snapshots every 2 events.
+3. Transfer data-encryption keys use scope `transfers.transfer`, subject `transfer_id`, and key versioning through `eventsalsa.dev/encryption` with `kek/local` configured by `TREASURY_KEK_B64` and `TREASURY_KEK_ID`.
+4. The six banking fields on `TransferCreated` use generated custom field codecs. Transfer snapshots use Gzip followed by envelope encryption with the transfer data-encryption key and persist the key version with the ciphertext.
+5. `SettlementFanout` is a `consumer.TxReactor` on `TransferSettled`. In one PostgreSQL transaction it writes the v1 settlement contract outbox row, the v2 settlement contract outbox row, the customer notification outbox row, and its consumer checkpoint.
+6. Outbox tables are `transfers.outbox_messages` and `transfers.outbox_offsets` with `BYTEA` payloads and initialized by migrations.
+7. `PaymentProvider` submission uses an outbound HTTP client configured by `PAYMENT_PROVIDER_URL` and `PAYMENT_PROVIDER_API_KEY`. Requests use `Idempotency-Key: transfer_id` and are delivered at least once.
+8. `CustomerNotifier` delivery uses an outbound HTTP client configured by `CUSTOMER_NOTIFIER_URL` and `CUSTOMER_NOTIFIER_API_KEY`. Requests use `Idempotency-Key: transfer_id` and contain no banking details.
+9. Delivery attempts use up to 5 total tries (the initial attempt plus up to 4 retries) with bounded exponential backoff before dead-lettering. Dead-letter entries retain envelope metadata (identifiers, trace/causation IDs, event metadata, positions, and timestamps) and never store payloads or decrypted banking details.
+10. Provider submission and settlement fan-out use distinct transfers event-store consumer daemon table sets (`transfers.consumer_submission_*` and `transfers.consumer_settlement_*`). Notification delivery runs as a Watermill router topic consumer on `transfers.notifications.settlement_requested.v1` with its own messaging queue and offset tables (`messaging.messages_transfers_notifications_settlement_requested_v1` and `messaging.offsets_transfers_notifications_settlement_requested_v1`).
+11. The local KEK keyring is wrapped by `kek.CachingKeyring` with a 5-minute TTL and a 1000-entry capacity bound.
+12. The v2 settlement contract uses topic `transfers.integration.transfer_settled.v2` with queue tables `messaging.messages_transfers_integration_transfer_settled_v2` and `messaging.offsets_transfers_integration_transfer_settled_v2`. The compliance context consumes it with consumer group `compliance.transfer_settled` and isolated offset state.
