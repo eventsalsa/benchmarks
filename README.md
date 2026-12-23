@@ -9,6 +9,7 @@ See [`.agents/skills/ai-factory-benchmark/SKILL.md`](./.agents/skills/ai-factory
 ## Layout
 
 - `ai-factory/` — End-to-end "AI Factory" benchmarks (spec → build → deterministic gates → independent oracle). This is a benchmark category name, not a separate CLI pack — runs exercise the standard `eventsalsa` `kit` baseline (`eventsalsa-spec-workflow` + `eventsalsa-oracle`).
+  - `iteration-09/` — Iteration 9, first **unbiased** run (`eventsalsa v0.0.20`, `choreo v0.0.23`, `choreo/trace v0.0.11`, `store v0.8.0`, `snapshot v0.0.6`, `openapi-ogen`, verbatim `PROMPTS.md`; **3/3 `choreo verify` PASS**, **3/3 `+0/-0/~0`**, **3/3 W2 Oracle `PASS`**, **2/3 W2 R1 `PASS`**).
   - `iteration-08/` — Iteration 8 (`eventsalsa v0.0.17`, `choreo v0.0.19`, `encryption v0.5.0`, `consumer v0.9.1`, `openapi-ogen`, `watermill` baseline; **3/3 `choreo verify` PASS**, **3/3 `+0/-0/~0`**, **3/3 W2 Oracle `PASS`**).
   - `iteration-07/` — Iteration 7 (`eventsalsa v0.0.14`, `choreo v0.0.18`, `encryption v0.4.0`; **3/3 `choreo verify` PASS**, **3/3 `+0/-0/~0`**, **3/3 Oracle `PASS`**).
   - `iteration-06/` — Iteration 6 (`eventsalsa v0.0.12`, `choreo v0.0.16`, `encryption v0.3.0`; **3/3 `choreo verify` PASS**, **3/3 `+0/-0/~0`**, **3/3 Oracle PASS**).
