@@ -1,0 +1,44 @@
+context ledger {
+  aggregate JournalEntry {
+    snapshot every 1
+  }
+
+  projection ledger_postings {
+    delivery inline
+    on SettlementPosted
+  }
+
+  projection account_balances {
+    delivery inline
+    on SettlementPosted
+  }
+
+  event SettlementPosted v1 frozen {
+    aggregate JournalEntry
+    fields {
+      transfer_id: uuid
+      debit_account_id: string
+      credit_account_id: string
+      amount_minor: int64
+      currency: string
+      settled_at: timestamp
+      posted_at: timestamp
+    }
+  }
+
+  command PostSettlement {
+    aggregate JournalEntry
+    rejects "amount is not positive", "currency is not a three-letter uppercase code", "debit and credit accounts are missing or identical", "transfer id is missing or does not match the stream"
+    emits SettlementPosted
+  }
+
+  external TransfersContext {
+    dispatches PostSettlement via "TransferSettled Inbound ACL"
+  }
+
+  policy TransferSettledInboundPolicy {
+    on contract transfers.integration.transfer_settled.v1 via "TransferSettled Inbound ACL" {
+      dispatches PostSettlement
+    }
+  }
+}

@@ -1,0 +1,15 @@
+scenario "provider-webhook-processing" {
+  flow transfers.RecordPaymentProviderWebhook from PaymentProvider -> succeeded {
+    reaches transfers.TransferProcessing
+  }
+}
+
+scenario "provider-webhook-failed" {
+  flow transfers.RecordPaymentProviderWebhook from PaymentProvider -> succeeded {
+    reaches transfers.TransferFailed
+  }
+}
+
+scenario "provider-webhook-noop" {
+  flow transfers.RecordPaymentProviderWebhook from PaymentProvider -> noop
+}

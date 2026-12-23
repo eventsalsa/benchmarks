@@ -1,0 +1,13 @@
+scenario "settlement-journey" {
+  flow transfers.RecordPaymentProviderWebhook from PaymentProvider -> succeeded {
+    reaches transfers.TransferSettled
+    publishes transfers.integration.transfer_settled.v1, transfers.integration.transfer_settled.v2
+    calls CustomerNotifier
+  }
+  flow ledger.PostSettlement from TransfersContext -> succeeded {
+    reaches ledger.SettlementPosted
+  }
+  flow compliance.RequestComplianceReview from TransfersContext -> succeeded {
+    reaches compliance.ComplianceReviewRequested
+  }
+}

@@ -1,0 +1,69 @@
+context compliance {
+  aggregate ComplianceReview {
+    snapshot every 2
+  }
+
+  projection compliance_reviews {
+    delivery inline
+    on ComplianceReviewRequested, ComplianceReviewApproved, ComplianceReviewRejected
+  }
+
+  event ComplianceReviewRequested v1 frozen {
+    aggregate ComplianceReview
+    fields {
+      transfer_id: uuid
+      customer_id: uuid
+      amount_minor: int64
+      currency: string
+      threshold_minor: int64
+      settled_at: timestamp
+      requested_at: timestamp
+    }
+  }
+
+  event ComplianceReviewApproved v1 frozen {
+    aggregate ComplianceReview
+    fields {
+      transfer_id: uuid
+      reviewer_id: string
+      reason: string
+      decided_at: timestamp
+    }
+  }
+
+  event ComplianceReviewRejected v1 frozen {
+    aggregate ComplianceReview
+    fields {
+      transfer_id: uuid
+      reviewer_id: string
+      reason: string
+      decided_at: timestamp
+    }
+  }
+
+  command RequestComplianceReview {
+    aggregate ComplianceReview
+    rejects "transfer id is missing or does not match the stream", "required settlement metadata is missing", "amount is not positive", "currency is not a three-letter uppercase code", "amount is below the high-value threshold"
+    emits ComplianceReviewRequested
+  }
+
+  command RecordComplianceDecision {
+    aggregate ComplianceReview
+    rejects "compliance review does not exist", "transfer id is missing or does not match the stream", "decision is unsupported", "reason is missing or too long", "reviewer identity is missing", "conflicting terminal decision already exists"
+    emits ComplianceReviewApproved, ComplianceReviewRejected
+  }
+
+  external TransfersContext {
+    dispatches RequestComplianceReview via "Settlement V2 Inbound ACL"
+  }
+
+  actor ComplianceReviewer {
+    dispatches RecordComplianceDecision
+  }
+
+  policy HighValueSettlementPolicy {
+    on contract transfers.integration.transfer_settled.v2 via "Settlement V2 Inbound ACL" when "amount_minor meets the configured high-value threshold for its currency" {
+      dispatches RequestComplianceReview
+    }
+  }
+}

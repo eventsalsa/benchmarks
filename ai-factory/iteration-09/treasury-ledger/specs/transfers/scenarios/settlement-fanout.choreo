@@ -1,0 +1,7 @@
+scenario "settlement-fanout" {
+  flow transfers.RecordPaymentProviderWebhook from PaymentProvider -> succeeded {
+    reaches transfers.TransferSettled
+    publishes transfers.integration.transfer_settled.v1, transfers.integration.transfer_settled.v2
+    calls CustomerNotifier
+  }
+}

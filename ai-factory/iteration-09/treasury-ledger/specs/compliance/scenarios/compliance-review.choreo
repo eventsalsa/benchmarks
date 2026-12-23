@@ -1,0 +1,17 @@
+scenario "high-value-settlement-compliance-review" {
+  flow compliance.RequestComplianceReview from TransfersContext -> succeeded {
+    reaches compliance.ComplianceReviewRequested
+  }
+  flow compliance.RecordComplianceDecision by ComplianceReviewer -> succeeded {
+    reaches compliance.ComplianceReviewApproved
+  }
+}
+
+scenario "high-value-settlement-compliance-rejected" {
+  flow compliance.RequestComplianceReview from TransfersContext -> succeeded {
+    reaches compliance.ComplianceReviewRequested
+  }
+  flow compliance.RecordComplianceDecision by ComplianceReviewer -> succeeded {
+    reaches compliance.ComplianceReviewRejected
+  }
+}

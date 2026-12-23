@@ -1,0 +1,33 @@
+version: 3
+allow: { depOnAnyVendor: false }
+excludeFiles:
+  - _test\.go$
+
+components:
+  transfers/domain: { in: internal/component/transfers/domain/** }
+  transfers/public: { in: internal/component/transfers/public/** }
+  transfers/infra: { in: internal/component/transfers/infra/** }
+  ledger/domain: { in: internal/component/ledger/domain/** }
+  ledger/public: { in: internal/component/ledger/public/** }
+  ledger/infra: { in: internal/component/ledger/infra/** }
+  compliance/domain: { in: internal/component/compliance/domain/** }
+  compliance/public: { in: internal/component/compliance/public/** }
+  compliance/infra: { in: internal/component/compliance/infra/** }
+  delivery: { in: internal/delivery/** }
+  bootstrap: { in: internal/bootstrap/** }
+  migrations: { in: migrations/** }
+  entrypoints: { in: cmd/** }
+
+deps:
+  transfers/domain: { mayDependOn: [transfers/domain] }
+  transfers/public: { mayDependOn: [transfers/public], anyVendorDeps: true }
+  transfers/infra: { mayDependOn: [transfers/infra, transfers/domain, transfers/public], anyVendorDeps: true }
+  ledger/domain: { mayDependOn: [ledger/domain] }
+  ledger/public: { mayDependOn: [ledger/public], anyVendorDeps: true }
+  ledger/infra: { mayDependOn: [ledger/infra, ledger/domain, ledger/public, transfers/public], anyVendorDeps: true }
+  compliance/domain: { mayDependOn: [compliance/domain] }
+  compliance/public: { mayDependOn: [compliance/public], anyVendorDeps: true }
+  compliance/infra: { mayDependOn: [compliance/infra, compliance/domain, compliance/public, transfers/public], anyVendorDeps: true }
+  delivery: { mayDependOn: [delivery, transfers/public, ledger/public, compliance/public], anyVendorDeps: true }
+  bootstrap: { mayDependOn: [transfers/domain, transfers/public, transfers/infra, ledger/domain, ledger/public, ledger/infra, compliance/domain, compliance/public, compliance/infra, migrations], anyVendorDeps: true }
+  entrypoints: { mayDependOn: [bootstrap, delivery, transfers/public, ledger/public, compliance/public], anyVendorDeps: true }

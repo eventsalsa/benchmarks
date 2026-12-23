@@ -1,0 +1,9 @@
+scenario "settlement-posting" {
+  flow ledger.PostSettlement from TransfersContext -> succeeded {
+    reaches ledger.SettlementPosted
+  }
+}
+
+scenario "settlement-posting-duplicate-noop" {
+  flow ledger.PostSettlement from TransfersContext -> noop
+}
