@@ -1,0 +1,204 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+
+permissions:
+  contents: read
+
+env:
+  GOTOOLCHAIN: local
+
+jobs:
+  verify:
+    name: Verify
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          fetch-depth: 0
+
+      - name: Set up Go
+        uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5 # v5.5.0
+        with:
+          go-version-file: services/backend/go.mod
+          cache-dependency-path: services/backend/go.sum
+
+      - name: Install verification tools
+        run: |
+          go install github.com/fe3dback/go-arch-lint@v1.19.3
+          go install eventsalsa.dev/kit/cmd/eventsalsa@v0.0.20
+          go install eventsalsa.dev/choreo/cmd/choreo@v0.0.23
+
+      - name: Check formatting
+        working-directory: services/backend
+        run: test -z "$(gofmt -l .)"
+
+      - name: Vet
+        working-directory: services/backend
+        run: |
+          go vet ./...
+          go vet -tags=integration ./...
+
+      - name: Verify generated code is up to date
+        working-directory: services/backend
+        run: |
+          go generate ./...
+          test -z "$(git status --porcelain --untracked-files=all)"
+
+      - name: Lint
+        uses: golangci/golangci-lint-action@55c2c1448f86e01eaae002a5a3a9624417608d84 # v6.5.2
+        with:
+          working-directory: services/backend
+          args: --timeout=5m
+
+      - name: Lint integration tests
+        uses: golangci/golangci-lint-action@55c2c1448f86e01eaae002a5a3a9624417608d84 # v6.5.2
+        with:
+          working-directory: services/backend
+          args: --build-tags integration --timeout=5m ./integration_test/...
+
+      - name: Unit tests
+        working-directory: services/backend
+        run: go test -race -count=1 ./...
+
+      - name: Architecture lint
+        working-directory: services/backend
+        run: go-arch-lint check
+
+      - name: Lint protobuf
+        run: go -C services/backend tool buf lint ../..
+
+      - name: Check specs
+        run: |
+          eventsalsa check-specs -dir . -level strict
+          eventsalsa check-events -dir .
+          choreo fmt -check ./specs
+          choreo lint -strict ./specs
+
+      - name: Breaking-change and baseline checks
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          git branch --force "${BASE_REF}" "origin/${BASE_REF}"
+          go -C services/backend tool buf breaking ../.. --against "../../.git#branch=${BASE_REF}"
+          eventsalsa check-events -dir . -against "${BASE_REF}"
+          mkdir -p "${RUNNER_TEMP}/base-specs"
+          git archive "${BASE_REF}" specs | tar -x -C "${RUNNER_TEMP}/base-specs"
+          choreo lint -strict -base "${RUNNER_TEMP}/base-specs/specs" ./specs
+
+  integration:
+    name: Integration
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          fetch-depth: 0
+
+      - name: Set up Go
+        uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5 # v5.5.0
+        with:
+          go-version-file: services/backend/go.mod
+          cache-dependency-path: services/backend/go.sum
+
+      - name: Install choreography tools
+        run: go install eventsalsa.dev/choreo/cmd/choreo@v0.0.23
+
+      - name: Run integration suite with trace capture (run1)
+        working-directory: services/backend
+        env:
+          CHOREO_TRACE_OUT: ${{ runner.temp }}/choreo-trace-run1.json
+        run: go test -p 1 -race -count=1 -tags=integration ./integration_test/...
+
+      - name: Run integration suite with trace capture (run2)
+        working-directory: services/backend
+        env:
+          CHOREO_TRACE_OUT: ${{ runner.temp }}/choreo-trace-run2.json
+        run: go test -p 1 -race -count=1 -tags=integration ./integration_test/...
+
+      - name: Verify choreography traces
+        run: |
+          for run in run1 run2; do
+            choreo verify -spec ./specs -trace "${RUNNER_TEMP}/choreo-trace-${run}.json"
+            choreo diff -base ./specs -head "${RUNNER_TEMP}/choreo-trace-${run}.json" \
+              -json-out "${RUNNER_TEMP}/choreo-diff-${run}.json" \
+              -md-out "${RUNNER_TEMP}/choreo-diff-${run}.md"
+            choreo check -diff "${RUNNER_TEMP}/choreo-diff-${run}.json" -spec ./specs -fail-on-removed-contracts
+          done
+
+      - name: Compare repeated-run traces
+        run: |
+          choreo diff -base "${RUNNER_TEMP}/choreo-trace-run1.json" -head "${RUNNER_TEMP}/choreo-trace-run2.json" \
+            -json-out "${RUNNER_TEMP}/choreo-repeat-diff.json" \
+            -md-out "${RUNNER_TEMP}/choreo-repeat-diff.md"
+          choreo check -diff "${RUNNER_TEMP}/choreo-repeat-diff.json" -fail-on-removed-contracts
+          python3 - "${RUNNER_TEMP}/choreo-repeat-diff.json" <<'PY'
+          import json
+          import sys
+
+          with open(sys.argv[1], encoding="utf-8") as fh:
+              diff = json.load(fh)
+          summary = diff["summary"]
+          unexpected = {
+              key: summary[key]
+              for key in (
+                  "addedNodes",
+                  "removedNodes",
+                  "changedNodes",
+                  "addedEdges",
+                  "removedEdges",
+                  "changedContracts",
+                  "removedContracts",
+                  "touchedFlows",
+              )
+              if summary.get(key)
+          }
+          if unexpected:
+              raise SystemExit(f"repeated-run trace diff is not deterministic: {unexpected}")
+          PY
+
+      - name: Upload choreography artifacts
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: choreography-trace
+          path: |
+            ${{ runner.temp }}/choreo-trace-run1.json
+            ${{ runner.temp }}/choreo-trace-run2.json
+            ${{ runner.temp }}/choreo-diff-run1.json
+            ${{ runner.temp }}/choreo-diff-run1.md
+            ${{ runner.temp }}/choreo-diff-run2.json
+            ${{ runner.temp }}/choreo-diff-run2.md
+            ${{ runner.temp }}/choreo-repeat-diff.json
+            ${{ runner.temp }}/choreo-repeat-diff.md
+
+  security:
+    name: Security
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+
+      - name: Set up Go
+        uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5 # v5.5.0
+        with:
+          go-version-file: services/backend/go.mod
+          cache-dependency-path: services/backend/go.sum
+
+      - name: Install security tools
+        run: |
+          go install github.com/securego/gosec/v2/cmd/gosec@v2.31.0
+          go install golang.org/x/vuln/cmd/govulncheck@v1.11.0
+
+      - name: Static security analysis
+        working-directory: services/backend
+        run: gosec -exclude-generated ./...
+
+      - name: Vulnerability check
+        working-directory: services/backend
+        run: govulncheck ./...

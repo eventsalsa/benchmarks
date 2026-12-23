@@ -1,0 +1,21 @@
+scenario "patron-suspension-triggered-by-repeated-late-fees" {
+  flow lending.ReturnLoan by Librarian -> succeeded {
+    reaches lending.LoanReturned, lending.CopyRestocked, lending.LateFeeAssessed, lending.PatronSuspended, lending.ReturnAuditRecorded
+  }
+}
+
+scenario "loan-checkout-rejected-when-patron-suspended" {
+  flow lending.CheckOutLoan by Librarian -> rejected
+}
+
+scenario "patron-suspension-cleared" {
+  flow lending.ClearPatronSuspension by Librarian -> succeeded {
+    reaches lending.PatronSuspensionCleared
+  }
+}
+
+scenario "loan-checkout-after-suspension-cleared" {
+  flow lending.CheckOutLoan by Librarian -> succeeded {
+    reaches lending.LoanCheckedOut, lending.CopyMarkedOnLoan
+  }
+}

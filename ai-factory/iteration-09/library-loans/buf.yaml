@@ -1,0 +1,9 @@
+version: v2
+modules:
+  - path: contracts/protos
+lint:
+  use:
+    - STANDARD
+breaking:
+  use:
+    - FILE

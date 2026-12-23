@@ -1,0 +1,21 @@
+scenario "patron-registration" {
+  flow lending.RegisterPatron by Librarian -> succeeded {
+    reaches lending.PatronRegistered
+  }
+}
+
+scenario "patron-contact-update" {
+  flow lending.UpdatePatronContact by Librarian -> succeeded {
+    reaches lending.PatronContactUpdated
+  }
+}
+
+scenario "patron-contact-erasure" {
+  flow lending.ErasePatronContact by Librarian -> succeeded {
+    reaches lending.PatronContactErased
+  }
+}
+
+scenario "patron-contact-update-after-erasure-rejected" {
+  flow lending.UpdatePatronContact by Librarian -> rejected
+}

@@ -1,0 +1,19 @@
+scenario "copy-registration" {
+  flow lending.AddCopy by Librarian -> succeeded {
+    reaches lending.CopyAdded
+  }
+}
+
+scenario "loan-checkout" {
+  flow lending.CheckOutLoan by Librarian -> succeeded {
+    reaches lending.LoanCheckedOut, lending.CopyMarkedOnLoan
+  }
+}
+
+scenario "loan-checkout-rejected-when-copy-unavailable" {
+  flow lending.CheckOutLoan by Librarian -> rejected
+}
+
+scenario "loan-checkout-rejected-for-invalid-due-date" {
+  flow lending.CheckOutLoan by Librarian -> rejected
+}
