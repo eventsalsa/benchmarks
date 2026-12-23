@@ -1,0 +1,317 @@
+openapi: 3.0.3
+info:
+  title: Clinic Queue Consultation API
+  version: 1.0.0
+paths:
+  /healthz:
+    get:
+      operationId: health
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthResponse'
+  /consultations:
+    post:
+      operationId: recordConsultation
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RecordConsultationRequest'
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ConsultationResponse'
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /consultations/{consultationId}:
+    parameters:
+      - name: consultationId
+        in: path
+        required: true
+        schema:
+          type: string
+    get:
+      operationId: getConsultation
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ConsultationResponse'
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /patients/{patientId}/consultations:
+    parameters:
+      - name: patientId
+        in: path
+        required: true
+        schema:
+          type: string
+    get:
+      operationId: listPatientConsultations
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ConsultationListResponse'
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /consultation-patients/{patientId}:
+    parameters:
+      - name: patientId
+        in: path
+        required: true
+        schema:
+          type: string
+    get:
+      operationId: getConsultationPatient
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ConsultationPatientResponse'
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /follow-ups:
+    post:
+      operationId: scheduleFollowUp
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ScheduleFollowUpRequest'
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FollowUpResponse'
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /follow-ups/{followUpId}:
+    parameters:
+      - name: followUpId
+        in: path
+        required: true
+        schema:
+          type: string
+    get:
+      operationId: getFollowUp
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FollowUpResponse'
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /patients/{patientId}/follow-ups:
+    parameters:
+      - name: patientId
+        in: path
+        required: true
+        schema:
+          type: string
+    get:
+      operationId: listPatientFollowUps
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FollowUpListResponse'
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+  schemas:
+    HealthResponse:
+      type: object
+      required: [status]
+      properties:
+        status:
+          type: string
+    ErrorResponse:
+      type: object
+      required: [code, message]
+      properties:
+        code:
+          type: string
+        message:
+          type: string
+    RecordConsultationRequest:
+      type: object
+      required: [patientId, clinicianId, notes, diagnosis]
+      properties:
+        consultationId:
+          type: string
+        patientId:
+          type: string
+        clinicianId:
+          type: string
+        notes:
+          type: string
+        diagnosis:
+          type: string
+    ConsultationResponse:
+      type: object
+      required: [consultationId, patientId, clinicianId, notes, diagnosis, recordedAt, status]
+      properties:
+        consultationId:
+          type: string
+        patientId:
+          type: string
+        clinicianId:
+          type: string
+        notes:
+          type: string
+        diagnosis:
+          type: string
+        recordedAt:
+          type: string
+          format: date-time
+        status:
+          type: string
+    ConsultationSummary:
+      type: object
+      required: [consultationId, patientId, clinicianId, recordedAt]
+      properties:
+        consultationId:
+          type: string
+        patientId:
+          type: string
+        clinicianId:
+          type: string
+        recordedAt:
+          type: string
+          format: date-time
+    ConsultationListResponse:
+      type: object
+      required: [consultations]
+      properties:
+        consultations:
+          type: array
+          items:
+            $ref: '#/components/schemas/ConsultationSummary'
+    ConsultationPatientResponse:
+      type: object
+      required: [patientId, status, fullName, dateOfBirth, email, phone]
+      properties:
+        patientId:
+          type: string
+        status:
+          type: string
+        fullName:
+          type: string
+        dateOfBirth:
+          type: string
+        email:
+          type: string
+        phone:
+          type: string
+        syncedAt:
+          type: string
+          format: date-time
+        erasedAt:
+          type: string
+          format: date-time
+          nullable: true
+    ScheduleFollowUpRequest:
+      type: object
+      required: [patientId, clinicianId, scheduledFor]
+      properties:
+        followUpId:
+          type: string
+        patientId:
+          type: string
+        clinicianId:
+          type: string
+        scheduledFor:
+          type: string
+          format: date-time
+    FollowUpResponse:
+      type: object
+      required: [followUpId, patientId, clinicianId, scheduledFor, scheduledAt]
+      properties:
+        followUpId:
+          type: string
+        patientId:
+          type: string
+        clinicianId:
+          type: string
+        scheduledFor:
+          type: string
+          format: date-time
+        scheduledAt:
+          type: string
+          format: date-time
+    FollowUpListResponse:
+      type: object
+      required: [followUps]
+      properties:
+        followUps:
+          type: array
+          items:
+            $ref: '#/components/schemas/FollowUpResponse'

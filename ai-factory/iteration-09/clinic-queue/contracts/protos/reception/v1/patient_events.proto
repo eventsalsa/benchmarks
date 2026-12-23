@@ -1,0 +1,36 @@
+syntax = "proto3";
+
+package reception.v1;
+
+import "google/protobuf/timestamp.proto";
+
+option go_package = "clinicqueue.dev/backend/internal/component/reception/public/events;events";
+
+// SealedPayload carries stateless envelope-encrypted data across context boundaries.
+message SealedPayload {
+  string algorithm = 1;
+  string kek_id = 2;
+  bytes wrapped_dek = 3;
+  bytes ciphertext = 4;
+}
+
+// PatientProfileV1 is the plaintext sealed inside PatientRegisteredV1.
+message PatientProfileV1 {
+  string full_name = 1;
+  string date_of_birth = 2;
+  string email = 3;
+  string phone = 4;
+}
+
+// PatientRegisteredV1 is published when reception registers a patient.
+message PatientRegisteredV1 {
+  string patient_id = 1;
+  SealedPayload profile = 2;
+  google.protobuf.Timestamp registered_at = 3;
+}
+
+// PatientErasedV1 is published when reception erases a patient.
+message PatientErasedV1 {
+  string patient_id = 1;
+  google.protobuf.Timestamp erased_at = 2;
+}

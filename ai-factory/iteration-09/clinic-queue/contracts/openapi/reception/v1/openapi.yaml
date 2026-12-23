@@ -1,0 +1,472 @@
+openapi: 3.0.3
+info:
+  title: Clinic Queue Reception API
+  version: 1.0.0
+paths:
+  /healthz:
+    get:
+      operationId: health
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthResponse'
+  /patients:
+    post:
+      operationId: registerPatient
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegisterPatientRequest'
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PatientResponse'
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /patients/{patientId}:
+    parameters:
+      - name: patientId
+        in: path
+        required: true
+        schema:
+          type: string
+    get:
+      operationId: getPatient
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PatientResponse'
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+    delete:
+      operationId: erasePatient
+      security:
+        - bearerAuth: []
+      responses:
+        '204':
+          description: Erased
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /queue-entries:
+    post:
+      operationId: checkInPatient
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CheckInRequest'
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/QueueEntryResponse'
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /queue-entries/{queueEntryId}/call:
+    parameters:
+      - name: queueEntryId
+        in: path
+        required: true
+        schema:
+          type: string
+    post:
+      operationId: callPatient
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CallPatientRequest'
+      responses:
+        '204':
+          description: Called
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /queue-entries/{queueEntryId}/cancel:
+    parameters:
+      - name: queueEntryId
+        in: path
+        required: true
+        schema:
+          type: string
+    post:
+      operationId: cancelQueueEntry
+      security:
+        - bearerAuth: []
+      responses:
+        '204':
+          description: Cancelled
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /queue-entries/{queueEntryId}/no-show:
+    parameters:
+      - name: queueEntryId
+        in: path
+        required: true
+        schema:
+          type: string
+    post:
+      operationId: markQueueEntryNoShow
+      security:
+        - bearerAuth: []
+      responses:
+        '204':
+          description: Marked no-show
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /queue:
+    get:
+      operationId: listQueueEntries
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: locationId
+          in: query
+          schema:
+            type: string
+        - name: status
+          in: query
+          schema:
+            type: string
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/QueueListResponse'
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /kiosk/check-ins:
+    post:
+      operationId: kioskCheckIn
+      parameters:
+        - name: X-Kiosk-Credential-Id
+          in: header
+          required: true
+          schema:
+            type: string
+        - name: X-Kiosk-Secret
+          in: header
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/KioskCheckInRequest'
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/QueueEntryResponse'
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /kiosk-credentials:
+    post:
+      operationId: issueKioskCredential
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/IssueKioskCredentialRequest'
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/KioskCredentialSecretResponse'
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /kiosk-credentials/{credentialId}:
+    parameters:
+      - name: credentialId
+        in: path
+        required: true
+        schema:
+          type: string
+    get:
+      operationId: getKioskCredential
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/KioskCredentialResponse'
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /kiosk-credentials/{credentialId}/rotate:
+    parameters:
+      - name: credentialId
+        in: path
+        required: true
+        schema:
+          type: string
+    post:
+      operationId: rotateKioskCredential
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Rotated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/KioskCredentialSecretResponse'
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+  schemas:
+    HealthResponse:
+      type: object
+      required: [status]
+      properties:
+        status:
+          type: string
+    ErrorResponse:
+      type: object
+      required: [code, message]
+      properties:
+        code:
+          type: string
+        message:
+          type: string
+    RegisterPatientRequest:
+      type: object
+      required: [fullName, dateOfBirth, email, phone]
+      properties:
+        patientId:
+          type: string
+        fullName:
+          type: string
+        dateOfBirth:
+          type: string
+        email:
+          type: string
+        phone:
+          type: string
+    PatientResponse:
+      type: object
+      required: [patientId, status, fullName, dateOfBirth, email, phone, registeredAt]
+      properties:
+        patientId:
+          type: string
+        status:
+          type: string
+        fullName:
+          type: string
+        dateOfBirth:
+          type: string
+        email:
+          type: string
+        phone:
+          type: string
+        registeredAt:
+          type: string
+          format: date-time
+        erasedAt:
+          type: string
+          format: date-time
+          nullable: true
+    CheckInRequest:
+      type: object
+      required: [patientId, locationId, ticketNumber]
+      properties:
+        queueEntryId:
+          type: string
+        patientId:
+          type: string
+        locationId:
+          type: string
+        ticketNumber:
+          type: integer
+          format: int64
+    KioskCheckInRequest:
+      type: object
+      required: [patientId, locationId, ticketNumber]
+      properties:
+        queueEntryId:
+          type: string
+        patientId:
+          type: string
+        locationId:
+          type: string
+        ticketNumber:
+          type: integer
+          format: int64
+    CallPatientRequest:
+      type: object
+      properties:
+        priority:
+          type: string
+          description: Urgency priority level (routine, urgent, or emergency); defaults to routine.
+    QueueEntryResponse:
+      type: object
+      required: [queueEntryId, patientId, locationId, ticketNumber, status, priority, checkedInAt]
+      properties:
+        queueEntryId:
+          type: string
+        patientId:
+          type: string
+        locationId:
+          type: string
+        ticketNumber:
+          type: integer
+          format: int64
+        status:
+          type: string
+        priority:
+          type: string
+        checkedInAt:
+          type: string
+          format: date-time
+        calledAt:
+          type: string
+          format: date-time
+          nullable: true
+        cancelledAt:
+          type: string
+          format: date-time
+          nullable: true
+        noShowAt:
+          type: string
+          format: date-time
+          nullable: true
+    QueueListResponse:
+      type: object
+      required: [entries]
+      properties:
+        entries:
+          type: array
+          items:
+            $ref: '#/components/schemas/QueueEntryResponse'
+    IssueKioskCredentialRequest:
+      type: object
+      required: [kioskId, locationId]
+      properties:
+        credentialId:
+          type: string
+        kioskId:
+          type: string
+        locationId:
+          type: string
+    KioskCredentialSecretResponse:
+      type: object
+      required: [credentialId, kioskId, locationId, keyVersion, secret]
+      properties:
+        credentialId:
+          type: string
+        kioskId:
+          type: string
+        locationId:
+          type: string
+        keyVersion:
+          type: integer
+          format: int64
+        secret:
+          type: string
+    KioskCredentialResponse:
+      type: object
+      required: [credentialId, kioskId, locationId, keyVersion, issuedAt]
+      properties:
+        credentialId:
+          type: string
+        kioskId:
+          type: string
+        locationId:
+          type: string
+        keyVersion:
+          type: integer
+          format: int64
+        issuedAt:
+          type: string
+          format: date-time
+        rotatedAt:
+          type: string
+          format: date-time
+          nullable: true

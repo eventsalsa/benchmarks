@@ -1,0 +1,13 @@
+scenario "patient-erasure-across-contexts" {
+  flow reception.RegisterPatient by Receptionist -> succeeded {
+    reaches reception.PatientRegistered
+    publishes reception.integration.patient_registered.v1
+  }
+  flow consultation.RecordConsultation by Clinician -> succeeded {
+    reaches consultation.ConsultationRecorded
+  }
+  flow reception.ErasePatient by PrivacyOfficer -> succeeded {
+    reaches reception.PatientErased
+    publishes reception.integration.patient_erased.v1
+  }
+}

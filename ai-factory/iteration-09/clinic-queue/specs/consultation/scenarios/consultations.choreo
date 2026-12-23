@@ -1,0 +1,31 @@
+scenario "record-consultation" {
+  flow consultation.RecordConsultation by Clinician -> succeeded {
+    reaches consultation.ConsultationRecorded
+  }
+}
+
+scenario "record-consultation-invalid-rejected" {
+  flow consultation.RecordConsultation by Clinician -> rejected
+}
+
+scenario "record-consultation-unknown-patient-rejected" {
+  flow consultation.RecordConsultation by Clinician -> rejected
+}
+
+scenario "schedule-follow-up" {
+  flow consultation.ScheduleFollowUp by Clinician -> succeeded {
+    reaches consultation.FollowUpScheduled
+  }
+}
+
+scenario "schedule-follow-up-invalid-rejected" {
+  flow consultation.ScheduleFollowUp by Clinician -> rejected
+}
+
+scenario "schedule-follow-up-unknown-patient-rejected" {
+  flow consultation.ScheduleFollowUp by Clinician -> rejected
+}
+
+scenario "schedule-follow-up-erased-patient-rejected" {
+  flow consultation.ScheduleFollowUp by Clinician -> rejected
+}
