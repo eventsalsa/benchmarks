@@ -1,0 +1,105 @@
+context consultation {
+  aggregate ConsultationPatient
+
+  aggregate Consultation
+
+  aggregate FollowUp
+
+  projection consultation_patient_directory {
+    delivery inline
+    on ConsultationPatientRegistered, ConsultationPatientErased
+  }
+
+  projection consultation_summaries {
+    delivery inline
+    on ConsultationRecorded, ConsultationPatientErased
+  }
+
+  projection follow_up_schedule {
+    delivery inline
+    on FollowUpScheduled, ConsultationPatientErased
+  }
+
+  event ConsultationPatientRegistered v1 {
+    aggregate ConsultationPatient
+    fields {
+      patient_id: uuid
+      full_name: string @encrypt(erasable)
+      date_of_birth: string @encrypt(erasable)
+      email: string @encrypt(erasable)
+      phone: string @encrypt(erasable)
+      synced_at: timestamp
+    }
+  }
+
+  event ConsultationPatientErased v1 {
+    aggregate ConsultationPatient
+    fields {
+      patient_id: uuid
+      erased_at: timestamp
+    }
+  }
+
+  event ConsultationRecorded v1 {
+    aggregate Consultation
+    fields {
+      consultation_id: uuid
+      patient_id: uuid
+      clinician_id: uuid
+      notes: string @encrypt(erasable, by: patient_id)
+      diagnosis: string @encrypt(erasable, by: patient_id)
+      recorded_at: timestamp
+    }
+  }
+
+  event FollowUpScheduled v1 {
+    aggregate FollowUp
+    fields {
+      follow_up_id: uuid
+      patient_id: uuid
+      clinician_id: uuid
+      scheduled_for: timestamp
+      scheduled_at: timestamp
+    }
+  }
+
+  command RegisterConsultationPatient {
+    aggregate ConsultationPatient
+    rejects "invalid consultation patient", "patient already erased"
+    emits ConsultationPatientRegistered
+  }
+
+  command EraseConsultationPatient {
+    aggregate ConsultationPatient
+    rejects "invalid consultation patient"
+    emits ConsultationPatientErased
+  }
+
+  command RecordConsultation {
+    aggregate Consultation
+    rejects "consultation patient not registered or erased", "consultation already exists", "invalid consultation"
+    emits ConsultationRecorded
+  }
+
+  command ScheduleFollowUp {
+    aggregate FollowUp
+    rejects "consultation patient not registered", "patient already erased", "follow-up already exists", "invalid follow-up"
+    emits FollowUpScheduled
+  }
+
+  actor Clinician {
+    dispatches RecordConsultation, ScheduleFollowUp
+  }
+
+  policy SyncPatientProfile {
+    on contract reception.integration.patient_registered.v1 via "Patient Registered Inbound ACL" {
+      dispatches RegisterConsultationPatient
+    }
+  }
+
+  policy ErasePatientProfile {
+    on contract reception.integration.patient_erased.v1 via "Patient Erased Inbound ACL" {
+      dispatches EraseConsultationPatient
+    }
+  }
+}

@@ -1,0 +1,53 @@
+scenario "staff-check-in-patient" {
+  flow reception.CheckInPatient by Receptionist -> succeeded {
+    reaches reception.PatientCheckedIn
+  }
+}
+
+scenario "kiosk-check-in-patient" {
+  flow reception.CheckInPatient from Kiosk -> succeeded {
+    reaches reception.PatientCheckedIn
+  }
+}
+
+scenario "check-in-unavailable-patient-rejected" {
+  flow reception.CheckInPatient by Receptionist -> rejected
+}
+
+scenario "check-in-invalid-queue-entry-rejected" {
+  flow reception.CheckInPatient by Receptionist -> rejected
+}
+
+scenario "call-patient" {
+  flow reception.CallPatient by Receptionist -> succeeded {
+    reaches reception.PatientCalled
+  }
+}
+
+scenario "call-patient-not-waiting-rejected" {
+  flow reception.CallPatient by Receptionist -> rejected
+}
+
+scenario "call-patient-invalid-priority-rejected" {
+  flow reception.CallPatient by Receptionist -> rejected
+}
+
+scenario "cancel-queue-entry" {
+  flow reception.CancelQueueEntry by Receptionist -> succeeded {
+    reaches reception.QueueEntryCancelled
+  }
+}
+
+scenario "cancel-terminal-queue-entry-rejected" {
+  flow reception.CancelQueueEntry by Receptionist -> rejected
+}
+
+scenario "mark-queue-entry-no-show" {
+  flow reception.MarkQueueEntryNoShow by Receptionist -> succeeded {
+    reaches reception.QueueEntryMarkedNoShow
+  }
+}
+
+scenario "mark-queue-entry-no-show-rejected" {
+  flow reception.MarkQueueEntryNoShow by Receptionist -> rejected
+}
