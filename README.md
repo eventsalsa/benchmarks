@@ -2,9 +2,15 @@
 
 Evaluation benchmarks for `eventsalsa` components, choreography tooling (`choreo`), and the `kit` spec-driven AI Factory workflow.
 
+## Benchmark Protocol
+
+See [`.agents/skills/ai-factory-benchmark/SKILL.md`](./.agents/skills/ai-factory-benchmark/SKILL.md) for the unbiased benchmark workflow: product-only prompts (zero SDK/flag hints), mandatory verbatim `PROMPTS.md` archival, two-phase spec negotiation + fresh independent Oracle loop, strict cross-iteration isolation, and **Unprompted Discovery** scoring.
+
 ## Layout
 
 - `ai-factory/` — End-to-end "AI Factory" benchmarks (spec → build → deterministic gates → independent oracle). This is a benchmark category name, not a separate CLI pack — runs exercise the standard `eventsalsa` `kit` baseline (`eventsalsa-spec-workflow` + `eventsalsa-oracle`).
+  - `iteration-08/` — Iteration 8 (`eventsalsa v0.0.17`, `choreo v0.0.19`, `encryption v0.5.0`, `consumer v0.9.1`, `openapi-ogen`, `watermill` baseline; **3/3 `choreo verify` PASS**, **3/3 `+0/-0/~0`**, **3/3 W2 Oracle `PASS`**).
+  - `iteration-07/` — Iteration 7 (`eventsalsa v0.0.14`, `choreo v0.0.18`, `encryption v0.4.0`; **3/3 `choreo verify` PASS**, **3/3 `+0/-0/~0`**, **3/3 Oracle `PASS`**).
   - `iteration-06/` — Iteration 6 (`eventsalsa v0.0.12`, `choreo v0.0.16`, `encryption v0.3.0`; **3/3 `choreo verify` PASS**, **3/3 `+0/-0/~0`**, **3/3 Oracle PASS**).
     - `clinic-queue/` — Event-Sourced 2-BC walk-in triage + physician consultation monorepo (`DestroyKeys` tombstones + `DeleteKeys`).
     - `treasury-ledger/` — Event-Sourced 2-BC expense approval (`snapshot every 5`) + reimbursement payout monorepo (`.v1 -> .v2`, `v2 upcasts v1`).
