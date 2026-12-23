@@ -1,0 +1,16 @@
+syntax = "proto3";
+
+package lending.v1;
+
+option go_package = "example.com/library-lending/backend/internal/component/lending/public/events/v1;eventsv1";
+
+import "google/protobuf/timestamp.proto";
+
+// LateFeeAssessed is the published integration contract for an assessed late fee.
+message LateFeeAssessed {
+  string loan_id = 1;
+  string patron_id = 2;
+  int64 amount_cents = 3;
+  int64 overdue_days = 4;
+  google.protobuf.Timestamp assessed_at = 5;
+}

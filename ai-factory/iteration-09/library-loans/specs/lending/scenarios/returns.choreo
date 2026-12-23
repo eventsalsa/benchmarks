@@ -1,0 +1,35 @@
+scenario "loan-return-intact-on-time" {
+  flow lending.ReturnLoan by Librarian -> succeeded {
+    reaches lending.LoanReturned, lending.CopyRestocked, lending.ReturnAuditRecorded
+    publishes lending.integration.loan_returned.v1
+  }
+}
+
+scenario "loan-return-damaged-on-time" {
+  flow lending.ReturnLoan by Librarian -> succeeded {
+    reaches lending.LoanReturned, lending.CopyQuarantined, lending.ReturnAuditRecorded
+    publishes lending.integration.loan_returned.v1
+  }
+}
+
+scenario "loan-return-intact-overdue" {
+  flow lending.ReturnLoan by Librarian -> succeeded {
+    reaches lending.LoanReturned, lending.CopyRestocked, lending.LateFeeAssessed, lending.PatronSuspended, lending.ReturnAuditRecorded
+    publishes lending.integration.loan_returned.v1, lending.integration.late_fee_assessed.v1
+  }
+}
+
+scenario "loan-return-damaged-overdue" {
+  flow lending.ReturnLoan by Librarian -> succeeded {
+    reaches lending.LoanReturned, lending.CopyQuarantined, lending.LateFeeAssessed, lending.PatronSuspended, lending.ReturnAuditRecorded
+    publishes lending.integration.loan_returned.v1, lending.integration.late_fee_assessed.v1
+  }
+}
+
+scenario "loan-return-rejected-when-already-returned" {
+  flow lending.ReturnLoan by Librarian -> rejected
+}
+
+scenario "loan-return-rejected-for-invalid-condition" {
+  flow lending.ReturnLoan by Librarian -> rejected
+}

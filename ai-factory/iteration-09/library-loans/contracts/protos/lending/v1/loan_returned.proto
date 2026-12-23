@@ -1,0 +1,19 @@
+syntax = "proto3";
+
+package lending.v1;
+
+option go_package = "example.com/library-lending/backend/internal/component/lending/public/events/v1;eventsv1";
+
+import "google/protobuf/timestamp.proto";
+
+// LoanReturned is the published integration contract for an accepted loan return.
+message LoanReturned {
+  string loan_id = 1;
+  string copy_id = 2;
+  string patron_id = 3;
+  google.protobuf.Timestamp due_at = 4;
+  google.protobuf.Timestamp returned_at = 5;
+  string condition = 6;
+  int64 overdue_days = 7;
+  int64 late_fee_cents = 8;
+}

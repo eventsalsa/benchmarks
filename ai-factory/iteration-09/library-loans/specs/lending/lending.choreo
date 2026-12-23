@@ -1,0 +1,289 @@
+context lending {
+  aggregate Patron
+
+  aggregate Copy
+
+  aggregate Loan
+
+  aggregate LateFee
+
+  aggregate AuditEntry
+
+  contract lending.integration.loan_returned.v1 {
+    fields {
+      loan_id: uuid
+      copy_id: uuid
+      patron_id: uuid
+      due_at: timestamp
+      returned_at: timestamp
+      condition: string
+      overdue_days: int64
+      late_fee_cents: int64
+    }
+  }
+
+  contract lending.integration.late_fee_assessed.v1 {
+    fields {
+      loan_id: uuid
+      patron_id: uuid
+      amount_cents: int64
+      overdue_days: int64
+      assessed_at: timestamp
+    }
+  }
+
+  event PatronRegistered v1 {
+    aggregate Patron
+    fields {
+      patron_id: uuid
+      full_name: string
+      email: string @encrypt(erasable)
+      phone: string @encrypt(erasable)
+      registered_at: timestamp
+    }
+  }
+
+  event PatronContactUpdated v1 {
+    aggregate Patron
+    fields {
+      patron_id: uuid
+      email: string @encrypt(erasable)
+      phone: string @encrypt(erasable)
+      updated_at: timestamp
+    }
+  }
+
+  event PatronContactErased v1 {
+    aggregate Patron
+    fields {
+      patron_id: uuid
+      erased_at: timestamp
+    }
+  }
+
+  event PatronSuspended v1 {
+    aggregate Patron
+    fields {
+      patron_id: uuid
+      late_fee_count: int64
+      suspended_at: timestamp
+    }
+  }
+
+  event PatronSuspensionCleared v1 {
+    aggregate Patron
+    fields {
+      patron_id: uuid
+      cleared_at: timestamp
+    }
+  }
+
+  event CopyAdded v1 {
+    aggregate Copy
+    fields {
+      copy_id: uuid
+      title: string
+      isbn: string?
+      added_at: timestamp
+    }
+  }
+
+  event CopyMarkedOnLoan v1 {
+    aggregate Copy
+    fields {
+      copy_id: uuid
+      loan_id: uuid
+      marked_at: timestamp
+    }
+  }
+
+  event CopyRestocked v1 {
+    aggregate Copy
+    fields {
+      copy_id: uuid
+      loan_id: uuid
+      restocked_at: timestamp
+    }
+  }
+
+  event CopyQuarantined v1 {
+    aggregate Copy
+    fields {
+      copy_id: uuid
+      loan_id: uuid
+      quarantined_at: timestamp
+    }
+  }
+
+  event LoanCheckedOut v1 {
+    aggregate Loan
+    fields {
+      loan_id: uuid
+      copy_id: uuid
+      patron_id: uuid
+      checked_out_at: timestamp
+      due_at: timestamp
+    }
+  }
+
+  event LoanReturned v1 {
+    aggregate Loan
+    fields {
+      loan_id: uuid
+      copy_id: uuid
+      patron_id: uuid
+      due_at: timestamp
+      returned_at: timestamp
+      condition: string
+      overdue_days: int64
+      late_fee_cents: int64
+    }
+  }
+
+  event LateFeeAssessed v1 {
+    aggregate LateFee
+    fields {
+      loan_id: uuid
+      patron_id: uuid
+      amount_cents: int64
+      overdue_days: int64
+      assessed_at: timestamp
+    }
+  }
+
+  event ReturnAuditRecorded v1 {
+    aggregate AuditEntry
+    fields {
+      loan_id: uuid
+      copy_id: uuid
+      patron_id: uuid
+      returned_at: timestamp
+      condition: string
+      overdue_days: int64
+      late_fee_cents: int64
+    }
+  }
+
+  command RegisterPatron {
+    aggregate Patron
+    rejects "patron already registered", "full name is empty", "email is invalid", "phone is invalid"
+    emits PatronRegistered
+  }
+
+  command UpdatePatronContact {
+    aggregate Patron
+    rejects "patron not found", "patron contact is erased", "email is invalid", "phone is invalid"
+    emits PatronContactUpdated
+  }
+
+  command ErasePatronContact {
+    aggregate Patron
+    rejects "patron not found"
+    emits PatronContactErased
+  }
+
+  command SuspendPatron {
+    aggregate Patron
+    rejects "patron not found"
+    emits PatronSuspended
+  }
+
+  command ClearPatronSuspension {
+    aggregate Patron
+    rejects "patron not found"
+    emits PatronSuspensionCleared
+  }
+
+  command AddCopy {
+    aggregate Copy
+    rejects "copy already exists", "title is empty"
+    emits CopyAdded
+  }
+
+  command MarkCopyOnLoan {
+    aggregate Copy
+    rejects "copy not found", "copy is quarantined"
+    emits CopyMarkedOnLoan
+  }
+
+  command RestockCopy {
+    aggregate Copy
+    rejects "copy not found", "copy is quarantined"
+    emits CopyRestocked
+  }
+
+  command QuarantineCopy {
+    aggregate Copy
+    rejects "copy not found", "copy is not on loan"
+    emits CopyQuarantined
+  }
+
+  command CheckOutLoan {
+    aggregate Loan
+    rejects "loan already exists", "patron not found", "patron is suspended", "copy is not available", "due date is not after checkout"
+    emits LoanCheckedOut
+  }
+
+  command ReturnLoan {
+    aggregate Loan
+    rejects "loan not found", "loan already returned", "return condition is invalid", "return time precedes checkout"
+    emits LoanReturned
+  }
+
+  command AssessLateFee {
+    aggregate LateFee
+    rejects "late fee amount is not positive", "overdue days is not positive", "late fee already assessed with a different amount"
+    emits LateFeeAssessed
+  }
+
+  command RecordReturnAudit {
+    aggregate AuditEntry
+    rejects "return audit already recorded with different facts"
+    emits ReturnAuditRecorded
+  }
+
+  actor Librarian {
+    dispatches AddCopy, RegisterPatron, UpdatePatronContact, ErasePatronContact, ClearPatronSuspension, CheckOutLoan, ReturnLoan
+  }
+
+  policy CheckoutCopyPolicy {
+    on LoanCheckedOut {
+      dispatches MarkCopyOnLoan
+    }
+  }
+
+  policy CopyDispositionPolicy {
+    on LoanReturned when "return condition is intact" {
+      dispatches RestockCopy
+    }
+    on LoanReturned when "return condition is damaged" {
+      dispatches QuarantineCopy
+    }
+  }
+
+  policy LateFeePolicy {
+    on LoanReturned when "loan is overdue" {
+      dispatches AssessLateFee
+    }
+  }
+
+  policy PatronSuspensionPolicy {
+    on LateFeeAssessed {
+      dispatches SuspendPatron
+    }
+  }
+
+  policy ReturnAuditPolicy {
+    on LoanReturned {
+      dispatches RecordReturnAudit
+    }
+  }
+
+  on LoanReturned {
+    publishes lending.integration.loan_returned.v1 via "LoanReturned Outbound ACL"
+  }
+
+  on LateFeeAssessed {
+    publishes lending.integration.late_fee_assessed.v1 via "LateFeeAssessed Outbound ACL"
+  }
+}
