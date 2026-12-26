@@ -1,0 +1,390 @@
+name: Clinic Queue E2E API Suite
+vars:
+  base_url: http://127.0.0.1:18400
+  nats_url: nats://127.0.0.1:18422
+  receptionist_token: e2e-receptionist-token
+  clinician_token: e2e-clinician-token
+  kiosk_token: e2e-kiosk-token
+  queue_date: "2027-02-01"
+  patient_id: "11111111-1111-4111-8111-111111111111"
+  dup_patient_id: "11111111-1111-4111-8111-222222222222"
+  ticket_id: "22222222-2222-4222-8222-222222222222"
+  dup_ticket_id: "22222222-2222-4222-8222-333333333333"
+  credential_id: "33333333-3333-4333-8333-333333333333"
+  consultation_id: "44444444-4444-4444-8444-444444444444"
+  clinician_id: "55555555-5555-4555-8555-555555555555"
+  canary_name: "E2E_CANARY_NAME_9941"
+  canary_email: "e2e.canary.9941@secret.invalid"
+  canary_phone: "+1-555-9941-CANARY"
+  canary_notes: "E2E_CANARY_NOTES_8821"
+  canary_summary: "E2E_CANARY_SUMMARY_7712"
+  prio_queue_date: "2027-02-02"
+  prio_p1: "61111111-1111-4111-8111-111111111111"
+  prio_p2: "61111111-1111-4111-8111-222222222222"
+  prio_p3: "61111111-1111-4111-8111-333333333333"
+  prio_t1: "71111111-1111-4111-8111-111111111111"
+  prio_t2: "71111111-1111-4111-8111-222222222222"
+  prio_t3: "71111111-1111-4111-8111-333333333333"
+  prio_bad_ticket: "71111111-1111-4111-8111-444444444444"
+
+testcases:
+  - name: healthz is public
+    steps:
+      - type: http
+        method: GET
+        url: "{{.base_url}}/healthz"
+        assertions:
+          - result.statuscode ShouldEqual 200
+          - result.bodyjson.status ShouldEqual ok
+
+  - name: protected endpoint rejects missing token with 401
+    steps:
+      - type: http
+        method: GET
+        url: "{{.base_url}}/api/v1/queues/{{.queue_date}}"
+        assertions:
+          - result.statuscode ShouldEqual 401
+
+  - name: clinician cannot register patient (403)
+    steps:
+      - type: http
+        method: POST
+        url: "{{.base_url}}/api/v1/patients"
+        headers:
+          Authorization: "Bearer {{.clinician_token}}"
+          Content-Type: application/json
+        body: |
+          {"patient_id":"{{.patient_id}}","full_name":"Denied User"}
+        assertions:
+          - result.statuscode ShouldEqual 403
+
+  - name: register patient and reject duplicate email
+    steps:
+      - type: http
+        method: POST
+        url: "{{.base_url}}/api/v1/patients"
+        headers:
+          Authorization: "Bearer {{.receptionist_token}}"
+          Content-Type: application/json
+        body: |
+          {"patient_id":"{{.patient_id}}","full_name":"{{.canary_name}}","email":"{{.canary_email}}","phone":"{{.canary_phone}}"}
+        assertions:
+          - result.statuscode ShouldEqual 201
+          - result.bodyjson.full_name ShouldEqual "{{.canary_name}}"
+          - result.bodyjson.erased ShouldBeFalse
+
+      - type: http
+        method: POST
+        url: "{{.base_url}}/api/v1/patients"
+        headers:
+          Authorization: "Bearer {{.receptionist_token}}"
+          Content-Type: application/json
+        body: |
+          {"patient_id":"{{.dup_patient_id}}","full_name":"Dup User","email":"E2E.CANARY.9941@SECRET.INVALID"}
+        assertions:
+          - result.statuscode ShouldEqual 409
+
+  - name: issue and verify kiosk credential
+    steps:
+      - type: http
+        method: POST
+        url: "{{.base_url}}/api/v1/kiosk-credentials"
+        headers:
+          Authorization: "Bearer {{.receptionist_token}}"
+          Content-Type: application/json
+        body: |
+          {"credential_id":"{{.credential_id}}","patient_id":"{{.patient_id}}","expires_at":"2030-01-01T00:00:00Z"}
+        assertions:
+          - result.statuscode ShouldEqual 201
+          - result.bodyjson.token ShouldNotBeEmpty
+        vars:
+          issued_token:
+            from: result.bodyjson.token
+
+      - type: http
+        method: POST
+        url: "{{.base_url}}/api/v1/kiosk-credentials/{{.credential_id}}/verify"
+        headers:
+          Authorization: "Bearer {{.kiosk_token}}"
+          Content-Type: application/json
+        body: |
+          {"token":"{{.issued_token}}"}
+        assertions:
+          - result.statuscode ShouldEqual 204
+
+  - name: check-in, reject duplicate check-in, call next
+    steps:
+      - type: http
+        method: POST
+        url: "{{.base_url}}/api/v1/queues/{{.queue_date}}/check-ins"
+        headers:
+          Authorization: "Bearer {{.receptionist_token}}"
+          Content-Type: application/json
+        body: |
+          {"ticket_id":"{{.ticket_id}}","patient_id":"{{.patient_id}}"}
+        assertions:
+          - result.statuscode ShouldEqual 201
+
+      - type: http
+        method: POST
+        url: "{{.base_url}}/api/v1/queues/{{.queue_date}}/check-ins"
+        headers:
+          Authorization: "Bearer {{.receptionist_token}}"
+          Content-Type: application/json
+        body: |
+          {"ticket_id":"{{.dup_ticket_id}}","patient_id":"{{.patient_id}}"}
+        assertions:
+          - result.statuscode ShouldEqual 409
+
+      - type: http
+        method: POST
+        url: "{{.base_url}}/api/v1/queues/{{.queue_date}}/call-next"
+        headers:
+          Authorization: "Bearer {{.receptionist_token}}"
+        assertions:
+          - result.statuscode ShouldEqual 200
+
+  - name: full consultation lifecycle after async patient_called delivery
+    steps:
+      - type: http
+        method: POST
+        url: "{{.base_url}}/api/v1/consultations"
+        headers:
+          Authorization: "Bearer {{.clinician_token}}"
+          Content-Type: application/json
+        body: |
+          {"consultation_id":"{{.consultation_id}}","ticket_id":"{{.ticket_id}}","patient_id":"{{.patient_id}}","clinician_id":"{{.clinician_id}}"}
+        retry: 20
+        delay: 1
+        assertions:
+          - result.statuscode ShouldEqual 201
+
+      - type: http
+        method: POST
+        url: "{{.base_url}}/api/v1/consultations/{{.consultation_id}}/complete"
+        headers:
+          Authorization: "Bearer {{.clinician_token}}"
+        assertions:
+          - result.statuscode ShouldEqual 409
+
+      - type: http
+        method: POST
+        url: "{{.base_url}}/api/v1/consultations/{{.consultation_id}}/notes"
+        headers:
+          Authorization: "Bearer {{.clinician_token}}"
+          Content-Type: application/json
+        body: |
+          {"notes":"{{.canary_notes}}"}
+        assertions:
+          - result.statuscode ShouldEqual 204
+
+      - type: http
+        method: POST
+        url: "{{.base_url}}/api/v1/consultations/{{.consultation_id}}/outcome"
+        headers:
+          Authorization: "Bearer {{.clinician_token}}"
+          Content-Type: application/json
+        body: |
+          {"outcome_code":"RESOLVED","summary":"{{.canary_summary}}"}
+        assertions:
+          - result.statuscode ShouldEqual 204
+
+      - type: http
+        method: POST
+        url: "{{.base_url}}/api/v1/consultations/{{.consultation_id}}/complete"
+        headers:
+          Authorization: "Bearer {{.clinician_token}}"
+        assertions:
+          - result.statuscode ShouldEqual 204
+
+  - name: gdpr erasure scrubs both bounded contexts and blocks future writes
+    steps:
+      - type: http
+        method: DELETE
+        url: "{{.base_url}}/api/v1/patients/{{.patient_id}}/personal-data"
+        headers:
+          Authorization: "Bearer {{.receptionist_token}}"
+        assertions:
+          - result.statuscode ShouldEqual 204
+
+      - type: http
+        method: GET
+        url: "{{.base_url}}/api/v1/patients/{{.patient_id}}"
+        headers:
+          Authorization: "Bearer {{.receptionist_token}}"
+        assertions:
+          - result.statuscode ShouldEqual 200
+          - result.bodyjson.erased ShouldBeTrue
+          - result.bodyjson.full_name ShouldBeEmpty
+
+      - type: http
+        method: GET
+        url: "{{.base_url}}/api/v1/kiosk-credentials/{{.credential_id}}"
+        headers:
+          Authorization: "Bearer {{.receptionist_token}}"
+        retry: 20
+        delay: 1
+        assertions:
+          - result.statuscode ShouldEqual 200
+          - result.bodyjson.status ShouldEqual revoked
+
+      - type: http
+        method: GET
+        url: "{{.base_url}}/api/v1/consultations/{{.consultation_id}}"
+        headers:
+          Authorization: "Bearer {{.clinician_token}}"
+        retry: 20
+        delay: 1
+        assertions:
+          - result.statuscode ShouldEqual 200
+          - result.bodyjson.patient_erased ShouldBeTrue
+          - result.bodyjson.notes ShouldBeEmpty
+          - result.bodyjson.summary ShouldBeEmpty
+          - result.bodyjson.outcome_code ShouldEqual RESOLVED
+
+      - type: http
+        method: POST
+        url: "{{.base_url}}/api/v1/queues/{{.queue_date}}/check-ins"
+        headers:
+          Authorization: "Bearer {{.receptionist_token}}"
+          Content-Type: application/json
+        body: |
+          {"ticket_id":"{{.dup_ticket_id}}","patient_id":"{{.patient_id}}"}
+        assertions:
+          - result.statuscode ShouldEqual 410
+
+  - name: priority queue ordering, invalid priority rejection, and clinician queue view RBAC
+    steps:
+      - type: http
+        method: GET
+        url: "{{.base_url}}/api/v1/clinician/queues/{{.prio_queue_date}}"
+        assertions:
+          - result.statuscode ShouldEqual 401
+
+      - type: http
+        method: GET
+        url: "{{.base_url}}/api/v1/clinician/queues/{{.prio_queue_date}}"
+        headers:
+          Authorization: "Bearer {{.receptionist_token}}"
+        assertions:
+          - result.statuscode ShouldEqual 403
+
+      - type: http
+        method: GET
+        url: "{{.base_url}}/api/v1/clinician/queues/{{.prio_queue_date}}"
+        headers:
+          Authorization: "Bearer {{.kiosk_token}}"
+        assertions:
+          - result.statuscode ShouldEqual 403
+
+      - type: http
+        method: POST
+        url: "{{.base_url}}/api/v1/patients"
+        headers:
+          Authorization: "Bearer {{.receptionist_token}}"
+          Content-Type: application/json
+        body: |
+          {"patient_id":"{{.prio_p1}}","full_name":"E2E_PRIO_CANARY_ROUTINE"}
+        assertions:
+          - result.statuscode ShouldEqual 201
+
+      - type: http
+        method: POST
+        url: "{{.base_url}}/api/v1/patients"
+        headers:
+          Authorization: "Bearer {{.receptionist_token}}"
+          Content-Type: application/json
+        body: |
+          {"patient_id":"{{.prio_p2}}","full_name":"E2E_PRIO_CANARY_URGENT"}
+        assertions:
+          - result.statuscode ShouldEqual 201
+
+      - type: http
+        method: POST
+        url: "{{.base_url}}/api/v1/patients"
+        headers:
+          Authorization: "Bearer {{.receptionist_token}}"
+          Content-Type: application/json
+        body: |
+          {"patient_id":"{{.prio_p3}}","full_name":"E2E_PRIO_CANARY_EMERGENCY"}
+        assertions:
+          - result.statuscode ShouldEqual 201
+
+      - type: http
+        method: POST
+        url: "{{.base_url}}/api/v1/queues/{{.prio_queue_date}}/check-ins"
+        headers:
+          Authorization: "Bearer {{.receptionist_token}}"
+          Content-Type: application/json
+        body: |
+          {"ticket_id":"{{.prio_bad_ticket}}","patient_id":"{{.prio_p1}}","priority":"critical"}
+        assertions:
+          - result.statuscode ShouldEqual 400
+          - result.bodyjson.error ShouldEqual "invalid request"
+
+      - type: http
+        method: POST
+        url: "{{.base_url}}/api/v1/queues/{{.prio_queue_date}}/check-ins"
+        headers:
+          Authorization: "Bearer {{.receptionist_token}}"
+          Content-Type: application/json
+        body: |
+          {"ticket_id":"{{.prio_t1}}","patient_id":"{{.prio_p1}}","priority":"routine"}
+        assertions:
+          - result.statuscode ShouldEqual 201
+
+      - type: http
+        method: POST
+        url: "{{.base_url}}/api/v1/queues/{{.prio_queue_date}}/check-ins"
+        headers:
+          Authorization: "Bearer {{.receptionist_token}}"
+          Content-Type: application/json
+        body: |
+          {"ticket_id":"{{.prio_t2}}","patient_id":"{{.prio_p2}}","priority":"urgent"}
+        assertions:
+          - result.statuscode ShouldEqual 201
+
+      - type: http
+        method: POST
+        url: "{{.base_url}}/api/v1/queues/{{.prio_queue_date}}/check-ins"
+        headers:
+          Authorization: "Bearer {{.receptionist_token}}"
+          Content-Type: application/json
+        body: |
+          {"ticket_id":"{{.prio_t3}}","patient_id":"{{.prio_p3}}","priority":"emergency"}
+        assertions:
+          - result.statuscode ShouldEqual 201
+
+      - type: http
+        method: GET
+        url: "{{.base_url}}/api/v1/clinician/queues/{{.prio_queue_date}}"
+        headers:
+          Authorization: "Bearer {{.clinician_token}}"
+        assertions:
+          - result.statuscode ShouldEqual 200
+          - result.bodyjson.entries.entries0.ticket_id ShouldEqual "{{.prio_t3}}"
+          - result.bodyjson.entries.entries0.priority ShouldEqual "emergency"
+          - result.bodyjson.entries.entries1.ticket_id ShouldEqual "{{.prio_t2}}"
+          - result.bodyjson.entries.entries1.priority ShouldEqual "urgent"
+          - result.bodyjson.entries.entries2.ticket_id ShouldEqual "{{.prio_t1}}"
+          - result.bodyjson.entries.entries2.priority ShouldEqual "routine"
+          - result.body ShouldNotContainSubstring "E2E_PRIO_CANARY_"
+
+      - type: http
+        method: POST
+        url: "{{.base_url}}/api/v1/queues/{{.prio_queue_date}}/call-next"
+        headers:
+          Authorization: "Bearer {{.receptionist_token}}"
+        assertions:
+          - result.statuscode ShouldEqual 200
+
+      - type: http
+        method: GET
+        url: "{{.base_url}}/api/v1/clinician/queues/{{.prio_queue_date}}"
+        headers:
+          Authorization: "Bearer {{.clinician_token}}"
+        assertions:
+          - result.statuscode ShouldEqual 200
+          - result.bodyjson.entries.entries0.ticket_id ShouldEqual "{{.prio_t2}}"
+          - result.bodyjson.entries.entries1.ticket_id ShouldEqual "{{.prio_t1}}"
+          - result.body ShouldNotContainSubstring "{{.prio_t3}}"

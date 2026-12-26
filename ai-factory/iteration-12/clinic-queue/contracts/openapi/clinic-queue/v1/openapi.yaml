@@ -1,0 +1,825 @@
+openapi: 3.1.0
+info:
+  title: Clinic Queue API
+  version: 1.0.0
+  description: REST API for the clinic-queue reception and consultations bounded contexts.
+
+servers:
+  - url: http://127.0.0.1:18400
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: opaque
+      description: Bearer credential scoped to Receptionist, Clinician, or Kiosk role.
+
+  schemas:
+    ErrorResponse:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: string
+
+    HealthResponse:
+      type: object
+      required: [status]
+      properties:
+        status:
+          type: string
+
+    RegisterPatientRequest:
+      type: object
+      required: [patient_id, full_name]
+      properties:
+        patient_id:
+          type: string
+          format: uuid
+        full_name:
+          type: string
+          minLength: 1
+        email:
+          type: string
+        phone:
+          type: string
+
+    PatientResponse:
+      type: object
+      required: [patient_id, full_name, erased, registered_at]
+      properties:
+        patient_id:
+          type: string
+          format: uuid
+        full_name:
+          type: string
+        email:
+          type: string
+        phone:
+          type: string
+        erased:
+          type: boolean
+        registered_at:
+          type: string
+          format: date-time
+        erased_at:
+          type: string
+          format: date-time
+
+    CheckInPatientRequest:
+      type: object
+      required: [ticket_id, patient_id]
+      properties:
+        ticket_id:
+          type: string
+          format: uuid
+        patient_id:
+          type: string
+          format: uuid
+        priority:
+          type: string
+          description: Priority tier (routine, urgent, emergency). Defaults to routine when omitted.
+
+    QueueTicketResponse:
+      type: object
+      required: [ticket_id, patient_id, sequence_number, priority, status, reason]
+      properties:
+        ticket_id:
+          type: string
+          format: uuid
+        patient_id:
+          type: string
+          format: uuid
+        sequence_number:
+          type: integer
+          format: int64
+        priority:
+          type: string
+        status:
+          type: string
+        reason:
+          type: string
+        checked_in_at:
+          type: string
+          format: date-time
+        called_at:
+          type: string
+          format: date-time
+        cancelled_at:
+          type: string
+          format: date-time
+        no_show_at:
+          type: string
+          format: date-time
+
+    QueueBoardResponse:
+      type: object
+      required: [queue_date, tickets]
+      properties:
+        queue_date:
+          type: string
+        tickets:
+          type: array
+          items:
+            $ref: '#/components/schemas/QueueTicketResponse'
+
+    ClinicianQueueEntryResponse:
+      type: object
+      required: [queue_date, ticket_id, patient_id, sequence_number, priority, checked_in_at]
+      properties:
+        queue_date:
+          type: string
+        ticket_id:
+          type: string
+          format: uuid
+        patient_id:
+          type: string
+          format: uuid
+        sequence_number:
+          type: integer
+          format: int64
+        priority:
+          type: string
+        checked_in_at:
+          type: string
+          format: date-time
+
+    ClinicianQueueResponse:
+      type: object
+      required: [queue_date, entries]
+      properties:
+        queue_date:
+          type: string
+        entries:
+          type: array
+          items:
+            $ref: '#/components/schemas/ClinicianQueueEntryResponse'
+
+    CancelTicketRequest:
+      type: object
+      required: [reason]
+      properties:
+        reason:
+          type: string
+          minLength: 1
+
+    IssueKioskCredentialRequest:
+      type: object
+      required: [credential_id, patient_id, expires_at]
+      properties:
+        credential_id:
+          type: string
+          format: uuid
+        patient_id:
+          type: string
+          format: uuid
+        expires_at:
+          type: string
+          format: date-time
+
+    IssuedKioskCredentialResponse:
+      type: object
+      required: [credential_id, patient_id, token, expires_at, issued_at]
+      properties:
+        credential_id:
+          type: string
+          format: uuid
+        patient_id:
+          type: string
+          format: uuid
+        token:
+          type: string
+        expires_at:
+          type: string
+          format: date-time
+        issued_at:
+          type: string
+          format: date-time
+
+    VerifyKioskCredentialRequest:
+      type: object
+      required: [token]
+      properties:
+        token:
+          type: string
+          minLength: 1
+
+    KioskCredentialResponse:
+      type: object
+      required: [credential_id, patient_id, status, expires_at, issued_at]
+      properties:
+        credential_id:
+          type: string
+          format: uuid
+        patient_id:
+          type: string
+          format: uuid
+        status:
+          type: string
+        expires_at:
+          type: string
+          format: date-time
+        issued_at:
+          type: string
+          format: date-time
+        verified_at:
+          type: string
+          format: date-time
+        revoked_at:
+          type: string
+          format: date-time
+
+    StartConsultationRequest:
+      type: object
+      required: [consultation_id, ticket_id, patient_id, clinician_id]
+      properties:
+        consultation_id:
+          type: string
+          format: uuid
+        ticket_id:
+          type: string
+          format: uuid
+        patient_id:
+          type: string
+          format: uuid
+        clinician_id:
+          type: string
+          format: uuid
+
+    RecordNotesRequest:
+      type: object
+      required: [notes]
+      properties:
+        notes:
+          type: string
+          minLength: 1
+
+    RecordOutcomeRequest:
+      type: object
+      required: [outcome_code, summary]
+      properties:
+        outcome_code:
+          type: string
+          minLength: 1
+        summary:
+          type: string
+          minLength: 1
+
+    ConsultationResponse:
+      type: object
+      required: [consultation_id, ticket_id, patient_id, clinician_id, status, notes, outcome_code, summary, patient_erased]
+      properties:
+        consultation_id:
+          type: string
+          format: uuid
+        ticket_id:
+          type: string
+          format: uuid
+        patient_id:
+          type: string
+          format: uuid
+        clinician_id:
+          type: string
+          format: uuid
+        status:
+          type: string
+        notes:
+          type: string
+        outcome_code:
+          type: string
+        summary:
+          type: string
+        patient_erased:
+          type: boolean
+        started_at:
+          type: string
+          format: date-time
+        completed_at:
+          type: string
+          format: date-time
+        erased_at:
+          type: string
+          format: date-time
+
+    ConsultationListResponse:
+      type: object
+      required: [consultations]
+      properties:
+        consultations:
+          type: array
+          items:
+            $ref: '#/components/schemas/ConsultationResponse'
+
+paths:
+  /healthz:
+    get:
+      operationId: healthz
+      responses:
+        '200':
+          description: Service is healthy.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthResponse'
+        default:
+          description: Error response.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /api/v1/patients:
+    post:
+      operationId: registerPatient
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegisterPatientRequest'
+      responses:
+        '201':
+          description: Patient registered.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PatientResponse'
+        default:
+          description: Error response.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /api/v1/patients/{patient_id}:
+    get:
+      operationId: getPatient
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: patient_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Patient profile (redacted when erased).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PatientResponse'
+        default:
+          description: Error response.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /api/v1/patients/{patient_id}/personal-data:
+    delete:
+      operationId: erasePatientPersonalData
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: patient_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '204':
+          description: Patient personal data erased.
+        default:
+          description: Error response.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /api/v1/clinician/queues/{queue_date}:
+    get:
+      operationId: getClinicianQueue
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: queue_date
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Prioritized waiting clinician queue (zero PII).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ClinicianQueueResponse'
+        default:
+          description: Error response.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /api/v1/queues/{queue_date}:
+    get:
+      operationId: getQueueBoard
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: queue_date
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Daily FIFO queue board.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/QueueBoardResponse'
+        default:
+          description: Error response.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /api/v1/queues/{queue_date}/check-ins:
+    post:
+      operationId: checkInPatient
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: queue_date
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CheckInPatientRequest'
+      responses:
+        '201':
+          description: Patient checked in.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/QueueBoardResponse'
+        default:
+          description: Error response.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /api/v1/queues/{queue_date}/call-next:
+    post:
+      operationId: callNextPatient
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: queue_date
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Next waiting patient called.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/QueueBoardResponse'
+        default:
+          description: Error response.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /api/v1/queues/{queue_date}/tickets/{ticket_id}/cancel:
+    post:
+      operationId: cancelTicket
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: queue_date
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: ticket_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CancelTicketRequest'
+      responses:
+        '204':
+          description: Ticket cancelled.
+        default:
+          description: Error response.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /api/v1/queues/{queue_date}/tickets/{ticket_id}/no-show:
+    post:
+      operationId: recordNoShow
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: queue_date
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: ticket_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '204':
+          description: Ticket marked no-show.
+        default:
+          description: Error response.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /api/v1/kiosk-credentials:
+    post:
+      operationId: issueKioskCredential
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/IssueKioskCredentialRequest'
+      responses:
+        '201':
+          description: Kiosk credential issued; token is returned once.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IssuedKioskCredentialResponse'
+        default:
+          description: Error response.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /api/v1/kiosk-credentials/{credential_id}:
+    get:
+      operationId: getKioskCredential
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: credential_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Kiosk credential metadata.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/KioskCredentialResponse'
+        default:
+          description: Error response.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /api/v1/kiosk-credentials/{credential_id}/verify:
+    post:
+      operationId: verifyKioskCredential
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: credential_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VerifyKioskCredentialRequest'
+      responses:
+        '204':
+          description: Kiosk credential verified.
+        default:
+          description: Error response.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /api/v1/kiosk-credentials/{credential_id}/revoke:
+    post:
+      operationId: revokeKioskCredential
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: credential_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '204':
+          description: Kiosk credential revoked.
+        default:
+          description: Error response.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /api/v1/consultations:
+    post:
+      operationId: startConsultation
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StartConsultationRequest'
+      responses:
+        '201':
+          description: Consultation started.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ConsultationResponse'
+        default:
+          description: Error response.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /api/v1/consultations/{consultation_id}:
+    get:
+      operationId: getConsultation
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: consultation_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Consultation summary (notes/summary redacted when patient erased).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ConsultationResponse'
+        default:
+          description: Error response.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /api/v1/consultations/{consultation_id}/notes:
+    post:
+      operationId: recordConsultationNotes
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: consultation_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RecordNotesRequest'
+      responses:
+        '204':
+          description: Clinical notes recorded.
+        default:
+          description: Error response.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /api/v1/consultations/{consultation_id}/outcome:
+    post:
+      operationId: recordConsultationOutcome
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: consultation_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RecordOutcomeRequest'
+      responses:
+        '204':
+          description: Consultation outcome recorded.
+        default:
+          description: Error response.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /api/v1/consultations/{consultation_id}/complete:
+    post:
+      operationId: completeConsultation
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: consultation_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '204':
+          description: Consultation completed.
+        default:
+          description: Error response.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /api/v1/patients/{patient_id}/consultations:
+    get:
+      operationId: listConsultationsByPatient
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: patient_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Consultations for a patient.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ConsultationListResponse'
+        default:
+          description: Error response.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'

@@ -1,0 +1,38 @@
+syntax = "proto3";
+
+package consultations.queries.v1;
+
+import "google/protobuf/timestamp.proto";
+
+option go_package = "github.com/example/clinic-queue/services/backend/internal/component/consultations/public/queries/v1;queriesv1";
+
+// GetConsultation fetches a single consultation summary by ID.
+message GetConsultation {
+  string consultation_id = 1;
+}
+
+// ConsultationView is the read model for a consultation (notes/summary redacted after erasure).
+message ConsultationView {
+  string consultation_id = 1;
+  string ticket_id = 2;
+  string patient_id = 3;
+  string clinician_id = 4;
+  string status = 5;
+  string notes = 6;
+  string outcome_code = 7;
+  string summary = 8;
+  bool patient_erased = 9;
+  google.protobuf.Timestamp started_at = 10;
+  google.protobuf.Timestamp completed_at = 11;
+  google.protobuf.Timestamp erased_at = 12;
+}
+
+// ListConsultationsByPatient lists all consultations for a patient_id.
+message ListConsultationsByPatient {
+  string patient_id = 1;
+}
+
+// ConsultationListView holds consultations belonging to a patient.
+message ConsultationListView {
+  repeated ConsultationView consultations = 1;
+}

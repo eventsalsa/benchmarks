@@ -1,0 +1,95 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+env:
+  GOTOOLCHAIN: local
+
+jobs:
+  backend:
+    name: Backend Checks
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: services/backend
+    steps:
+      - name: Checkout
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          fetch-depth: 0
+
+      - name: Set up Go
+        uses: actions/setup-go@44694675825211faa026b3c33043df3e48a5fa00 # v6.0.0
+        with:
+          go-version-file: services/backend/go.mod
+          cache-dependency-path: services/backend/go.sum
+
+      - name: Format check
+        run: test -z "$(gofmt -l .)"
+
+      - name: Vet
+        run: go vet ./...
+
+      - name: Build
+        run: go build ./...
+
+      - name: Unit tests
+        run: go test -race -count=1 ./...
+
+      - name: golangci-lint
+        uses: golangci/golangci-lint-action@db582008a42febd596419635a5abc9d9815daa9c # v9.2.1
+        with:
+          working-directory: services/backend
+          version: latest
+
+      - name: Architecture lint (go-arch-lint)
+        run: |
+          go install github.com/fe3dback/go-arch-lint@latest
+          go-arch-lint check
+
+      - name: Security checks (gosec & govulncheck)
+        run: |
+          go install github.com/securego/gosec/v2/cmd/gosec@latest
+          go install golang.org/x/vuln/cmd/govulncheck@latest
+          gosec -exclude-generated ./...
+          govulncheck ./...
+
+  contracts:
+    name: Contracts & Specs
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          fetch-depth: 0
+
+      - name: Set up Go
+        uses: actions/setup-go@44694675825211faa026b3c33043df3e48a5fa00 # v6.0.0
+        with:
+          go-version-file: services/backend/go.mod
+          cache-dependency-path: services/backend/go.sum
+
+      - name: Buf lint (when .proto files exist)
+        run: |
+          if find contracts/protos -name '*.proto' | grep -q .; then
+            go -C services/backend tool buf lint ../../contracts/protos
+          else
+            echo "No .proto files found; skipping buf lint."
+          fi
+
+      - name: Eventsalsa spec & event checks (when specs/ exists)
+        run: |
+          if [ -d specs ]; then
+            go install eventsalsa.dev/cmd/eventsalsa@latest
+            eventsalsa check-specs -dir .
+            eventsalsa check-events -dir .
+          else
+            echo "No specs/ directory yet; skipping spec checks."
+          fi

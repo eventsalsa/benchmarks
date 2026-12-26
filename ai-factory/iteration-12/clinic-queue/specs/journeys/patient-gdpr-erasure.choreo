@@ -1,0 +1,12 @@
+scenario "patient-gdpr-erasure-cross-context" {
+  step reception.RegisterPatient by Receptionist
+  step reception.CheckInPatient by Receptionist
+  step reception.CallNextPatient by Receptionist
+  step reception.IssueKioskCredential by Receptionist
+  step consultations.StartConsultation by Clinician
+  step consultations.RecordConsultationNotes by Clinician
+  step reception.ErasePatientPersonalData by Receptionist {
+    reception.KioskErasurePolicy when "patient has active kiosk credential"
+    consultations.PatientErasurePolicy when "patient has consultations"
+  }
+}

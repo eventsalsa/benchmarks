@@ -1,0 +1,85 @@
+syntax = "proto3";
+
+package reception.queries.v1;
+
+import "google/protobuf/timestamp.proto";
+
+option go_package = "github.com/example/clinic-queue/services/backend/internal/component/reception/public/queries/v1;queriesv1";
+
+// GetPatient fetches a patient profile view by patient_id.
+message GetPatient {
+  string patient_id = 1;
+}
+
+// PatientView is the read model for a patient (redacted after erasure).
+message PatientView {
+  string patient_id = 1;
+  string full_name = 2;
+  optional string email = 3;
+  optional string phone = 4;
+  bool erased = 5;
+  google.protobuf.Timestamp registered_at = 6;
+  google.protobuf.Timestamp erased_at = 7;
+}
+
+// GetQueueBoard fetches the FIFO queue board for a queue_date (YYYY-MM-DD).
+message GetQueueBoard {
+  string queue_date = 1;
+}
+
+// QueueTicketView is a single ticket entry on the daily queue board.
+message QueueTicketView {
+  string ticket_id = 1;
+  string patient_id = 2;
+  int64 sequence_number = 3;
+  string status = 4;
+  string reason = 5;
+  google.protobuf.Timestamp checked_in_at = 6;
+  google.protobuf.Timestamp called_at = 7;
+  google.protobuf.Timestamp cancelled_at = 8;
+  google.protobuf.Timestamp no_show_at = 9;
+  string priority = 10;
+}
+
+// QueueBoardView represents all tickets for a given queue date ordered by sequence_number.
+message QueueBoardView {
+  string queue_date = 1;
+  repeated QueueTicketView tickets = 2;
+}
+
+// GetClinicianQueue fetches the prioritized waiting queue view for a queue_date (YYYY-MM-DD).
+message GetClinicianQueue {
+  string queue_date = 1;
+}
+
+// ClinicianQueueEntry is a zero-PII waiting entry in the clinician queue view.
+message ClinicianQueueEntry {
+  string queue_date = 1;
+  string ticket_id = 2;
+  string patient_id = 3;
+  int64 sequence_number = 4;
+  string priority = 5;
+  google.protobuf.Timestamp checked_in_at = 6;
+}
+
+// ClinicianQueueView represents currently waiting tickets ordered by priority tier then FIFO sequence_number.
+message ClinicianQueueView {
+  string queue_date = 1;
+  repeated ClinicianQueueEntry entries = 2;
+}
+
+// GetKioskCredential fetches the metadata view for a kiosk credential.
+message GetKioskCredential {
+  string credential_id = 1;
+}
+
+// KioskCredentialView holds non-secret metadata for a kiosk credential.
+message KioskCredentialView {
+  string credential_id = 1;
+  string patient_id = 2;
+  string status = 3;
+  google.protobuf.Timestamp expires_at = 4;
+  google.protobuf.Timestamp issued_at = 5;
+  google.protobuf.Timestamp verified_at = 6;
+  google.protobuf.Timestamp revoked_at = 7;
+}

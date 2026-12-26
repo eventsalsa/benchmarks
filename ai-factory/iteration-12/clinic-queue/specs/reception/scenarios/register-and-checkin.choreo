@@ -1,0 +1,10 @@
+scenario "register-and-checkin" {
+  step reception.RegisterPatient by Receptionist
+  step reception.CheckInPatient by Receptionist
+}
+
+scenario "duplicate-checkin-rejected" {
+  step reception.RegisterPatient by Receptionist
+  step reception.CheckInPatient by Receptionist
+  step reception.CheckInPatient by Receptionist -> rejected
+}
