@@ -1,0 +1,11 @@
+scenario "follow-up-schedule-and-cancel" {
+  step reception.RegisterPatient by ReceptionStaff
+  step reception.ScheduleFollowUp by ReceptionStaff
+  step reception.CancelFollowUp by ReceptionStaff
+}
+
+scenario "follow-up-erased-patient-rejected" {
+  step reception.RegisterPatient by ReceptionStaff
+  step reception.ErasePatient by PrivacyOfficer
+  step reception.ScheduleFollowUp by ReceptionStaff -> rejected
+}

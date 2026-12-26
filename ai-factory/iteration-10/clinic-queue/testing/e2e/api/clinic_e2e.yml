@@ -1,0 +1,325 @@
+name: Clinic Reception & Consultation E2E API Suite
+vars:
+  base_url: "http://127.0.0.1:18180"
+  reception_token: "e2e-reception-token"
+  privacy_token: "e2e-privacy-token"
+  clinician_token: "e2e-clinician-token"
+  patient_id: "11111111-1111-4111-8111-111111111101"
+  patient_id_reuse: "11111111-1111-4111-8111-111111111102"
+  entry_id: "22222222-2222-4222-8222-222222222201"
+  cancel_entry_id: "22222222-2222-4222-8222-222222222202"
+  noshow_entry_id: "22222222-2222-4222-8222-222222222203"
+  kiosk_id: "44444444-4444-4444-8444-444444444401"
+  kiosk_secret_v1: "kiosk-e2e-secret-v1"
+  kiosk_secret_v2: "kiosk-e2e-secret-v2"
+  patient_email: "alice.e2e@clinic.example"
+  follow_up_id: "66666666-6666-4666-8666-666666666601"
+  follow_up_after_erase_id: "66666666-6666-4666-8666-666666666602"
+
+testcases:
+  - name: health check
+    steps:
+      - type: http
+        method: GET
+        url: "{{.base_url}}/healthz"
+        assertions:
+          - result.statuscode ShouldEqual 200
+          - result.bodyjson.status ShouldEqual ok
+
+  - name: auth rejects missing and wrong-role tokens
+    steps:
+      - type: http
+        method: POST
+        url: "{{.base_url}}/api/v1/patients"
+        body: |
+          {"patient_id":"{{.patient_id}}","full_name":"Unauth","email":"u@clinic.example","phone":"1","date_of_birth":"1990-01-01"}
+        assertions:
+          - result.statuscode ShouldEqual 401
+      - type: http
+        method: POST
+        url: "{{.base_url}}/api/v1/patients/{{.patient_id}}/erase"
+        headers:
+          Authorization: "Bearer {{.reception_token}}"
+          Content-Type: "application/json"
+        body: |
+          {"reason":"unauthorized role"}
+        assertions:
+          - result.statuscode ShouldEqual 403
+
+  - name: register patient and verify read
+    steps:
+      - type: http
+        method: POST
+        url: "{{.base_url}}/api/v1/patients"
+        headers:
+          Authorization: "Bearer {{.reception_token}}"
+          Content-Type: "application/json"
+        body: |
+          {"patient_id":"{{.patient_id}}","full_name":"Alice E2E","email":"{{.patient_email}}","phone":"+33600001111","date_of_birth":"1990-06-15"}
+        assertions:
+          - result.statuscode ShouldEqual 201
+      - type: http
+        method: GET
+        url: "{{.base_url}}/api/v1/patients/{{.patient_id}}"
+        headers:
+          Authorization: "Bearer {{.reception_token}}"
+        assertions:
+          - result.statuscode ShouldEqual 200
+          - result.bodyjson.full_name ShouldEqual "Alice E2E"
+          - result.bodyjson.email ShouldEqual "{{.patient_email}}"
+          - result.bodyjson.erased ShouldEqual false
+
+  - name: issue rotate and revoke kiosk credential
+    steps:
+      - type: http
+        method: POST
+        url: "{{.base_url}}/api/v1/kiosks/credentials"
+        headers:
+          Authorization: "Bearer {{.reception_token}}"
+          Content-Type: "application/json"
+        body: |
+          {"credential_id":"{{.kiosk_id}}","kiosk_label":"Lobby-E2E","secret_material":"{{.kiosk_secret_v1}}"}
+        assertions:
+          - result.statuscode ShouldEqual 201
+      - type: http
+        method: POST
+        url: "{{.base_url}}/api/v1/queue"
+        headers:
+          Authorization: "Bearer {{.kiosk_secret_v1}}"
+          Content-Type: "application/json"
+        body: |
+          {"entry_id":"{{.entry_id}}","patient_id":"{{.patient_id}}","queue_number":"A01","triage_reason":"Persistent cough","priority":"urgent"}
+        assertions:
+          - result.statuscode ShouldEqual 201
+      - type: http
+        method: POST
+        url: "{{.base_url}}/api/v1/kiosks/credentials/{{.kiosk_id}}/rotate"
+        headers:
+          Authorization: "Bearer {{.reception_token}}"
+          Content-Type: "application/json"
+        body: |
+          {"secret_material":"{{.kiosk_secret_v2}}"}
+        assertions:
+          - result.statuscode ShouldEqual 200
+      - type: http
+        method: POST
+        url: "{{.base_url}}/api/v1/queue"
+        headers:
+          Authorization: "Bearer {{.kiosk_secret_v1}}"
+          Content-Type: "application/json"
+        body: |
+          {"entry_id":"{{.cancel_entry_id}}","patient_id":"{{.patient_id}}","queue_number":"A02","triage_reason":"Old token","priority":"normal"}
+        assertions:
+          - result.statuscode ShouldEqual 401
+      - type: http
+        method: POST
+        url: "{{.base_url}}/api/v1/queue"
+        headers:
+          Authorization: "Bearer {{.kiosk_secret_v2}}"
+          Content-Type: "application/json"
+        body: |
+          {"entry_id":"{{.cancel_entry_id}}","patient_id":"{{.patient_id}}","queue_number":"A02","triage_reason":"Rotated token check-in","priority":"normal"}
+        assertions:
+          - result.statuscode ShouldEqual 201
+      - type: http
+        method: POST
+        url: "{{.base_url}}/api/v1/kiosks/credentials/{{.kiosk_id}}/revoke"
+        headers:
+          Authorization: "Bearer {{.reception_token}}"
+          Content-Type: "application/json"
+        body: |
+          {"reason":"end of test"}
+        assertions:
+          - result.statuscode ShouldEqual 200
+      - type: http
+        method: POST
+        url: "{{.base_url}}/api/v1/queue"
+        headers:
+          Authorization: "Bearer {{.kiosk_secret_v2}}"
+          Content-Type: "application/json"
+        body: |
+          {"entry_id":"{{.noshow_entry_id}}","patient_id":"{{.patient_id}}","queue_number":"A03","triage_reason":"Revoked token","priority":"normal"}
+        assertions:
+          - result.statuscode ShouldEqual 401
+
+  - name: queue cancel and no-show flows
+    steps:
+      - type: http
+        method: POST
+        url: "{{.base_url}}/api/v1/queue/{{.cancel_entry_id}}/cancel"
+        headers:
+          Authorization: "Bearer {{.reception_token}}"
+          Content-Type: "application/json"
+        body: |
+          {"reason":"patient left"}
+        assertions:
+          - result.statuscode ShouldEqual 200
+      - type: http
+        method: POST
+        url: "{{.base_url}}/api/v1/queue"
+        headers:
+          Authorization: "Bearer {{.reception_token}}"
+          Content-Type: "application/json"
+        body: |
+          {"entry_id":"{{.noshow_entry_id}}","patient_id":"{{.patient_id}}","queue_number":"A03","triage_reason":"Checkup","priority":"normal"}
+        assertions:
+          - result.statuscode ShouldEqual 201
+      - type: http
+        method: POST
+        url: "{{.base_url}}/api/v1/queue/{{.noshow_entry_id}}/call"
+        headers:
+          Authorization: "Bearer {{.reception_token}}"
+          Content-Type: "application/json"
+        body: |
+          {"room":"Room 3"}
+        assertions:
+          - result.statuscode ShouldEqual 200
+      - type: http
+        method: POST
+        url: "{{.base_url}}/api/v1/queue/{{.noshow_entry_id}}/no-show"
+        headers:
+          Authorization: "Bearer {{.reception_token}}"
+          Content-Type: "application/json"
+        assertions:
+          - result.statuscode ShouldEqual 200
+
+  - name: end-to-end call to consultation over NATS JetStream and auto-complete queue
+    steps:
+      - type: http
+        method: POST
+        url: "{{.base_url}}/api/v1/queue/{{.entry_id}}/call"
+        headers:
+          Authorization: "Bearer {{.reception_token}}"
+          Content-Type: "application/json"
+        body: |
+          {"room":"Room 1"}
+        assertions:
+          - result.statuscode ShouldEqual 200
+      - type: http
+        method: GET
+        url: "{{.base_url}}/api/v1/consultations?entry_id={{.entry_id}}"
+        headers:
+          Authorization: "Bearer {{.clinician_token}}"
+        retry: 20
+        delay: 1
+        assertions:
+          - result.statuscode ShouldEqual 200
+          - result.bodyjson.bodyjson0.status ShouldEqual "open"
+          - result.bodyjson.bodyjson0.triage_reason ShouldEqual "Persistent cough"
+        vars:
+          consultation_id:
+            from: result.bodyjson.bodyjson0.consultation_id
+      - type: http
+        method: POST
+        url: "{{.base_url}}/api/v1/consultations/{{.consultation_id}}/record"
+        headers:
+          Authorization: "Bearer {{.clinician_token}}"
+          Content-Type: "application/json"
+        body: |
+          {"clinician_id":"dr-e2e","clinical_notes":"Clear lungs","diagnosis_summary":"Mild bronchitis"}
+        assertions:
+          - result.statuscode ShouldEqual 200
+      - type: http
+        method: GET
+        url: "{{.base_url}}/api/v1/queue/{{.entry_id}}"
+        headers:
+          Authorization: "Bearer {{.reception_token}}"
+        retry: 20
+        delay: 1
+        assertions:
+          - result.statuscode ShouldEqual 200
+          - result.bodyjson.status ShouldEqual "completed"
+
+  - name: GDPR erasure propagates across both contexts and frees email for reuse
+    steps:
+      - type: http
+        method: POST
+        url: "{{.base_url}}/api/v1/patients/{{.patient_id}}/erase"
+        headers:
+          Authorization: "Bearer {{.privacy_token}}"
+          Content-Type: "application/json"
+        body: |
+          {"reason":"gdpr_e2e_erasure"}
+        assertions:
+          - result.statuscode ShouldEqual 202
+      - type: http
+        method: GET
+        url: "{{.base_url}}/api/v1/patients/{{.patient_id}}"
+        headers:
+          Authorization: "Bearer {{.reception_token}}"
+        assertions:
+          - result.statuscode ShouldEqual 200
+          - result.bodyjson.erased ShouldEqual true
+          - result.bodyjson.full_name ShouldEqual ""
+          - result.bodyjson.email ShouldEqual ""
+      - type: http
+        method: GET
+        url: "{{.base_url}}/api/v1/consultations?patient_id={{.patient_id}}"
+        headers:
+          Authorization: "Bearer {{.clinician_token}}"
+        retry: 20
+        delay: 1
+        assertions:
+          - result.statuscode ShouldEqual 200
+          - result.bodyjson.bodyjson0.status ShouldEqual "erased"
+          - result.bodyjson.bodyjson0.clinical_notes ShouldEqual ""
+          - result.bodyjson.bodyjson0.triage_reason ShouldEqual ""
+      - type: http
+        method: POST
+        url: "{{.base_url}}/api/v1/patients"
+        headers:
+          Authorization: "Bearer {{.reception_token}}"
+          Content-Type: "application/json"
+        body: |
+          {"patient_id":"{{.patient_id_reuse}}","full_name":"Alice Returning","email":"{{.patient_email}}","phone":"+33600009999","date_of_birth":"1990-06-15"}
+        assertions:
+          - result.statuscode ShouldEqual 201
+
+  - name: follow-up scheduling cancellation and erased-patient protection
+    steps:
+      - type: http
+        method: POST
+        url: "{{.base_url}}/api/v1/follow-ups"
+        headers:
+          Authorization: "Bearer {{.reception_token}}"
+          Content-Type: "application/json"
+        body: |
+          {"follow_up_id":"{{.follow_up_id}}","patient_id":"{{.patient_id_reuse}}","scheduled_for":"2027-02-01T10:00:00Z","reason":"Post-visit follow-up"}
+        assertions:
+          - result.statuscode ShouldEqual 201
+      - type: http
+        method: GET
+        url: "{{.base_url}}/api/v1/follow-ups/{{.follow_up_id}}"
+        headers:
+          Authorization: "Bearer {{.reception_token}}"
+        assertions:
+          - result.statuscode ShouldEqual 200
+          - result.bodyjson.reason ShouldEqual "Post-visit follow-up"
+          - result.bodyjson.status ShouldEqual "scheduled"
+      - type: http
+        method: GET
+        url: "{{.base_url}}/api/v1/follow-ups?patient_id={{.patient_id_reuse}}"
+        headers:
+          Authorization: "Bearer {{.clinician_token}}"
+        assertions:
+          - result.statuscode ShouldEqual 403
+      - type: http
+        method: POST
+        url: "{{.base_url}}/api/v1/follow-ups/{{.follow_up_id}}/cancel"
+        headers:
+          Authorization: "Bearer {{.reception_token}}"
+          Content-Type: "application/json"
+        body: |
+          {"reason":"rescheduled"}
+        assertions:
+          - result.statuscode ShouldEqual 200
+      - type: http
+        method: POST
+        url: "{{.base_url}}/api/v1/follow-ups"
+        headers:
+          Authorization: "Bearer {{.reception_token}}"
+          Content-Type: "application/json"
+        body: |
+          {"follow_up_id":"{{.follow_up_after_erase_id}}","patient_id":"{{.patient_id}}","scheduled_for":"2027-02-01T10:00:00Z","reason":"Should be rejected"}
+        assertions:
+          - result.statuscode ShouldEqual 410

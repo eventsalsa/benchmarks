@@ -1,0 +1,25 @@
+scenario "queue-cancel-waiting" {
+  step reception.RegisterPatient by ReceptionStaff
+  step reception.CheckInPatient by ReceptionStaff
+  step reception.CancelQueueEntry by ReceptionStaff
+}
+
+scenario "queue-no-show-after-call" {
+  step reception.RegisterPatient by ReceptionStaff
+  step reception.CheckInPatient by ReceptionStaff
+  step reception.CallPatient by ReceptionStaff
+  step reception.MarkNoShow by ReceptionStaff
+}
+
+scenario "queue-call-invalid-state" {
+  step reception.RegisterPatient by ReceptionStaff
+  step reception.CheckInPatient by ReceptionStaff
+  step reception.CancelQueueEntry by ReceptionStaff
+  step reception.CallPatient by ReceptionStaff -> rejected
+}
+
+scenario "kiosk-self-check-in" {
+  step reception.RegisterPatient by ReceptionStaff
+  step reception.IssueKioskCredential by ReceptionStaff
+  step reception.CheckInPatient by KioskDevice
+}

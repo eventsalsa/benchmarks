@@ -1,0 +1,79 @@
+version: 3
+allow:
+  depOnAnyVendor: false
+excludeFiles:
+  - _test\.go$
+
+components:
+  reception/domain:
+    in: internal/component/reception/domain/**
+  reception/public:
+    in: internal/component/reception/public/**
+  reception/infra:
+    in: internal/component/reception/infra/**
+  consultation/domain:
+    in: internal/component/consultation/domain/**
+  consultation/public:
+    in: internal/component/consultation/public/**
+  consultation/infra:
+    in: internal/component/consultation/infra/**
+  migrations:
+    in: migrations/**
+  delivery:
+    in: internal/delivery/**
+  bootstrap:
+    in: internal/bootstrap/**
+  entrypoints:
+    in: cmd/**
+
+deps:
+  reception/domain:
+    mayDependOn:
+      - reception/domain
+  consultation/domain:
+    mayDependOn:
+      - consultation/domain
+  reception/public:
+    anyVendorDeps: true
+  consultation/public:
+    anyVendorDeps: true
+  reception/infra:
+    mayDependOn:
+      - reception/infra
+      - reception/domain
+      - reception/public
+      - consultation/public
+    anyVendorDeps: true
+  consultation/infra:
+    mayDependOn:
+      - consultation/infra
+      - consultation/domain
+      - consultation/public
+      - reception/public
+    anyVendorDeps: true
+  migrations:
+    anyVendorDeps: true
+  delivery:
+    mayDependOn:
+      - delivery
+      - reception/public
+      - consultation/public
+    anyVendorDeps: true
+  bootstrap:
+    mayDependOn:
+      - migrations
+      - delivery
+      - reception/domain
+      - reception/public
+      - reception/infra
+      - consultation/domain
+      - consultation/public
+      - consultation/infra
+    anyVendorDeps: true
+  entrypoints:
+    mayDependOn:
+      - bootstrap
+      - delivery
+      - reception/public
+      - consultation/public
+    anyVendorDeps: true

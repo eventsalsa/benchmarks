@@ -1,0 +1,3 @@
+scenario "record-consultation-rejected-before-open" {
+  step consultation.RecordConsultation by Clinician -> rejected
+}

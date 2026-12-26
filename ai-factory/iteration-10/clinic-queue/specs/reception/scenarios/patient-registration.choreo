@@ -1,0 +1,12 @@
+scenario "register-patient-happy" {
+  step reception.RegisterPatient by ReceptionStaff
+}
+
+scenario "register-patient-invalid" {
+  step reception.RegisterPatient by ReceptionStaff -> rejected
+}
+
+scenario "register-patient-duplicate-email" {
+  step reception.RegisterPatient by ReceptionStaff
+  step reception.RegisterPatient by ReceptionStaff -> rejected
+}
