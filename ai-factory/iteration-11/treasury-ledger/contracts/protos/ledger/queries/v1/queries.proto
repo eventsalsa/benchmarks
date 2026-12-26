@@ -1,0 +1,50 @@
+syntax = "proto3";
+
+package ledger.queries.v1;
+
+option go_package = "github.com/example/treasury-ledger/services/backend/internal/component/ledger/public/queries/v1;queriesv1";
+
+import "google/protobuf/timestamp.proto";
+
+message AccountView {
+  string account_id = 1;
+  string code = 2;
+  string name = 3;
+  string account_type = 4;
+  string currency = 5;
+  int64 balance_cents = 6;
+  google.protobuf.Timestamp opened_at = 7;
+}
+
+message LedgerEntryView {
+  string entry_id = 1;
+  string transfer_id = 2;
+  string debit_account_id = 3;
+  string credit_account_id = 4;
+  int64 amount_cents = 5;
+  string currency = 6;
+  string provider_reference = 7;
+  google.protobuf.Timestamp posted_at = 8;
+}
+
+message GetAccount {
+  string account_id = 1;
+}
+
+message ListAccounts {
+  int32 limit = 1;
+}
+
+message ListAccountsResponse {
+  repeated AccountView accounts = 1;
+}
+
+message ListLedgerEntries {
+  string transfer_id = 1;
+  string account_id = 2;
+  int32 limit = 3;
+}
+
+message ListLedgerEntriesResponse {
+  repeated LedgerEntryView entries = 1;
+}
