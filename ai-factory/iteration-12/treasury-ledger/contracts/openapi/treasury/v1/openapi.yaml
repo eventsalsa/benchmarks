@@ -1,0 +1,422 @@
+openapi: 3.0.3
+info:
+  title: Treasury Ledger API
+  version: 1.0.0
+  description: REST API for treasury accounts, transfers, double-entry ledger queries, and signed payment-provider webhooks.
+
+paths:
+  /healthz:
+    get:
+      operationId: getHealth
+      responses:
+        "200":
+          description: Service is healthy
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthResponse"
+
+  /v1/accounts:
+    post:
+      operationId: openAccount
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/OpenAccountRequest"
+      responses:
+        "201":
+          description: Account opened
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AccountBalanceResponse"
+        default:
+          description: Error response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+    get:
+      operationId: listAccounts
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Account balances
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AccountListResponse"
+        default:
+          description: Error response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /v1/accounts/{accountId}:
+    get:
+      operationId: getAccount
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: accountId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Account balance
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AccountBalanceResponse"
+        default:
+          description: Error response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /v1/accounts/{accountId}/entries:
+    get:
+      operationId: listAccountEntries
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: accountId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Ledger entry legs for the account
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LedgerEntryListResponse"
+        default:
+          description: Error response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /v1/entries:
+    get:
+      operationId: listEntries
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: All ledger entry legs
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LedgerEntryListResponse"
+        default:
+          description: Error response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /v1/transfers:
+    post:
+      operationId: initiateTransfer
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/InitiateTransferRequest"
+      responses:
+        "201":
+          description: Transfer initiated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TransferResponse"
+        default:
+          description: Error response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+    get:
+      operationId: listTransfers
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Transfers list
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TransferListResponse"
+        default:
+          description: Error response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /v1/transfers/{transferId}:
+    get:
+      operationId: getTransfer
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: transferId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Transfer view
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TransferResponse"
+        default:
+          description: Error response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /v1/webhooks/payment-provider:
+    post:
+      operationId: handlePaymentWebhook
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PaymentWebhookRequest"
+      responses:
+        "200":
+          description: Callback processed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WebhookAckResponse"
+        default:
+          description: Error response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+
+  schemas:
+    HealthResponse:
+      type: object
+      required: [status]
+      properties:
+        status:
+          type: string
+
+    ErrorResponse:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: string
+
+    WebhookAckResponse:
+      type: object
+      required: [status]
+      properties:
+        status:
+          type: string
+
+    OpenAccountRequest:
+      type: object
+      required: [owner_name, currency, account_number, routing_number]
+      properties:
+        account_id:
+          type: string
+          format: uuid
+        owner_name:
+          type: string
+        currency:
+          type: string
+        account_number:
+          type: string
+        routing_number:
+          type: string
+
+    AccountBalanceResponse:
+      type: object
+      required: [account_id, owner_name, currency, account_last4, balance_cents, opened_at]
+      properties:
+        account_id:
+          type: string
+          format: uuid
+        owner_name:
+          type: string
+        currency:
+          type: string
+        account_last4:
+          type: string
+        balance_cents:
+          type: integer
+          format: int64
+        opened_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+
+    AccountListResponse:
+      type: object
+      required: [accounts]
+      properties:
+        accounts:
+          type: array
+          items:
+            $ref: "#/components/schemas/AccountBalanceResponse"
+
+    LedgerEntryLegResponse:
+      type: object
+      required: [entry_id, transfer_id, account_id, direction, amount_cents, currency, posted_at]
+      properties:
+        entry_id:
+          type: string
+          format: uuid
+        transfer_id:
+          type: string
+          format: uuid
+        account_id:
+          type: string
+          format: uuid
+        direction:
+          type: string
+          enum: [debit, credit]
+        amount_cents:
+          type: integer
+          format: int64
+        currency:
+          type: string
+        posted_at:
+          type: string
+          format: date-time
+
+    LedgerEntryListResponse:
+      type: object
+      required: [entries]
+      properties:
+        entries:
+          type: array
+          items:
+            $ref: "#/components/schemas/LedgerEntryLegResponse"
+
+    InitiateTransferRequest:
+      type: object
+      required: [source_account_id, destination_account_id, amount_cents, currency, account_number, routing_number, external_reference]
+      properties:
+        transfer_id:
+          type: string
+          format: uuid
+        source_account_id:
+          type: string
+          format: uuid
+        destination_account_id:
+          type: string
+          format: uuid
+        amount_cents:
+          type: integer
+          format: int64
+        currency:
+          type: string
+        account_number:
+          type: string
+        routing_number:
+          type: string
+        external_reference:
+          type: string
+
+    TransferResponse:
+      type: object
+      required: [transfer_id, source_account_id, destination_account_id, amount_cents, currency, account_last4, external_reference, status, initiated_at]
+      properties:
+        transfer_id:
+          type: string
+          format: uuid
+        source_account_id:
+          type: string
+          format: uuid
+        destination_account_id:
+          type: string
+          format: uuid
+        amount_cents:
+          type: integer
+          format: int64
+        currency:
+          type: string
+        account_last4:
+          type: string
+        external_reference:
+          type: string
+        status:
+          type: string
+          enum: [pending, settled, failed]
+        provider_event_id:
+          type: string
+        failure_reason:
+          type: string
+        initiated_at:
+          type: string
+          format: date-time
+        settled_at:
+          type: string
+          format: date-time
+        failed_at:
+          type: string
+          format: date-time
+
+    TransferListResponse:
+      type: object
+      required: [transfers]
+      properties:
+        transfers:
+          type: array
+          items:
+            $ref: "#/components/schemas/TransferResponse"
+
+    PaymentWebhookRequest:
+      type: object
+      required: [transfer_id, provider_event_id, status]
+      properties:
+        transfer_id:
+          type: string
+          format: uuid
+        provider_event_id:
+          type: string
+        status:
+          type: string
+          enum: [settled, failed]
+        reason:
+          type: string
+        occurred_at:
+          type: string
+          format: date-time

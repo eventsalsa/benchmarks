@@ -1,0 +1,5 @@
+scenario "transfer-settlement-journey" {
+  step ledger.OpenAccount by TreasuryOperator
+  step transfers.InitiateTransfer by TreasuryOperator
+  step transfers.RecordSettlement from PaymentProvider
+}

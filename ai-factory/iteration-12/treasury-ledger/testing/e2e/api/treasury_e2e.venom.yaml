@@ -1,0 +1,268 @@
+name: Treasury Ledger Full E2E API Suite
+vars:
+  base_url: "http://127.0.0.1:18500"
+  auth_token: "e2e-operator-token"
+  webhook_secret: "e2e-webhook-secret"
+  canary_account: "8877665544331234"
+  canary_routing: "021000021888"
+  src_account_id: "11111111-1111-4111-8111-111111111101"
+  dst_account_id: "11111111-1111-4111-8111-111111111102"
+  eur_account_id: "11111111-1111-4111-8111-111111111103"
+  settled_transfer_id: "22222222-2222-4222-8222-222222222201"
+  failed_transfer_id: "22222222-2222-4222-8222-222222222202"
+  unknown_transfer_id: "22222222-2222-4222-8222-222222222299"
+
+testcases:
+  - name: healthz is public
+    steps:
+      - type: http
+        method: GET
+        url: "{{.base_url}}/healthz"
+        assertions:
+          - result.statuscode ShouldEqual 200
+          - result.bodyjson.status ShouldEqual ok
+
+  - name: operator endpoints reject missing auth
+    steps:
+      - type: http
+        method: GET
+        url: "{{.base_url}}/v1/accounts"
+        assertions:
+          - result.statuscode ShouldEqual 401
+      - type: http
+        method: GET
+        url: "{{.base_url}}/v1/transfers"
+        assertions:
+          - result.statuscode ShouldEqual 401
+
+  - name: webhook rejects missing and invalid signatures
+    steps:
+      - type: http
+        method: POST
+        url: "{{.base_url}}/v1/webhooks/payment-provider"
+        headers:
+          Content-Type: application/json
+        body: '{"transfer_id":"{{.settled_transfer_id}}","provider_event_id":"ev-bad","status":"settled"}'
+        assertions:
+          - result.statuscode ShouldEqual 401
+      - type: http
+        method: POST
+        url: "{{.base_url}}/v1/webhooks/payment-provider"
+        headers:
+          Content-Type: application/json
+          X-Timestamp: "1700000000"
+          X-Signature: "deadbeef"
+        body: '{"transfer_id":"{{.settled_transfer_id}}","provider_event_id":"ev-bad","status":"settled"}'
+        assertions:
+          - result.statuscode ShouldEqual 401
+
+  - name: open treasury accounts with masked responses
+    steps:
+      - type: http
+        method: POST
+        url: "{{.base_url}}/v1/accounts"
+        headers:
+          Authorization: "Bearer {{.auth_token}}"
+          Content-Type: application/json
+        body: '{"account_id":"{{.src_account_id}}","owner_name":"Source Co","currency":"USD","account_number":"{{.canary_account}}","routing_number":"{{.canary_routing}}"}'
+        assertions:
+          - result.statuscode ShouldEqual 201
+          - result.bodyjson.account_last4 ShouldEqual "****1234"
+          - result.body ShouldNotContainSubstring "{{.canary_account}}"
+          - result.body ShouldNotContainSubstring "{{.canary_routing}}"
+      - type: http
+        method: POST
+        url: "{{.base_url}}/v1/accounts"
+        headers:
+          Authorization: "Bearer {{.auth_token}}"
+          Content-Type: application/json
+        body: '{"account_id":"{{.dst_account_id}}","owner_name":"Dest Co","currency":"USD","account_number":"{{.canary_account}}","routing_number":"{{.canary_routing}}"}'
+        assertions:
+          - result.statuscode ShouldEqual 201
+          - result.bodyjson.account_last4 ShouldEqual "****1234"
+      - type: http
+        method: POST
+        url: "{{.base_url}}/v1/accounts"
+        headers:
+          Authorization: "Bearer {{.auth_token}}"
+          Content-Type: application/json
+        body: '{"account_id":"{{.eur_account_id}}","owner_name":"Euro Co","currency":"EUR","account_number":"{{.canary_account}}","routing_number":"{{.canary_routing}}"}'
+        assertions:
+          - result.statuscode ShouldEqual 201
+
+  - name: transfer validation rejects invalid requests
+    steps:
+      - type: http
+        method: POST
+        url: "{{.base_url}}/v1/transfers"
+        headers:
+          Authorization: "Bearer {{.auth_token}}"
+          Content-Type: application/json
+        body: '{"source_account_id":"{{.src_account_id}}","destination_account_id":"{{.dst_account_id}}","amount_cents":-500,"currency":"USD","account_number":"{{.canary_account}}","routing_number":"{{.canary_routing}}","external_reference":"bad-neg"}'
+        assertions:
+          - result.statuscode ShouldEqual 400
+      - type: http
+        method: POST
+        url: "{{.base_url}}/v1/transfers"
+        headers:
+          Authorization: "Bearer {{.auth_token}}"
+          Content-Type: application/json
+        body: '{"source_account_id":"{{.src_account_id}}","destination_account_id":"{{.src_account_id}}","amount_cents":500,"currency":"USD","account_number":"{{.canary_account}}","routing_number":"{{.canary_routing}}","external_reference":"bad-same"}'
+        assertions:
+          - result.statuscode ShouldEqual 400
+      - type: http
+        method: POST
+        url: "{{.base_url}}/v1/transfers"
+        headers:
+          Authorization: "Bearer {{.auth_token}}"
+          Content-Type: application/json
+        body: '{"source_account_id":"{{.src_account_id}}","destination_account_id":"{{.eur_account_id}}","amount_cents":500,"currency":"USD","account_number":"{{.canary_account}}","routing_number":"{{.canary_routing}}","external_reference":"bad-curr"}'
+        assertions:
+          - result.statuscode ShouldEqual 400
+
+  - name: initiate transfers and settle via signed webhook with idempotency
+    steps:
+      - type: http
+        method: POST
+        url: "{{.base_url}}/v1/transfers"
+        headers:
+          Authorization: "Bearer {{.auth_token}}"
+          Content-Type: application/json
+        body: '{"transfer_id":"{{.settled_transfer_id}}","source_account_id":"{{.src_account_id}}","destination_account_id":"{{.dst_account_id}}","amount_cents":7500,"currency":"USD","account_number":"{{.canary_account}}","routing_number":"{{.canary_routing}}","external_reference":"e2e-settle-1"}'
+        assertions:
+          - result.statuscode ShouldEqual 201
+          - result.bodyjson.status ShouldEqual pending
+          - result.bodyjson.account_last4 ShouldEqual "****1234"
+          - result.body ShouldNotContainSubstring "{{.canary_account}}"
+          - result.body ShouldNotContainSubstring "{{.canary_routing}}"
+      - type: exec
+        script: |
+          python3 - <<'PY'
+          import hmac, hashlib, time, urllib.request, json
+
+          def send_webhook(payload_dict):
+              body = json.dumps(payload_dict).encode()
+              ts = str(int(time.time()))
+              sig = hmac.new(b"{{.webhook_secret}}", (ts + ".").encode() + body, hashlib.sha256).hexdigest()
+              req = urllib.request.Request(
+                  "{{.base_url}}/v1/webhooks/payment-provider",
+                  data=body,
+                  headers={
+                      "Content-Type": "application/json",
+                      "X-Timestamp": ts,
+                      "X-Signature": sig,
+                  },
+                  method="POST",
+              )
+              try:
+                  with urllib.request.urlopen(req) as resp:
+                      return resp.status
+              except urllib.error.HTTPError as e:
+                  return e.code
+
+          s1 = send_webhook({"transfer_id": "{{.settled_transfer_id}}", "provider_event_id": "prov-e2e-1", "status": "settled"})
+          assert s1 == 200, f"expected 200 on settle, got {s1}"
+          s2 = send_webhook({"transfer_id": "{{.settled_transfer_id}}", "provider_event_id": "prov-e2e-1", "status": "settled"})
+          assert s2 == 200, f"expected 200 on duplicate settle, got {s2}"
+          s_unknown = send_webhook({"transfer_id": "{{.unknown_transfer_id}}", "provider_event_id": "prov-u", "status": "settled"})
+          assert s_unknown == 404, f"expected 404 on unknown transfer, got {s_unknown}"
+          PY
+      - type: http
+        method: GET
+        url: "{{.base_url}}/v1/accounts/{{.src_account_id}}"
+        headers:
+          Authorization: "Bearer {{.auth_token}}"
+        retry: 20
+        delay: 1
+        assertions:
+          - result.statuscode ShouldEqual 200
+          - result.bodyjson.balance_cents ShouldEqual -7500
+      - type: http
+        method: GET
+        url: "{{.base_url}}/v1/accounts/{{.dst_account_id}}"
+        headers:
+          Authorization: "Bearer {{.auth_token}}"
+        assertions:
+          - result.statuscode ShouldEqual 200
+          - result.bodyjson.balance_cents ShouldEqual 7500
+      - type: http
+        method: GET
+        url: "{{.base_url}}/v1/entries"
+        headers:
+          Authorization: "Bearer {{.auth_token}}"
+        assertions:
+          - result.statuscode ShouldEqual 200
+          - result.bodyjson.entries ShouldHaveLength 2
+
+  - name: failed transfer never posts ledger entry or settles afterward
+    steps:
+      - type: http
+        method: POST
+        url: "{{.base_url}}/v1/transfers"
+        headers:
+          Authorization: "Bearer {{.auth_token}}"
+          Content-Type: application/json
+        body: '{"transfer_id":"{{.failed_transfer_id}}","source_account_id":"{{.src_account_id}}","destination_account_id":"{{.dst_account_id}}","amount_cents":1000,"currency":"USD","account_number":"{{.canary_account}}","routing_number":"{{.canary_routing}}","external_reference":"e2e-fail-1"}'
+        assertions:
+          - result.statuscode ShouldEqual 201
+      - type: exec
+        script: |
+          python3 - <<'PY'
+          import hmac, hashlib, time, urllib.request, json
+
+          def send_webhook(payload_dict):
+              body = json.dumps(payload_dict).encode()
+              ts = str(int(time.time()))
+              sig = hmac.new(b"{{.webhook_secret}}", (ts + ".").encode() + body, hashlib.sha256).hexdigest()
+              req = urllib.request.Request(
+                  "{{.base_url}}/v1/webhooks/payment-provider",
+                  data=body,
+                  headers={
+                      "Content-Type": "application/json",
+                      "X-Timestamp": ts,
+                      "X-Signature": sig,
+                  },
+                  method="POST",
+              )
+              try:
+                  with urllib.request.urlopen(req) as resp:
+                      return resp.status
+              except urllib.error.HTTPError as e:
+                  return e.code
+
+          s1 = send_webhook({"transfer_id": "{{.failed_transfer_id}}", "provider_event_id": "prov-f1", "status": "failed", "reason": "declined"})
+          assert s1 == 200, f"expected 200 on fail, got {s1}"
+          s2 = send_webhook({"transfer_id": "{{.failed_transfer_id}}", "provider_event_id": "prov-s-after-f", "status": "settled"})
+          assert s2 == 409, f"expected 409 settling failed transfer, got {s2}"
+          PY
+      - type: http
+        method: GET
+        url: "{{.base_url}}/v1/entries"
+        headers:
+          Authorization: "Bearer {{.auth_token}}"
+        assertions:
+          - result.statuscode ShouldEqual 200
+          - result.bodyjson.entries ShouldHaveLength 2
+
+  - name: verify encrypted data at rest and zero plaintext leaks in postgres
+    steps:
+      - type: exec
+        script: |
+          set -eu
+          out="$(docker compose -f ../../../infra/compose.yaml exec -T postgres psql -U treasury -d treasury_ledger -tAc "
+            SELECT count(*) FROM (
+              SELECT 1 FROM transfers.events WHERE position(convert_to('{{.canary_account}}', 'UTF8') in payload) > 0 OR position(convert_to('{{.canary_routing}}', 'UTF8') in payload) > 0
+              UNION ALL
+              SELECT 1 FROM transfers.snapshots WHERE position(convert_to('{{.canary_account}}', 'UTF8') in payload) > 0 OR position(convert_to('{{.canary_routing}}', 'UTF8') in payload) > 0
+              UNION ALL
+              SELECT 1 FROM ledger.events WHERE position(convert_to('{{.canary_account}}', 'UTF8') in payload) > 0 OR position(convert_to('{{.canary_routing}}', 'UTF8') in payload) > 0
+              UNION ALL
+              SELECT 1 FROM ledger.snapshots WHERE position(convert_to('{{.canary_account}}', 'UTF8') in payload) > 0 OR position(convert_to('{{.canary_routing}}', 'UTF8') in payload) > 0
+              UNION ALL
+              SELECT 1 FROM transfers.transfer_views WHERE account_last4 LIKE '%{{.canary_account}}%'
+              UNION ALL
+              SELECT 1 FROM ledger.account_balances WHERE account_last4 LIKE '%{{.canary_account}}%'
+            ) leaks;
+          ")"
+          test "$out" = "0"
+          echo "ENCRYPTION_AT_REST_OK leaks=$out"

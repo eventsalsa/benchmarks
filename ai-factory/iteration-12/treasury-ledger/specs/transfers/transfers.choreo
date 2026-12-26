@@ -1,0 +1,107 @@
+context transfers {
+  aggregate Transfer {
+    snapshot every 5
+  }
+
+  projection transfer_views {
+    delivery inline
+    on TransferInitiated, TransferSettled, TransferFailed
+  }
+
+  contract transfers.integration.transfer_settled.v1
+
+  event TransferInitiated v1 frozen {
+    aggregate Transfer
+    fields {
+      transfer_id: uuid
+      source_account_id: uuid
+      destination_account_id: uuid
+      amount_cents: int64
+      currency: string
+      account_number: string @encrypt(rotatable)
+      routing_number: string @encrypt(rotatable)
+      external_reference: string
+      initiated_at: timestamp
+    }
+  }
+
+  event TransferSettled v1 frozen {
+    aggregate Transfer
+    fields {
+      transfer_id: uuid
+      source_account_id: uuid
+      destination_account_id: uuid
+      amount_cents: int64
+      currency: string
+      provider_event_id: string
+      settled_at: timestamp
+    }
+  }
+
+  event TransferFailed v1 frozen {
+    aggregate Transfer
+    fields {
+      transfer_id: uuid
+      provider_event_id: string
+      reason: string
+      failed_at: timestamp
+    }
+  }
+
+  command InitiateTransfer {
+    aggregate Transfer
+    rejects "invalid transfer request"
+    emits TransferInitiated
+  }
+
+  command RecordSettlement {
+    aggregate Transfer
+    rejects "transfer not found or already failed"
+    emits TransferSettled
+  }
+
+  command RecordTransferFailure {
+    aggregate Transfer
+    rejects "transfer not found or already settled"
+    emits TransferFailed
+  }
+
+  actor TreasuryOperator {
+    dispatches InitiateTransfer
+  }
+
+  external PaymentProvider {
+    dispatches RecordSettlement via "PaymentProvider Webhook ACL"
+    dispatches RecordTransferFailure via "PaymentProvider Webhook ACL"
+  }
+
+  on TransferSettled {
+    publishes transfers.integration.transfer_settled.v1 via "TransferSettled Outbound ACL"
+  }
+}
+
+scenario "transfer-happy-settlement" {
+  step transfers.InitiateTransfer by TreasuryOperator
+  step transfers.RecordSettlement from PaymentProvider
+}
+
+scenario "transfer-duplicate-settlement-noop" {
+  step transfers.InitiateTransfer by TreasuryOperator
+  step transfers.RecordSettlement from PaymentProvider
+  step transfers.RecordSettlement from PaymentProvider -> noop
+}
+
+scenario "transfer-provider-failure" {
+  step transfers.InitiateTransfer by TreasuryOperator
+  step transfers.RecordTransferFailure from PaymentProvider
+}
+
+scenario "transfer-invalid-initiation-rejected" {
+  step transfers.InitiateTransfer by TreasuryOperator -> rejected
+}
+
+scenario "transfer-settle-after-failure-rejected" {
+  step transfers.InitiateTransfer by TreasuryOperator
+  step transfers.RecordTransferFailure from PaymentProvider
+  step transfers.RecordSettlement from PaymentProvider -> rejected
+}
