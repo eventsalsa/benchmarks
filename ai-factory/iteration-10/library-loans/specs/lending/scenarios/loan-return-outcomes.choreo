@@ -1,0 +1,40 @@
+scenario "loan-return-intact-on-time" {
+  step lending.RegisterPatron by Librarian
+  step lending.RegisterCopy by Librarian
+  step lending.OpenLoan by Librarian
+  step lending.ReturnLoan by Librarian {
+    lending.LoanReturnPolicy when "copy returned intact"
+  }
+}
+
+scenario "loan-return-damaged-on-time" {
+  step lending.OpenLoan by Librarian
+  step lending.ReturnLoan by Librarian {
+    lending.LoanReturnPolicy when "copy returned damaged"
+  }
+}
+
+scenario "loan-return-intact-overdue" {
+  step lending.OpenLoan by Librarian
+  step lending.ReturnLoan by Librarian {
+    lending.LoanReturnPolicy when "copy returned intact"
+    lending.LoanReturnPolicy when "loan returned overdue"
+  }
+}
+
+scenario "loan-return-damaged-and-overdue" {
+  step lending.OpenLoan by Librarian
+  step lending.ReturnLoan by Librarian {
+    lending.LoanReturnPolicy when "copy returned damaged"
+    lending.LoanReturnPolicy when "loan returned overdue"
+  }
+  step lending.PayLateFee by Librarian
+}
+
+scenario "loan-return-already-returned-rejected" {
+  step lending.ReturnLoan by Librarian -> rejected
+}
+
+scenario "open-loan-unavailable-copy-rejected" {
+  step lending.OpenLoan by Librarian -> rejected
+}

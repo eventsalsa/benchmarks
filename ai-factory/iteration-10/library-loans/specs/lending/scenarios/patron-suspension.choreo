@@ -1,0 +1,16 @@
+scenario "patron-suspended-after-repeated-late-fees" {
+  step lending.OpenLoan by Librarian
+  step lending.ReturnLoan by Librarian {
+    lending.LoanReturnPolicy when "copy returned intact"
+    lending.LoanReturnPolicy when "loan returned overdue"
+    lending.PatronStandingPolicy when "patron reaches late fee threshold"
+  }
+}
+
+scenario "open-loan-suspended-patron-rejected" {
+  step lending.OpenLoan by Librarian -> rejected
+}
+
+scenario "patron-suspension-lifted" {
+  step lending.LiftPatronSuspension by Librarian
+}

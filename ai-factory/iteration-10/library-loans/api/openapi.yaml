@@ -1,0 +1,432 @@
+openapi: 3.0.3
+info:
+  title: Library Lending API
+  version: 1.0.0
+  description: State-based PostgreSQL CQRS library lending backend with encrypted patron contact info and transactional messaging.
+servers:
+  - url: http://localhost:18380
+security:
+  - bearerAuth: []
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+  schemas:
+    ErrorResponse:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: string
+    StatusResponse:
+      type: object
+      required: [status]
+      properties:
+        status:
+          type: string
+    RegisterPatronRequest:
+      type: object
+      required: [patron_id, full_name, email, phone]
+      properties:
+        patron_id: { type: string }
+        full_name: { type: string }
+        email: { type: string }
+        phone: { type: string }
+    UpdatePatronContactRequest:
+      type: object
+      required: [email, phone]
+      properties:
+        email: { type: string }
+        phone: { type: string }
+    PatronResponse:
+      type: object
+      required: [patron_id, full_name, email, phone, status, suspension_reason, registered_at, updated_at]
+      properties:
+        patron_id: { type: string }
+        full_name: { type: string }
+        email: { type: string }
+        phone: { type: string }
+        status: { type: string }
+        suspension_reason: { type: string }
+        suspended_at: { type: string, format: date-time, nullable: true }
+        suspension_lifted_at: { type: string, format: date-time, nullable: true }
+        registered_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+        erased_at: { type: string, format: date-time, nullable: true }
+    RegisterCopyRequest:
+      type: object
+      required: [copy_id, isbn, title, author]
+      properties:
+        copy_id: { type: string }
+        isbn: { type: string }
+        title: { type: string }
+        author: { type: string }
+    CopyResponse:
+      type: object
+      required: [copy_id, isbn, title, author, status, active_loan_id, quarantine_reason, registered_at, updated_at]
+      properties:
+        copy_id: { type: string }
+        isbn: { type: string }
+        title: { type: string }
+        author: { type: string }
+        status: { type: string }
+        active_loan_id: { type: string }
+        quarantine_reason: { type: string }
+        registered_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+    OpenLoanRequest:
+      type: object
+      required: [loan_id, copy_id, patron_id]
+      properties:
+        loan_id: { type: string }
+        copy_id: { type: string }
+        patron_id: { type: string }
+        borrowed_at: { type: string, format: date-time, nullable: true }
+        due_at: { type: string, format: date-time, nullable: true }
+    ReturnLoanRequest:
+      type: object
+      required: [condition]
+      properties:
+        condition: { type: string, enum: [intact, damaged] }
+        returned_at: { type: string, format: date-time, nullable: true }
+    LoanResponse:
+      type: object
+      required: [loan_id, copy_id, patron_id, status, borrowed_at, due_at, condition, overdue_days]
+      properties:
+        loan_id: { type: string }
+        copy_id: { type: string }
+        patron_id: { type: string }
+        status: { type: string }
+        borrowed_at: { type: string, format: date-time }
+        due_at: { type: string, format: date-time }
+        returned_at: { type: string, format: date-time, nullable: true }
+        condition: { type: string }
+        overdue_days: { type: integer, format: int64 }
+    LateFeeResponse:
+      type: object
+      required: [late_fee_id, loan_id, patron_id, overdue_days, amount_cents, status, assessed_at]
+      properties:
+        late_fee_id: { type: string }
+        loan_id: { type: string }
+        patron_id: { type: string }
+        overdue_days: { type: integer, format: int64 }
+        amount_cents: { type: integer, format: int64 }
+        status: { type: string }
+        assessed_at: { type: string, format: date-time }
+        paid_at: { type: string, format: date-time, nullable: true }
+    AuditEntryResponse:
+      type: object
+      required: [audit_id, loan_id, copy_id, patron_id, condition, overdue_days, recorded_at]
+      properties:
+        audit_id: { type: string }
+        loan_id: { type: string }
+        copy_id: { type: string }
+        patron_id: { type: string }
+        condition: { type: string }
+        overdue_days: { type: integer, format: int64 }
+        recorded_at: { type: string, format: date-time }
+paths:
+  /healthz:
+    get:
+      operationId: healthz
+      security: []
+      responses:
+        '200':
+          description: Service alive
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/StatusResponse' }
+  /readyz:
+    get:
+      operationId: readyz
+      security: []
+      responses:
+        '200':
+          description: Service ready
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/StatusResponse' }
+        '503':
+          description: Service unavailable
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+  /v1/patrons:
+    post:
+      operationId: registerPatron
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RegisterPatronRequest' }
+      responses:
+        '201':
+          description: Patron registered
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PatronResponse' }
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+    get:
+      operationId: getPatronByEmail
+      parameters:
+        - name: email
+          in: query
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Patron found
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PatronResponse' }
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+  /v1/patrons/{patronId}:
+    get:
+      operationId: getPatron
+      parameters:
+        - name: patronId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Patron found
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PatronResponse' }
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+    delete:
+      operationId: erasePatron
+      parameters:
+        - name: patronId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Patron erased
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/StatusResponse' }
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+  /v1/patrons/{patronId}/contact:
+    put:
+      operationId: updatePatronContact
+      parameters:
+        - name: patronId
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/UpdatePatronContactRequest' }
+      responses:
+        '200':
+          description: Contact updated
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PatronResponse' }
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+  /v1/patrons/{patronId}/lift-suspension:
+    post:
+      operationId: liftPatronSuspension
+      parameters:
+        - name: patronId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Suspension lifted
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PatronResponse' }
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+  /v1/copies:
+    post:
+      operationId: registerCopy
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RegisterCopyRequest' }
+      responses:
+        '201':
+          description: Copy registered
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CopyResponse' }
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+  /v1/copies/{copyId}:
+    get:
+      operationId: getCopy
+      parameters:
+        - name: copyId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Copy found
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CopyResponse' }
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+  /v1/loans:
+    post:
+      operationId: openLoan
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/OpenLoanRequest' }
+      responses:
+        '201':
+          description: Loan opened
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LoanResponse' }
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+  /v1/loans/{loanId}:
+    get:
+      operationId: getLoan
+      parameters:
+        - name: loanId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Loan found
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LoanResponse' }
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+  /v1/loans/{loanId}/return:
+    post:
+      operationId: returnLoan
+      parameters:
+        - name: loanId
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ReturnLoanRequest' }
+      responses:
+        '200':
+          description: Loan returned
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LoanResponse' }
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+  /v1/loans/{loanId}/late-fees:
+    get:
+      operationId: listLateFeesByLoan
+      parameters:
+        - name: loanId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Late fees for loan
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/LateFeeResponse' }
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+  /v1/loans/{loanId}/audit-entries:
+    get:
+      operationId: listAuditEntriesByLoan
+      parameters:
+        - name: loanId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Audit entries for loan
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/AuditEntryResponse' }
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+  /v1/late-fees/{lateFeeId}/pay:
+    post:
+      operationId: payLateFee
+      parameters:
+        - name: lateFeeId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Late fee paid
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/StatusResponse' }
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }

@@ -1,0 +1,301 @@
+context lending {
+  aggregate Patron
+
+  aggregate Copy
+
+  aggregate Loan
+
+  aggregate LateFee
+
+  aggregate AuditEntry
+
+  projection patron_directory {
+    delivery inline
+    on PatronRegistered, PatronContactUpdated, PatronSuspended, PatronSuspensionLifted, PatronErased
+  }
+
+  projection copy_catalog {
+    delivery inline
+    on CopyRegistered, CopyBorrowed, CopyRestocked, CopyQuarantined
+  }
+
+  projection loan_views {
+    delivery inline
+    on LoanOpened, LoanReturned
+  }
+
+  projection late_fee_views {
+    delivery inline
+    on LateFeeAssessed, LateFeePaid
+  }
+
+  projection audit_trail {
+    delivery inline
+    on AuditEntryRecorded
+  }
+
+  contract lending.integration.loan_returned.v1
+
+  event PatronRegistered v1 {
+    aggregate Patron
+    fields {
+      patron_id: string
+      full_name: string
+      email: string @encrypt(erasable)
+      phone: string @encrypt(erasable)
+      registered_at: timestamp
+    }
+  }
+
+  event PatronContactUpdated v1 {
+    aggregate Patron
+    fields {
+      patron_id: string
+      email: string @encrypt(erasable)
+      phone: string @encrypt(erasable)
+      updated_at: timestamp
+    }
+  }
+
+  event PatronErased v1 {
+    aggregate Patron
+    fields {
+      patron_id: string
+      erased_at: timestamp
+    }
+  }
+
+  event PatronSuspended v1 {
+    aggregate Patron
+    fields {
+      patron_id: string
+      reason: string
+      late_fee_count: int64
+      suspended_at: timestamp
+    }
+  }
+
+  event PatronSuspensionLifted v1 {
+    aggregate Patron
+    fields {
+      patron_id: string
+      lifted_at: timestamp
+    }
+  }
+
+  event CopyRegistered v1 {
+    aggregate Copy
+    fields {
+      copy_id: string
+      isbn: string
+      title: string
+      author: string
+      registered_at: timestamp
+    }
+  }
+
+  event CopyBorrowed v1 {
+    aggregate Copy
+    fields {
+      copy_id: string
+      loan_id: string
+      borrowed_at: timestamp
+    }
+  }
+
+  event CopyRestocked v1 {
+    aggregate Copy
+    fields {
+      copy_id: string
+      loan_id: string
+      restocked_at: timestamp
+    }
+  }
+
+  event CopyQuarantined v1 {
+    aggregate Copy
+    fields {
+      copy_id: string
+      loan_id: string
+      reason: string
+      quarantined_at: timestamp
+    }
+  }
+
+  event LoanOpened v1 {
+    aggregate Loan
+    fields {
+      loan_id: string
+      copy_id: string
+      patron_id: string
+      borrowed_at: timestamp
+      due_at: timestamp
+    }
+  }
+
+  event LoanReturned v1 {
+    aggregate Loan
+    fields {
+      loan_id: string
+      copy_id: string
+      patron_id: string
+      due_at: timestamp
+      returned_at: timestamp
+      condition: string
+      overdue_days: int64
+    }
+  }
+
+  event LateFeeAssessed v1 {
+    aggregate LateFee
+    fields {
+      late_fee_id: string
+      loan_id: string
+      patron_id: string
+      overdue_days: int64
+      amount_cents: int64
+      assessed_at: timestamp
+    }
+  }
+
+  event LateFeePaid v1 {
+    aggregate LateFee
+    fields {
+      late_fee_id: string
+      loan_id: string
+      paid_at: timestamp
+    }
+  }
+
+  event AuditEntryRecorded v1 {
+    aggregate AuditEntry
+    fields {
+      audit_id: string
+      loan_id: string
+      copy_id: string
+      patron_id: string
+      condition: string
+      overdue_days: int64
+      recorded_at: timestamp
+    }
+  }
+
+  command RegisterPatron {
+    aggregate Patron
+    rejects "invalid patron input", "email already registered", "patron key destroyed"
+    emits PatronRegistered
+  }
+
+  command UpdatePatronContact {
+    aggregate Patron
+    rejects "patron not found", "patron erased", "invalid patron input", "email already registered"
+    emits PatronContactUpdated
+  }
+
+  command ErasePatron {
+    aggregate Patron
+    rejects "patron not found"
+    emits PatronErased
+  }
+
+  command SuspendPatron {
+    aggregate Patron
+    rejects "patron not found", "patron erased", "invalid patron input"
+    emits PatronSuspended
+  }
+
+  command LiftPatronSuspension {
+    aggregate Patron
+    rejects "patron not found", "patron erased", "patron not suspended"
+    emits PatronSuspensionLifted
+  }
+
+  command RegisterCopy {
+    aggregate Copy
+    rejects "invalid copy input", "copy already exists"
+    emits CopyRegistered
+  }
+
+  command MarkCopyBorrowed {
+    aggregate Copy
+    rejects "copy not found", "invalid loan input", "copy not available"
+    emits CopyBorrowed
+  }
+
+  command RestockCopy {
+    aggregate Copy
+    rejects "copy not found", "invalid loan input", "copy not borrowed"
+    emits CopyRestocked
+  }
+
+  command QuarantineCopy {
+    aggregate Copy
+    rejects "copy not found", "invalid loan input", "copy not borrowed"
+    emits CopyQuarantined
+  }
+
+  command OpenLoan {
+    aggregate Loan
+    rejects "invalid loan input", "patron not found", "patron erased", "patron suspended", "copy not found", "copy not available", "loan already returned"
+    emits LoanOpened
+  }
+
+  command ReturnLoan {
+    aggregate Loan
+    rejects "loan not found", "loan already returned", "invalid return condition"
+    emits LoanReturned
+  }
+
+  command AssessLateFee {
+    aggregate LateFee
+    rejects "invalid late fee input"
+    emits LateFeeAssessed
+  }
+
+  command PayLateFee {
+    aggregate LateFee
+    rejects "late fee not found"
+    emits LateFeePaid
+  }
+
+  command RecordAuditEntry {
+    aggregate AuditEntry
+    rejects "invalid audit entry input"
+    emits AuditEntryRecorded
+  }
+
+  actor Librarian {
+    dispatches RegisterPatron, UpdatePatronContact, ErasePatron, LiftPatronSuspension, RegisterCopy, OpenLoan, ReturnLoan, PayLateFee
+  }
+
+  on LoanReturned {
+    publishes lending.integration.loan_returned.v1 via "LoanReturned Outbound ACL"
+  }
+
+  policy LoanCheckoutPolicy {
+    on LoanOpened {
+      dispatches MarkCopyBorrowed
+    }
+  }
+
+  policy LoanReturnPolicy {
+    on LoanReturned {
+      dispatches RecordAuditEntry
+    }
+    on LoanReturned when "copy returned intact" {
+      dispatches RestockCopy
+    }
+    on LoanReturned when "copy returned damaged" {
+      dispatches QuarantineCopy
+    }
+    on LoanReturned when "loan returned overdue" {
+      dispatches AssessLateFee
+    }
+  }
+
+  policy PatronStandingPolicy {
+    on LateFeeAssessed when "patron reaches late fee threshold" {
+      dispatches SuspendPatron
+    }
+  }
+}

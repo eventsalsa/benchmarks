@@ -1,0 +1,78 @@
+name: iter10-library-loans
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: lending
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgrespassword
+    ports:
+      - "18343:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d lending"]
+      interval: 2s
+      timeout: 3s
+      retries: 15
+
+  nats:
+    image: nats:2.10-alpine
+    command: ["-js", "-m", "8222"]
+    ports:
+      - "18322:4222"
+      - "18323:8222"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8222/healthz >/dev/null 2>&1"]
+      interval: 2s
+      timeout: 3s
+      retries: 15
+
+  migrate:
+    build: .
+    entrypoint: ["/app/migrate"]
+    environment:
+      DATABASE_URL: "postgres://postgres:postgrespassword@postgres:5432/lending?sslmode=disable"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  api:
+    build: .
+    entrypoint: ["/app/server"]
+    environment:
+      DATABASE_URL: "postgres://postgres:postgrespassword@postgres:5432/lending?sslmode=disable"
+      NATS_URL: "nats://nats:4222"
+      HTTP_ADDR: ":18380"
+      LENDING_API_TOKEN: "e2e-librarian-token"
+      LENDING_KEK_ID: "local-v1"
+      LENDING_KEK_BASE64: "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY="
+      LENDING_EMAIL_HMAC_SECRET: "e2e-hmac-secret-key-for-blind-index"
+    ports:
+      - "18380:18380"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:18380/readyz >/dev/null 2>&1"]
+      interval: 2s
+      timeout: 3s
+      retries: 15
+
+  worker:
+    build: .
+    entrypoint: ["/app/worker"]
+    environment:
+      DATABASE_URL: "postgres://postgres:postgrespassword@postgres:5432/lending?sslmode=disable"
+      NATS_URL: "nats://nats:4222"
+      LENDING_KEK_ID: "local-v1"
+      LENDING_KEK_BASE64: "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY="
+      LENDING_EMAIL_HMAC_SECRET: "e2e-hmac-secret-key-for-blind-index"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      nats:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
