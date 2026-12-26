@@ -19,7 +19,7 @@ The goal of an AI Factory benchmark is to test **eventsalsa's real promise**: a 
 2. **Live verbatim prompt & Q&A archival (`PROMPTS.md`):**
    - Every benchmark project **must** commit `ai-factory/iteration-XX/<project>/PROMPTS.md` alongside its code.
    - Follow a strict **live lifecycle** (the coordinator owns `PROMPTS.md`; builders and Oracles must not modify it):
-     - **Before sending Wave 1:** Create `ai-factory/iteration-XX/<project>/PROMPTS.md` immediately after `eventsalsa init`, recording UTC date, CLI versions (`eventsalsa`, `choreo`, `venom`), exact `eventsalsa init` command, and the verbatim Wave 1 prompt. Do **not** pre-populate future wave prompts ahead of time.
+     - **Before sending Wave 1:** Create `ai-factory/iteration-XX/<project>/PROMPTS.md` immediately after `eventsalsa init`, recording UTC date, CLI versions (`eventsalsa`, `choreo`, `venom`), exact `eventsalsa init` command, and the verbatim Wave 1 prompt. Do **not** pre-populate future wave prompts ahead of time. When Day-0 repository configuration (`eventsalsa-configure`) is run after `eventsalsa init`, record the verbatim Day-0 prompt, builder configuration questions, and verbatim confirmation live in `PROMPTS.md` before Wave 1 Phase A begins.
      - **During execution:** Append every Phase A proposal/questions and verbatim Product Owner confirmation **before** resuming Phase B; append each Oracle round verdict/summary as it completes; append the verbatim Wave 2 prompt **before** sending Wave 2 (and Wave 2 Q&A as it happens).
      - **Never** defer, backfill, or reconstruct `PROMPTS.md` post-hoc at the end of a run.
      - Note any environment/infra nudges separately (e.g., Docker/network retry or port allocation) so they are distinguishable from product prompts.
@@ -38,7 +38,13 @@ The goal of an AI Factory benchmark is to test **eventsalsa's real promise**: a 
 
 ## Two-Phase Execution Loop
 
-Run **Wave 1 (Greenfield)**, then **Wave 2 (Day-2 Evolution)** in the same project directory:
+Run **Day-0 (`eventsalsa-configure`)**, then **Wave 1 (Greenfield)**, then **Wave 2 (Day-2 Evolution)** in the same project directory:
+
+### Day-0 — Repository Configuration (`eventsalsa-configure`)
+- Immediately after `eventsalsa init` (and before Wave 1 `eventsalsa-spec-workflow`), run the initialized `eventsalsa-configure` workflow to negotiate and verify the greenfield repository skeleton:
+  - Repository layout, migration runner (e.g., `goose` or `golang-migrate` executed over a direct PostgreSQL connection) and distinct schema-per-BC isolation, `.go-arch-lint.yml`, `go.mod` `tool` pins, optional local Docker Compose dev stack, and the unmanaged `AGENTS.md` Project Profile.
+- Keep Day-0 confirmation strictly at environment/policy level (zero SDK helper names or CLI verification checklists).
+- Verify the minimal skeleton gate passes and live-append the Day-0 prompt, configuration questions, and verbatim confirmation to `PROMPTS.md` before starting Wave 1 Phase A.
 
 ### Phase A — Spec Negotiation (Gate 1 — Human / Product Owner)
 - Aligned with `eventsalsa-spec-workflow`, the builder reads the project's initialized `AGENTS.md` and `.agents/` skills on its own, drafts `specs/` (`.choreo`, `domain.md`, optional `infra.md`, scenarios, and journeys), validates with `choreo lint -strict` and `eventsalsa check-specs`, and pauses before creating `go.mod`, contracts, migrations, or application code.
