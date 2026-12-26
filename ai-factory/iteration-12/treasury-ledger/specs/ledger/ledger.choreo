@@ -1,0 +1,80 @@
+context ledger {
+  aggregate Account {
+    snapshot every 10
+  }
+
+  aggregate JournalEntry {
+    snapshot every 5
+  }
+
+  projection account_balances {
+    delivery inline
+    on AccountOpened, JournalEntryPosted
+  }
+
+  projection ledger_entries {
+    delivery inline
+    on JournalEntryPosted
+  }
+
+  contract ledger.integration.notification_requested.v1
+
+  event AccountOpened v1 frozen {
+    aggregate Account
+    fields {
+      account_id: uuid
+      owner_name: string
+      currency: string
+      account_number: string @encrypt(rotatable)
+      routing_number: string @encrypt(rotatable)
+      opened_at: timestamp
+    }
+  }
+
+  event JournalEntryPosted v1 frozen {
+    aggregate JournalEntry
+    fields {
+      entry_id: uuid
+      transfer_id: uuid
+      source_account_id: uuid
+      destination_account_id: uuid
+      amount_cents: int64
+      currency: string
+      posted_at: timestamp
+    }
+  }
+
+  command OpenAccount {
+    aggregate Account
+    rejects "invalid account request"
+    emits AccountOpened
+  }
+
+  command PostTransferEntry {
+    aggregate JournalEntry
+    rejects "invalid or unbalanced transfer entry"
+    emits JournalEntryPosted
+  }
+
+  actor TreasuryOperator {
+    dispatches OpenAccount
+  }
+
+  policy SettlementPolicy {
+    on contract transfers.integration.transfer_settled.v1 via "TransferSettled Inbound ACL" {
+      dispatches PostTransferEntry
+    }
+  }
+
+  on JournalEntryPosted {
+    publishes ledger.integration.notification_requested.v1 via "Notification Outbound ACL"
+  }
+}
+
+scenario "ledger-open-account" {
+  step ledger.OpenAccount by TreasuryOperator
+}
+
+scenario "ledger-open-account-invalid-rejected" {
+  step ledger.OpenAccount by TreasuryOperator -> rejected
+}

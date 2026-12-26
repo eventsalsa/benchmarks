@@ -1,0 +1,98 @@
+name: iter12-treasury-ledger
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-treasury}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-treasury}
+      POSTGRES_DB: ${POSTGRES_DB:-treasury_ledger}
+    ports:
+      - "${POSTGRES_PORT:-18501}:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-treasury} -d ${POSTGRES_DB:-treasury_ledger}"]
+      interval: 2s
+      timeout: 3s
+      retries: 15
+
+  nats:
+    image: nats:2-alpine
+    command: ["-js", "-m", "8222", "-sd", "/data/jetstream"]
+    ports:
+      - "${NATS_PORT:-18502}:4222"
+      - "${NATS_MONITOR_PORT:-18503}:8222"
+    volumes:
+      - nats_data:/data/jetstream
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8222/healthz"]
+      interval: 2s
+      timeout: 3s
+      retries: 15
+
+  migrate:
+    profiles: ["e2e"]
+    build:
+      context: ../services/backend
+      dockerfile: Dockerfile
+    entrypoint: ["/usr/local/bin/goose"]
+    command:
+      - "-dir"
+      - "/migrations"
+      - "postgres"
+      - "postgres://${POSTGRES_USER:-treasury}:${POSTGRES_PASSWORD:-treasury}@postgres:5432/${POSTGRES_DB:-treasury_ledger}?sslmode=disable"
+      - "up"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: "no"
+
+  server:
+    profiles: ["e2e"]
+    build:
+      context: ../services/backend
+      dockerfile: Dockerfile
+    environment:
+      HTTP_ADDR: ":8080"
+      DATABASE_URL: "postgres://${POSTGRES_USER:-treasury}:${POSTGRES_PASSWORD:-treasury}@postgres:5432/${POSTGRES_DB:-treasury_ledger}?sslmode=disable"
+      NATS_URL: "nats://nats:4222"
+      API_AUTH_TOKEN: "${API_AUTH_TOKEN:-e2e-operator-token}"
+      PAYMENT_WEBHOOK_SECRET: "${PAYMENT_WEBHOOK_SECRET:-e2e-webhook-secret}"
+      TREASURY_KEK_ID: "${TREASURY_KEK_ID:-local-kek-v1}"
+      TREASURY_KEK_BASE64: "${TREASURY_KEK_BASE64:-MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=}"
+    ports:
+      - "${HTTP_PORT:-18500}:8080"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      nats:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/healthz"]
+      interval: 2s
+      timeout: 3s
+      retries: 15
+
+  worker:
+    profiles: ["e2e"]
+    build:
+      context: ../services/backend
+      dockerfile: Dockerfile
+    entrypoint: ["/usr/local/bin/worker"]
+    environment:
+      DATABASE_URL: "postgres://${POSTGRES_USER:-treasury}:${POSTGRES_PASSWORD:-treasury}@postgres:5432/${POSTGRES_DB:-treasury_ledger}?sslmode=disable"
+      NATS_URL: "nats://nats:4222"
+      API_AUTH_TOKEN: "${API_AUTH_TOKEN:-e2e-operator-token}"
+      PAYMENT_WEBHOOK_SECRET: "${PAYMENT_WEBHOOK_SECRET:-e2e-webhook-secret}"
+      TREASURY_KEK_ID: "${TREASURY_KEK_ID:-local-kek-v1}"
+      TREASURY_KEK_BASE64: "${TREASURY_KEK_BASE64:-MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=}"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      nats:
+        condition: service_healthy
+
+volumes:
+  postgres_data:
+  nats_data:

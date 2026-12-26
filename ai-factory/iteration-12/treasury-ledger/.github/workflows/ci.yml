@@ -1,0 +1,102 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+env:
+  GOTOOLCHAIN: local
+  BACKEND_DIR: services/backend
+
+jobs:
+  backend:
+    name: Backend Checks
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: services/backend
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+
+      - name: Set up Go
+        uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
+        with:
+          go-version-file: services/backend/go.mod
+          cache-dependency-path: services/backend/go.sum
+
+      - name: Format check
+        run: test -z "$(gofmt -l .)"
+
+      - name: Vet
+        run: |
+          go vet ./...
+          go vet -tags=integration ./integration_test/...
+
+      - name: Test (unit)
+        run: go test -race -count=1 ./...
+
+      - name: Build
+        run: go build ./...
+
+      - name: Lint (golangci-lint)
+        uses: golangci/golangci-lint-action@55c2c1448f86e01eaae002a5a3a9624417608d84 # v6.5.2
+        with:
+          working-directory: services/backend
+          version: latest
+
+      - name: Architecture lint
+        run: |
+          go install github.com/fe3dback/go-arch-lint/v3@latest
+          go-arch-lint check
+
+      - name: Security (gosec & govulncheck)
+        run: |
+          go install github.com/securego/gosec/v2/cmd/gosec@latest
+          go install golang.org/x/vuln/cmd/govulncheck@latest
+          gosec -exclude-generated ./...
+          govulncheck ./...
+
+      - name: Codegen cleanliness
+        run: |
+          go generate ./...
+          test -z "$(git status --porcelain)"
+
+  contracts:
+    name: Contracts & Specs
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+
+      - name: Set up Go
+        uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
+        with:
+          go-version-file: services/backend/go.mod
+          cache-dependency-path: services/backend/go.sum
+
+      - name: Buf lint (when .proto files exist)
+        working-directory: services/backend
+        run: |
+          if find ../../contracts/protos -name '*.proto' | grep -q .; then
+            go tool buf lint ../../contracts/protos
+          else
+            echo "No .proto files yet; skipping buf lint."
+          fi
+
+      - name: Specs & events checks (when specs/ exists)
+        run: |
+          if [ -d specs ]; then
+            eventsalsa check-specs -dir .
+            eventsalsa check-events -dir .
+          else
+            echo "No specs/ directory yet; skipping spec checks."
+          fi

@@ -1,0 +1,33 @@
+syntax = "proto3";
+
+package transfers.queries.v1;
+
+import "google/protobuf/timestamp.proto";
+
+option go_package = "github.com/example/treasury-ledger/services/backend/internal/component/transfers/public/queries/v1;transfersqueriesv1";
+
+message GetTransfer {
+  string transfer_id = 1;
+}
+
+message ListTransfers {}
+
+message TransferView {
+  string transfer_id = 1;
+  string source_account_id = 2;
+  string destination_account_id = 3;
+  int64 amount_cents = 4;
+  string currency = 5;
+  string account_last4 = 6;
+  string external_reference = 7;
+  string status = 8;
+  string provider_event_id = 9;
+  string failure_reason = 10;
+  google.protobuf.Timestamp initiated_at = 11;
+  google.protobuf.Timestamp settled_at = 12;
+  google.protobuf.Timestamp failed_at = 13;
+}
+
+message TransferList {
+  repeated TransferView transfers = 1;
+}

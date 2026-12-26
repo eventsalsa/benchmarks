@@ -1,0 +1,16 @@
+syntax = "proto3";
+
+package ledger.commands.v1;
+
+import "google/protobuf/timestamp.proto";
+
+option go_package = "github.com/example/treasury-ledger/services/backend/internal/component/ledger/public/commands/v1;ledgercommandsv1";
+
+message OpenAccount {
+  string account_id = 1;
+  string owner_name = 2;
+  string currency = 3;
+  string account_number = 4;
+  string routing_number = 5;
+  google.protobuf.Timestamp opened_at = 6;
+}

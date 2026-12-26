@@ -1,0 +1,19 @@
+syntax = "proto3";
+
+package transfers.events.v1;
+
+import "google/protobuf/timestamp.proto";
+
+option go_package = "github.com/example/treasury-ledger/services/backend/internal/component/transfers/public/events/v1;transferseventsv1";
+
+// TransferSettled carries only non-sensitive settlement fields; banking account
+// and routing numbers are never published onto integration contracts.
+message TransferSettled {
+  string transfer_id = 1;
+  string source_account_id = 2;
+  string destination_account_id = 3;
+  int64 amount_cents = 4;
+  string currency = 5;
+  string provider_event_id = 6;
+  google.protobuf.Timestamp settled_at = 7;
+}
