@@ -1,0 +1,84 @@
+context fines {
+  aggregate Fine
+
+  projection patron_fines {
+    delivery inline
+    on LateFeeAssessed, FinePaid, FineWaived
+  }
+
+  contract fines.integration.late_fee_assessed.v1
+
+  contract fines.integration.fine_paid.v1
+
+  contract fines.integration.fine_waived.v1
+
+  event LateFeeAssessed v1 {
+    aggregate Fine
+    fields {
+      fine_id: uuid
+      loan_id: uuid
+      patron_id: uuid
+      days_overdue: int64
+      amount_cents: int64
+      currency: string
+      assessed_at: timestamp
+    }
+  }
+
+  event FinePaid v1 {
+    aggregate Fine
+    fields {
+      fine_id: uuid
+      paid_at: timestamp
+    }
+  }
+
+  event FineWaived v1 {
+    aggregate Fine
+    fields {
+      fine_id: uuid
+      reason: string
+      waived_at: timestamp
+    }
+  }
+
+  command AssessLateFee {
+    aggregate Fine
+    rejects "invalid fine amount", "fine already assessed for loan"
+    emits LateFeeAssessed
+  }
+
+  command PayFine {
+    aggregate Fine
+    rejects "fine not found", "fine not unpaid"
+    emits FinePaid
+  }
+
+  command WaiveFine {
+    aggregate Fine
+    rejects "fine not found", "fine not unpaid", "missing waive reason"
+    emits FineWaived
+  }
+
+  actor Librarian {
+    dispatches PayFine, WaiveFine
+  }
+
+  policy LateFeePolicy {
+    on contract loans.integration.loan_late_fee_incurred.v1 via "LoanLateFeeIncurred Inbound ACL" {
+      dispatches AssessLateFee
+    }
+  }
+
+  on LateFeeAssessed {
+    publishes fines.integration.late_fee_assessed.v1 via "LateFeeAssessed Outbound ACL"
+  }
+
+  on FinePaid {
+    publishes fines.integration.fine_paid.v1 via "FinePaid Outbound ACL"
+  }
+
+  on FineWaived {
+    publishes fines.integration.fine_waived.v1 via "FineWaived Outbound ACL"
+  }
+}

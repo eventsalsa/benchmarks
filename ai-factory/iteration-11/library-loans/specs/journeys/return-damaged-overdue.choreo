@@ -1,0 +1,7 @@
+scenario "return-damaged-and-overdue" {
+  step patrons.RegisterPatron by Librarian
+  step catalog.RegisterBook by Librarian
+  step catalog.AddCopy by Librarian
+  step loans.CheckoutCopy by Librarian
+  step loans.ReturnCopy by Librarian -> CopyReturnedDamaged, LoanLateFeeIncurred
+}

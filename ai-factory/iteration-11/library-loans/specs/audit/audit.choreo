@@ -1,0 +1,75 @@
+context audit {
+  aggregate AuditRecord
+
+  projection audit_log {
+    delivery inline
+    on CheckoutAuditRecorded, ReturnAuditRecorded, LateFeeAuditRecorded
+  }
+
+  event CheckoutAuditRecorded v1 {
+    aggregate AuditRecord
+    fields {
+      audit_id: uuid
+      loan_id: uuid
+      patron_id: uuid
+      copy_id: uuid
+      occurred_at: timestamp
+    }
+  }
+
+  event ReturnAuditRecorded v1 {
+    aggregate AuditRecord
+    fields {
+      audit_id: uuid
+      loan_id: uuid
+      patron_id: uuid
+      copy_id: uuid
+      condition: string
+      occurred_at: timestamp
+    }
+  }
+
+  event LateFeeAuditRecorded v1 {
+    aggregate AuditRecord
+    fields {
+      audit_id: uuid
+      loan_id: uuid
+      patron_id: uuid
+      copy_id: uuid
+      days_overdue: int64
+      amount_cents: int64
+      currency: string
+      occurred_at: timestamp
+    }
+  }
+
+  command RecordCheckoutAudit {
+    aggregate AuditRecord
+    emits CheckoutAuditRecorded
+  }
+
+  command RecordReturnAudit {
+    aggregate AuditRecord
+    emits ReturnAuditRecorded
+  }
+
+  command RecordLateFeeAudit {
+    aggregate AuditRecord
+    emits LateFeeAuditRecorded
+  }
+
+  policy AuditLoanPolicy {
+    on contract loans.integration.copy_checked_out.v1 via "AuditCopyCheckedOut Inbound ACL" {
+      dispatches RecordCheckoutAudit
+    }
+    on contract loans.integration.copy_returned_intact.v1 via "AuditCopyReturnedIntact Inbound ACL" {
+      dispatches RecordReturnAudit
+    }
+    on contract loans.integration.copy_returned_damaged.v1 via "AuditCopyReturnedDamaged Inbound ACL" {
+      dispatches RecordReturnAudit
+    }
+    on contract loans.integration.loan_late_fee_incurred.v1 via "AuditLoanLateFeeIncurred Inbound ACL" {
+      dispatches RecordLateFeeAudit
+    }
+  }
+}

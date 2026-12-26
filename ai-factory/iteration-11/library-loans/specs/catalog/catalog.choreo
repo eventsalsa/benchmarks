@@ -1,0 +1,162 @@
+context catalog {
+  aggregate Book
+
+  aggregate Copy
+
+  projection catalog_inventory {
+    delivery inline
+    on BookRegistered, CopyAdded, CopyCheckedOut, CopyRestocked, CopyQuarantined, CopyReleasedFromQuarantine, CopyRetired
+  }
+
+  contract catalog.integration.copy_added.v1
+
+  contract catalog.integration.copy_restocked.v1
+
+  contract catalog.integration.copy_quarantined.v1
+
+  contract catalog.integration.copy_retired.v1
+
+  event BookRegistered v1 {
+    aggregate Book
+    fields {
+      book_id: uuid
+      isbn: string
+      title: string
+      author: string
+      registered_at: timestamp
+    }
+  }
+
+  event CopyAdded v1 {
+    aggregate Copy
+    fields {
+      copy_id: uuid
+      book_id: uuid
+      barcode: string
+      added_at: timestamp
+    }
+  }
+
+  event CopyCheckedOut v1 {
+    aggregate Copy
+    fields {
+      copy_id: uuid
+      loan_id: uuid
+      checked_out_at: timestamp
+    }
+  }
+
+  event CopyRestocked v1 {
+    aggregate Copy
+    fields {
+      copy_id: uuid
+      loan_id: uuid
+      restocked_at: timestamp
+    }
+  }
+
+  event CopyQuarantined v1 {
+    aggregate Copy
+    fields {
+      copy_id: uuid
+      loan_id: uuid
+      reason: string
+      quarantined_at: timestamp
+    }
+  }
+
+  event CopyReleasedFromQuarantine v1 {
+    aggregate Copy
+    fields {
+      copy_id: uuid
+      released_at: timestamp
+    }
+  }
+
+  event CopyRetired v1 {
+    aggregate Copy
+    fields {
+      copy_id: uuid
+      reason: string
+      retired_at: timestamp
+    }
+  }
+
+  command RegisterBook {
+    aggregate Book
+    rejects "invalid book metadata", "duplicate isbn"
+    emits BookRegistered
+  }
+
+  command AddCopy {
+    aggregate Copy
+    rejects "book not found", "duplicate barcode"
+    emits CopyAdded
+  }
+
+  command MarkCopyCheckedOut {
+    aggregate Copy
+    rejects "copy not found", "copy not available"
+    emits CopyCheckedOut
+  }
+
+  command RestockCopy {
+    aggregate Copy
+    rejects "copy not found", "copy retired"
+    emits CopyRestocked
+  }
+
+  command QuarantineCopy {
+    aggregate Copy
+    rejects "copy not found", "copy retired"
+    emits CopyQuarantined
+  }
+
+  command ReleaseCopyFromQuarantine {
+    aggregate Copy
+    rejects "copy not found", "copy not quarantined"
+    emits CopyReleasedFromQuarantine
+  }
+
+  command RetireCopy {
+    aggregate Copy
+    rejects "copy not found", "copy checked out", "already retired"
+    emits CopyRetired
+  }
+
+  actor Librarian {
+    dispatches RegisterBook, AddCopy, ReleaseCopyFromQuarantine, RetireCopy
+  }
+
+  policy LoanEventsPolicy {
+    on contract loans.integration.copy_checked_out.v1 via "LoanCheckedOut Inbound ACL" {
+      dispatches MarkCopyCheckedOut
+    }
+    on contract loans.integration.copy_returned_intact.v1 via "CopyReturnedIntact Inbound ACL" {
+      dispatches RestockCopy
+    }
+    on contract loans.integration.copy_returned_damaged.v1 via "CopyReturnedDamaged Inbound ACL" {
+      dispatches QuarantineCopy
+    }
+  }
+
+  on CopyAdded {
+    publishes catalog.integration.copy_added.v1 via "CopyAdded Outbound ACL"
+  }
+
+  on CopyRestocked {
+    publishes catalog.integration.copy_restocked.v1 via "CopyRestocked Outbound ACL"
+  }
+
+  on CopyReleasedFromQuarantine {
+    publishes catalog.integration.copy_restocked.v1 via "CopyReleased Outbound ACL"
+  }
+
+  on CopyQuarantined {
+    publishes catalog.integration.copy_quarantined.v1 via "CopyQuarantined Outbound ACL"
+  }
+
+  on CopyRetired {
+    publishes catalog.integration.copy_retired.v1 via "CopyRetired Outbound ACL"
+  }
+}

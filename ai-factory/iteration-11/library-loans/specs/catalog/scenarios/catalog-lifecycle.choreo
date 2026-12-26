@@ -1,0 +1,16 @@
+scenario "catalog-register-add-retire" {
+  step catalog.RegisterBook by Librarian
+  step catalog.AddCopy by Librarian
+  step catalog.RetireCopy by Librarian
+}
+
+scenario "catalog-duplicate-isbn-rejected" {
+  step catalog.RegisterBook by Librarian
+  step catalog.RegisterBook by Librarian -> rejected
+}
+
+scenario "catalog-release-requires-quarantine" {
+  step catalog.RegisterBook by Librarian
+  step catalog.AddCopy by Librarian
+  step catalog.ReleaseCopyFromQuarantine by Librarian -> rejected
+}

@@ -1,0 +1,321 @@
+name: library-loans-e2e
+
+vars:
+  api_url: "http://127.0.0.1:18310"
+  token: "local-dev-token"
+  email: "e2e-sensitive-ada@library-test.invalid"
+  phone: "555-888-7766"
+  address: "99 Secret Cipher Lane"
+
+testcases:
+  - name: auth_required_on_api
+    steps:
+      - type: http
+        method: GET
+        url: "{{.api_url}}/api/v1/patrons"
+        assertions:
+          - result.statuscode ShouldEqual 401
+
+  - name: register_patron_and_reject_duplicate_email
+    steps:
+      - type: http
+        method: POST
+        url: "{{.api_url}}/api/v1/patrons"
+        headers:
+          Authorization: "Bearer {{.token}}"
+          Content-Type: "application/json"
+        body: |
+          {"full_name":"Ada Lovelace","email":"{{.email}}","phone":"{{.phone}}","address":"{{.address}}"}
+        assertions:
+          - result.statuscode ShouldEqual 201
+          - result.bodyjson.patron_id ShouldNotBeEmpty
+        vars:
+          patron_id:
+            from: result.bodyjson.patron_id
+      - type: http
+        method: POST
+        url: "{{.api_url}}/api/v1/patrons"
+        headers:
+          Authorization: "Bearer {{.token}}"
+          Content-Type: "application/json"
+        body: |
+          {"full_name":"Ada Dup","email":"  E2E-SENSITIVE-ADA@LIBRARY-TEST.INVALID  "}
+        assertions:
+          - result.statuscode ShouldEqual 409
+
+  - name: register_book_and_three_copies
+    steps:
+      - type: http
+        method: POST
+        url: "{{.api_url}}/api/v1/books"
+        headers:
+          Authorization: "Bearer {{.token}}"
+          Content-Type: "application/json"
+        body: |
+          {"isbn":"ISBN-E2E-001","title":"Designing Event Systems","author":"Architect"}
+        assertions:
+          - result.statuscode ShouldEqual 201
+        vars:
+          book_id:
+            from: result.bodyjson.book_id
+      - type: http
+        method: POST
+        url: "{{.api_url}}/api/v1/copies"
+        headers:
+          Authorization: "Bearer {{.token}}"
+          Content-Type: "application/json"
+        body: |
+          {"book_id":"{{.register_book_and_three_copies.book_id}}","barcode":"BC-E2E-INTACT"}
+        assertions:
+          - result.statuscode ShouldEqual 201
+        vars:
+          copy_intact:
+            from: result.bodyjson.copy_id
+      - type: http
+        method: POST
+        url: "{{.api_url}}/api/v1/copies"
+        headers:
+          Authorization: "Bearer {{.token}}"
+          Content-Type: "application/json"
+        body: |
+          {"book_id":"{{.register_book_and_three_copies.book_id}}","barcode":"BC-E2E-DAMAGED"}
+        assertions:
+          - result.statuscode ShouldEqual 201
+        vars:
+          copy_damaged:
+            from: result.bodyjson.copy_id
+      - type: http
+        method: POST
+        url: "{{.api_url}}/api/v1/copies"
+        headers:
+          Authorization: "Bearer {{.token}}"
+          Content-Type: "application/json"
+        body: |
+          {"book_id":"{{.register_book_and_three_copies.book_id}}","barcode":"BC-E2E-DAMAGED-OVERDUE"}
+        assertions:
+          - result.statuscode ShouldEqual 201
+        vars:
+          copy_damaged_overdue:
+            from: result.bodyjson.copy_id
+
+  - name: return_intact_restocks_and_audits
+    steps:
+      - type: http
+        method: POST
+        url: "{{.api_url}}/api/v1/loans"
+        retry: 15
+        delay: 1
+        headers:
+          Authorization: "Bearer {{.token}}"
+          Content-Type: "application/json"
+        body: |
+          {"patron_id":"{{.register_patron_and_reject_duplicate_email.patron_id}}","copy_id":"{{.register_book_and_three_copies.copy_intact}}"}
+        assertions:
+          - result.statuscode ShouldEqual 201
+        vars:
+          loan_id:
+            from: result.bodyjson.loan_id
+      - type: http
+        method: POST
+        url: "{{.api_url}}/api/v1/loans"
+        headers:
+          Authorization: "Bearer {{.token}}"
+          Content-Type: "application/json"
+        body: |
+          {"patron_id":"{{.register_patron_and_reject_duplicate_email.patron_id}}","copy_id":"{{.register_book_and_three_copies.copy_intact}}"}
+        assertions:
+          - result.statuscode ShouldEqual 409
+      - type: http
+        method: POST
+        url: "{{.api_url}}/api/v1/loans/{{.return_intact_restocks_and_audits.loan_id}}/return"
+        headers:
+          Authorization: "Bearer {{.token}}"
+          Content-Type: "application/json"
+        body: |
+          {"condition":"intact"}
+        assertions:
+          - result.statuscode ShouldEqual 200
+      - type: http
+        method: GET
+        url: "{{.api_url}}/api/v1/copies/{{.register_book_and_three_copies.copy_intact}}"
+        retry: 15
+        delay: 1
+        headers:
+          Authorization: "Bearer {{.token}}"
+        assertions:
+          - result.statuscode ShouldEqual 200
+          - result.bodyjson.status ShouldEqual available
+      - type: http
+        method: GET
+        url: "{{.api_url}}/api/v1/audit?loan_id={{.return_intact_restocks_and_audits.loan_id}}&event_type=ReturnAuditRecorded"
+        retry: 15
+        delay: 1
+        headers:
+          Authorization: "Bearer {{.token}}"
+        assertions:
+          - result.statuscode ShouldEqual 200
+          - result.bodyjson ShouldHaveLength 1
+          - result.bodyjson.bodyjson0.condition ShouldEqual intact
+
+  - name: return_damaged_quarantines_and_audits
+    steps:
+      - type: http
+        method: POST
+        url: "{{.api_url}}/api/v1/loans"
+        headers:
+          Authorization: "Bearer {{.token}}"
+          Content-Type: "application/json"
+        body: |
+          {"patron_id":"{{.register_patron_and_reject_duplicate_email.patron_id}}","copy_id":"{{.register_book_and_three_copies.copy_damaged}}"}
+        assertions:
+          - result.statuscode ShouldEqual 201
+        vars:
+          loan_id:
+            from: result.bodyjson.loan_id
+      - type: http
+        method: POST
+        url: "{{.api_url}}/api/v1/loans/{{.return_damaged_quarantines_and_audits.loan_id}}/return"
+        headers:
+          Authorization: "Bearer {{.token}}"
+          Content-Type: "application/json"
+        body: |
+          {"condition":"damaged"}
+        assertions:
+          - result.statuscode ShouldEqual 200
+      - type: http
+        method: GET
+        url: "{{.api_url}}/api/v1/copies/{{.register_book_and_three_copies.copy_damaged}}"
+        retry: 15
+        delay: 1
+        headers:
+          Authorization: "Bearer {{.token}}"
+        assertions:
+          - result.statuscode ShouldEqual 200
+          - result.bodyjson.status ShouldEqual quarantined
+      - type: http
+        method: GET
+        url: "{{.api_url}}/api/v1/audit?loan_id={{.return_damaged_quarantines_and_audits.loan_id}}&event_type=ReturnAuditRecorded"
+        retry: 15
+        delay: 1
+        headers:
+          Authorization: "Bearer {{.token}}"
+        assertions:
+          - result.statuscode ShouldEqual 200
+          - result.bodyjson ShouldHaveLength 1
+          - result.bodyjson.bodyjson0.condition ShouldEqual damaged
+      - type: http
+        method: POST
+        url: "{{.api_url}}/api/v1/loans"
+        headers:
+          Authorization: "Bearer {{.token}}"
+          Content-Type: "application/json"
+        body: |
+          {"patron_id":"{{.register_patron_and_reject_duplicate_email.patron_id}}","copy_id":"{{.register_book_and_three_copies.copy_damaged}}"}
+        assertions:
+          - result.statuscode ShouldEqual 409
+
+  - name: return_damaged_and_overdue_quarantines_assesses_fee_and_audits
+    steps:
+      - type: http
+        method: POST
+        url: "{{.api_url}}/api/v1/loans"
+        headers:
+          Authorization: "Bearer {{.token}}"
+          Content-Type: "application/json"
+        body: |
+          {"patron_id":"{{.register_patron_and_reject_duplicate_email.patron_id}}","copy_id":"{{.register_book_and_three_copies.copy_damaged_overdue}}"}
+        assertions:
+          - result.statuscode ShouldEqual 201
+        vars:
+          loan_id:
+            from: result.bodyjson.loan_id
+      - type: http
+        method: POST
+        url: "{{.api_url}}/api/v1/loans/{{.return_damaged_and_overdue_quarantines_assesses_fee_and_audits.loan_id}}/return"
+        headers:
+          Authorization: "Bearer {{.token}}"
+          Content-Type: "application/json"
+        body: |
+          {"condition":"damaged","returned_at":"2027-02-01T00:00:00Z"}
+        assertions:
+          - result.statuscode ShouldEqual 200
+      - type: http
+        method: GET
+        url: "{{.api_url}}/api/v1/copies/{{.register_book_and_three_copies.copy_damaged_overdue}}"
+        retry: 15
+        delay: 1
+        headers:
+          Authorization: "Bearer {{.token}}"
+        assertions:
+          - result.statuscode ShouldEqual 200
+          - result.bodyjson.status ShouldEqual quarantined
+      - type: http
+        method: GET
+        url: "{{.api_url}}/api/v1/patrons/{{.register_patron_and_reject_duplicate_email.patron_id}}/fines"
+        retry: 15
+        delay: 1
+        headers:
+          Authorization: "Bearer {{.token}}"
+        assertions:
+          - result.statuscode ShouldEqual 200
+          - result.bodyjson ShouldHaveLength 1
+          - result.bodyjson.bodyjson0.status ShouldEqual unpaid
+          - result.bodyjson.bodyjson0.amount_cents ShouldBeGreaterThan 0
+        vars:
+          fine_id:
+            from: result.bodyjson.bodyjson0.fine_id
+      - type: http
+        method: GET
+        url: "{{.api_url}}/api/v1/audit?loan_id={{.return_damaged_and_overdue_quarantines_assesses_fee_and_audits.loan_id}}"
+        retry: 15
+        delay: 1
+        headers:
+          Authorization: "Bearer {{.token}}"
+        assertions:
+          - result.statuscode ShouldEqual 200
+          - result.bodyjson ShouldHaveLength 3
+      - type: http
+        method: POST
+        url: "{{.api_url}}/api/v1/fines/{{.return_damaged_and_overdue_quarantines_assesses_fee_and_audits.fine_id}}/pay"
+        headers:
+          Authorization: "Bearer {{.token}}"
+          Content-Type: "application/json"
+        body: "{}"
+        assertions:
+          - result.statuscode ShouldEqual 200
+      - type: http
+        method: POST
+        url: "{{.api_url}}/api/v1/fines/{{.return_damaged_and_overdue_quarantines_assesses_fee_and_audits.fine_id}}/waive"
+        headers:
+          Authorization: "Bearer {{.token}}"
+          Content-Type: "application/json"
+        body: |
+          {"reason":"already paid"}
+        assertions:
+          - result.statuscode ShouldEqual 409
+
+  - name: pii_never_plaintext_in_db_outbox_or_logs
+    steps:
+      - type: exec
+        script: |
+          set -eu
+          EMAIL="{{.email}}"
+          PHONE="{{.phone}}"
+          ADDR="{{.address}}"
+          DB_DUMP="$(docker exec iter11-library-loans-postgres-1 psql -U library -d library_loans -tAc "SELECT COALESCE(encode(email_enc,'escape'),'') || COALESCE(encode(phone_enc,'escape'),'') || COALESCE(encode(address_enc,'escape'),'') FROM patrons.patrons;")"
+          OUTBOX_DUMP="$(docker exec iter11-library-loans-postgres-1 psql -U library -d library_loans -tAc "SELECT COALESCE(encode(payload,'escape'),'') || COALESCE(metadata::text,'') FROM infrastructure.outbox_messages;")"
+          LOG_DUMP="$(docker logs iter11-library-loans-server-1 2>&1; docker logs iter11-library-loans-worker-1 2>&1)"
+          for SECRET in "$EMAIL" "$PHONE" "$ADDR"; do
+            if printf '%s' "$DB_DUMP" | grep -Fq "$SECRET"; then
+              echo "LEAK IN DB: $SECRET" >&2; exit 1
+            fi
+            if printf '%s' "$OUTBOX_DUMP" | grep -Fq "$SECRET"; then
+              echo "LEAK IN OUTBOX: $SECRET" >&2; exit 1
+            fi
+            if printf '%s' "$LOG_DUMP" | grep -Fq "$SECRET"; then
+              echo "LEAK IN LOGS: $SECRET" >&2; exit 1
+            fi
+          done
+          echo "OK: no plaintext PII found in DB, outbox, or logs"
+        assertions:
+          - result.code ShouldEqual 0
