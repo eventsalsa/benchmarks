@@ -1,0 +1,23 @@
+syntax = "proto3";
+
+package transfers.commands.v1;
+
+option go_package = "github.com/example/treasury-ledger/services/backend/internal/component/transfers/public/commands/v1;commandsv1";
+
+message InitiateTransfer {
+  string transfer_id = 1;
+  string source_account_id = 2;
+  string destination_account_id = 3;
+  int64 amount_cents = 4;
+  string currency = 5;
+  string account_number = 6;
+  string routing_number = 7;
+  string idempotency_key = 8;
+}
+
+message RecordSettlementCallback {
+  string transfer_id = 1;
+  string provider_reference = 2;
+  string outcome = 3; // "SETTLED" or "FAILED"
+  string reason = 4;
+}

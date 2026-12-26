@@ -1,0 +1,5 @@
+scenario "transfer-settlement-end-to-end" {
+  step ledger.OpenAccount by TreasuryOperator
+  step transfers.InitiateTransfer by TreasuryOperator
+  step transfers.RecordSettlementCallback from PaymentProvider -> TransferSettled
+}

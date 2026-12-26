@@ -1,0 +1,75 @@
+context ledger {
+  aggregate Account {
+    snapshot every 10
+  }
+
+  aggregate JournalEntry {
+    snapshot every 10
+  }
+
+  projection account_balances {
+    delivery inline
+    on AccountOpened, JournalEntryPosted
+  }
+
+  projection ledger_entries {
+    delivery inline
+    on JournalEntryPosted
+  }
+
+  event AccountOpened v1 {
+    aggregate Account
+    fields {
+      account_id: uuid
+      code: string
+      name: string
+      account_type: string
+      currency: string
+      opened_at: timestamp
+    }
+  }
+
+  event JournalEntryPosted v1 {
+    aggregate JournalEntry
+    fields {
+      entry_id: uuid
+      transfer_id: uuid
+      debit_account_id: uuid
+      credit_account_id: uuid
+      amount_cents: int64
+      currency: string
+      provider_reference: string
+      posted_at: timestamp
+    }
+  }
+
+  command OpenAccount {
+    aggregate Account
+    rejects "duplicate account code", "unsupported currency", "invalid account type"
+    emits AccountOpened
+  }
+
+  command PostSettlementEntry {
+    aggregate JournalEntry
+    rejects "unbalanced entry", "invalid amount", "same debit and credit account"
+    emits JournalEntryPosted
+  }
+
+  actor TreasuryOperator {
+    dispatches OpenAccount
+  }
+
+  policy SettlementLedgerPolicy {
+    on contract transfers.integration.transfer_settled.v1 via "TransferSettled Inbound ACL" {
+      dispatches PostSettlementEntry
+    }
+  }
+}
+
+scenario "open-account" {
+  step ledger.OpenAccount by TreasuryOperator
+}
+
+scenario "open-account-rejected" {
+  step ledger.OpenAccount by TreasuryOperator -> rejected
+}

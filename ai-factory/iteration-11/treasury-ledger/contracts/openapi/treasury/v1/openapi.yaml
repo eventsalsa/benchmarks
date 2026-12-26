@@ -1,0 +1,318 @@
+openapi: 3.0.3
+info:
+  title: Treasury Ledger API
+  version: 1.0.0
+security:
+  - bearerAuth: []
+paths:
+  /healthz:
+    get:
+      operationId: healthz
+      security: []
+      responses:
+        '200':
+          description: Service is alive
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status]
+                properties:
+                  status:
+                    type: string
+  /v1/accounts:
+    post:
+      operationId: openAccount
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OpenAccountRequest'
+      responses:
+        '201':
+          description: Account opened
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AccountResponse'
+        '400':
+          $ref: '#/components/responses/ErrorResponse'
+        '401':
+          $ref: '#/components/responses/ErrorResponse'
+        '409':
+          $ref: '#/components/responses/ErrorResponse'
+    get:
+      operationId: listAccounts
+      parameters:
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            format: int32
+            default: 50
+      responses:
+        '200':
+          description: List of accounts
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ListAccountsResponse'
+        '401':
+          $ref: '#/components/responses/ErrorResponse'
+  /v1/accounts/{account_id}:
+    get:
+      operationId: getAccount
+      parameters:
+        - name: account_id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Account details
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AccountResponse'
+        '401':
+          $ref: '#/components/responses/ErrorResponse'
+        '404':
+          $ref: '#/components/responses/ErrorResponse'
+  /v1/ledger-entries:
+    get:
+      operationId: listLedgerEntries
+      parameters:
+        - name: transfer_id
+          in: query
+          schema:
+            type: string
+        - name: account_id
+          in: query
+          schema:
+            type: string
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            format: int32
+            default: 50
+      responses:
+        '200':
+          description: List of ledger entries
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ListLedgerEntriesResponse'
+        '401':
+          $ref: '#/components/responses/ErrorResponse'
+  /v1/transfers:
+    post:
+      operationId: initiateTransfer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/InitiateTransferRequest'
+      responses:
+        '201':
+          description: Transfer initiated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TransferResponse'
+        '400':
+          $ref: '#/components/responses/ErrorResponse'
+        '401':
+          $ref: '#/components/responses/ErrorResponse'
+        '409':
+          $ref: '#/components/responses/ErrorResponse'
+    get:
+      operationId: listTransfers
+      parameters:
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            format: int32
+            default: 50
+      responses:
+        '200':
+          description: List of transfers
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ListTransfersResponse'
+        '401':
+          $ref: '#/components/responses/ErrorResponse'
+  /v1/transfers/{transfer_id}:
+    get:
+      operationId: getTransfer
+      parameters:
+        - name: transfer_id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Transfer details (masked banking metadata only)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TransferResponse'
+        '401':
+          $ref: '#/components/responses/ErrorResponse'
+        '404':
+          $ref: '#/components/responses/ErrorResponse'
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+  responses:
+    ErrorResponse:
+      description: Error response
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorBody'
+  schemas:
+    ErrorBody:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: string
+    OpenAccountRequest:
+      type: object
+      required: [account_id, code, name, account_type, currency]
+      properties:
+        account_id:
+          type: string
+        code:
+          type: string
+        name:
+          type: string
+        account_type:
+          type: string
+        currency:
+          type: string
+    AccountResponse:
+      type: object
+      required: [account_id, code, name, account_type, currency, balance_cents, opened_at]
+      properties:
+        account_id:
+          type: string
+        code:
+          type: string
+        name:
+          type: string
+        account_type:
+          type: string
+        currency:
+          type: string
+        balance_cents:
+          type: integer
+          format: int64
+        opened_at:
+          type: string
+    ListAccountsResponse:
+      type: object
+      required: [accounts]
+      properties:
+        accounts:
+          type: array
+          items:
+            $ref: '#/components/schemas/AccountResponse'
+    LedgerEntryResponse:
+      type: object
+      required: [entry_id, transfer_id, debit_account_id, credit_account_id, amount_cents, currency, provider_reference, posted_at]
+      properties:
+        entry_id:
+          type: string
+        transfer_id:
+          type: string
+        debit_account_id:
+          type: string
+        credit_account_id:
+          type: string
+        amount_cents:
+          type: integer
+          format: int64
+        currency:
+          type: string
+        provider_reference:
+          type: string
+        posted_at:
+          type: string
+    ListLedgerEntriesResponse:
+      type: object
+      required: [entries]
+      properties:
+        entries:
+          type: array
+          items:
+            $ref: '#/components/schemas/LedgerEntryResponse'
+    InitiateTransferRequest:
+      type: object
+      required: [transfer_id, source_account_id, destination_account_id, amount_cents, currency, account_number, routing_number, idempotency_key]
+      properties:
+        transfer_id:
+          type: string
+        source_account_id:
+          type: string
+        destination_account_id:
+          type: string
+        amount_cents:
+          type: integer
+          format: int64
+        currency:
+          type: string
+        account_number:
+          type: string
+        routing_number:
+          type: string
+        idempotency_key:
+          type: string
+    TransferResponse:
+      type: object
+      required: [transfer_id, source_account_id, destination_account_id, amount_cents, currency, status, account_number_masked, routing_number_masked, initiated_at]
+      properties:
+        transfer_id:
+          type: string
+        source_account_id:
+          type: string
+        destination_account_id:
+          type: string
+        amount_cents:
+          type: integer
+          format: int64
+        currency:
+          type: string
+        status:
+          type: string
+        account_number_masked:
+          type: string
+        routing_number_masked:
+          type: string
+        provider_reference:
+          type: string
+        failure_reason:
+          type: string
+        initiated_at:
+          type: string
+        settled_at:
+          type: string
+        failed_at:
+          type: string
+    ListTransfersResponse:
+      type: object
+      required: [transfers]
+      properties:
+        transfers:
+          type: array
+          items:
+            $ref: '#/components/schemas/TransferResponse'
