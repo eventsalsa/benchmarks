@@ -1,0 +1,13 @@
+scenario "patron-register-update-erase" {
+  step lending.RegisterPatron by Librarian
+  step lending.UpdatePatronContact by Librarian
+  step lending.ErasePatron by Librarian
+}
+
+scenario "patron-update-after-erase-rejected" {
+  step lending.UpdatePatronContact by Librarian -> rejected
+}
+
+scenario "patron-duplicate-email-rejected" {
+  step lending.RegisterPatron by Librarian -> rejected
+}

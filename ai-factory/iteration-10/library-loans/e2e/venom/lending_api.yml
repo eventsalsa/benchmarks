@@ -1,0 +1,486 @@
+name: Library Lending API E2E
+vars:
+  base_url: http://127.0.0.1:18380
+  token: e2e-librarian-token
+
+testcases:
+  - name: health-and-auth
+    steps:
+      - type: http
+        method: GET
+        url: "{{.base_url}}/healthz"
+        assertions:
+          - result.statuscode ShouldEqual 200
+          - result.bodyjson.status ShouldEqual "ok"
+      - type: http
+        method: GET
+        url: "{{.base_url}}/readyz"
+        assertions:
+          - result.statuscode ShouldEqual 200
+          - result.bodyjson.status ShouldEqual "ready"
+      - type: http
+        method: GET
+        url: "{{.base_url}}/v1/patrons/patron-e2e-1"
+        assertions:
+          - result.statuscode ShouldEqual 401
+
+  - name: patron-register-lookup-update-erase
+    steps:
+      - type: http
+        method: POST
+        url: "{{.base_url}}/v1/patrons"
+        headers:
+          Authorization: "Bearer {{.token}}"
+          Content-Type: application/json
+        body: |
+          {
+            "patron_id": "patron-e2e-1",
+            "full_name": "Ada Lovelace",
+            "email": "ADA.E2E@Example.COM",
+            "phone": "+1-555-0100"
+          }
+        assertions:
+          - result.statuscode ShouldEqual 201
+          - result.bodyjson.patron_id ShouldEqual "patron-e2e-1"
+          - result.bodyjson.email ShouldEqual "ada.e2e@example.com"
+          - result.bodyjson.status ShouldEqual "active"
+      - type: http
+        method: GET
+        url: "{{.base_url}}/v1/patrons?email=ada.e2e%40example.com"
+        headers:
+          Authorization: "Bearer {{.token}}"
+        assertions:
+          - result.statuscode ShouldEqual 200
+          - result.bodyjson.patron_id ShouldEqual "patron-e2e-1"
+      - type: http
+        method: PUT
+        url: "{{.base_url}}/v1/patrons/patron-e2e-1/contact"
+        headers:
+          Authorization: "Bearer {{.token}}"
+          Content-Type: application/json
+        body: |
+          {
+            "email": "ada.updated@example.com",
+            "phone": "+1-555-0199"
+          }
+        assertions:
+          - result.statuscode ShouldEqual 200
+          - result.bodyjson.email ShouldEqual "ada.updated@example.com"
+      - type: http
+        method: DELETE
+        url: "{{.base_url}}/v1/patrons/patron-e2e-1"
+        headers:
+          Authorization: "Bearer {{.token}}"
+        assertions:
+          - result.statuscode ShouldEqual 200
+          - result.bodyjson.status ShouldEqual "erased"
+      - type: http
+        method: GET
+        url: "{{.base_url}}/v1/patrons/patron-e2e-1"
+        headers:
+          Authorization: "Bearer {{.token}}"
+        assertions:
+          - result.statuscode ShouldEqual 200
+          - result.bodyjson.status ShouldEqual "erased"
+          - result.bodyjson.email ShouldEqual ""
+          - result.bodyjson.phone ShouldEqual ""
+      - type: http
+        method: POST
+        url: "{{.base_url}}/v1/patrons"
+        headers:
+          Authorization: "Bearer {{.token}}"
+          Content-Type: application/json
+        body: |
+          {
+            "patron_id": "patron-e2e-2",
+            "full_name": "Grace Hopper",
+            "email": "ada.updated@example.com",
+            "phone": "+1-555-0200"
+          }
+        assertions:
+          - result.statuscode ShouldEqual 201
+          - result.bodyjson.patron_id ShouldEqual "patron-e2e-2"
+
+  - name: loan-return-intact-on-time
+    steps:
+      - type: http
+        method: POST
+        url: "{{.base_url}}/v1/copies"
+        headers:
+          Authorization: "Bearer {{.token}}"
+          Content-Type: application/json
+        body: |
+          {
+            "copy_id": "copy-e2e-intact",
+            "isbn": "978-0134190440",
+            "title": "The Go Programming Language",
+            "author": "Alan Donovan"
+          }
+        assertions:
+          - result.statuscode ShouldEqual 201
+          - result.bodyjson.status ShouldEqual "available"
+      - type: http
+        method: POST
+        url: "{{.base_url}}/v1/loans"
+        headers:
+          Authorization: "Bearer {{.token}}"
+          Content-Type: application/json
+        body: |
+          {
+            "loan_id": "loan-e2e-intact",
+            "copy_id": "copy-e2e-intact",
+            "patron_id": "patron-e2e-2",
+            "borrowed_at": "2026-12-01T10:00:00Z",
+            "due_at": "2026-12-15T10:00:00Z"
+          }
+        assertions:
+          - result.statuscode ShouldEqual 201
+          - result.bodyjson.status ShouldEqual "active"
+      - type: http
+        method: GET
+        url: "{{.base_url}}/v1/copies/copy-e2e-intact"
+        headers:
+          Authorization: "Bearer {{.token}}"
+        retry: 15
+        delay: 1
+        assertions:
+          - result.statuscode ShouldEqual 200
+          - result.bodyjson.status ShouldEqual "borrowed"
+      - type: http
+        method: POST
+        url: "{{.base_url}}/v1/loans"
+        headers:
+          Authorization: "Bearer {{.token}}"
+          Content-Type: application/json
+        body: |
+          {
+            "loan_id": "loan-e2e-conflict",
+            "copy_id": "copy-e2e-intact",
+            "patron_id": "patron-e2e-2"
+          }
+        assertions:
+          - result.statuscode ShouldEqual 409
+      - type: http
+        method: POST
+        url: "{{.base_url}}/v1/loans/loan-e2e-intact/return"
+        headers:
+          Authorization: "Bearer {{.token}}"
+          Content-Type: application/json
+        body: |
+          {
+            "condition": "intact",
+            "returned_at": "2026-12-14T10:00:00Z"
+          }
+        assertions:
+          - result.statuscode ShouldEqual 200
+          - result.bodyjson.status ShouldEqual "returned"
+          - result.bodyjson.overdue_days ShouldEqual 0
+      - type: http
+        method: GET
+        url: "{{.base_url}}/v1/copies/copy-e2e-intact"
+        headers:
+          Authorization: "Bearer {{.token}}"
+        retry: 15
+        delay: 1
+        assertions:
+          - result.statuscode ShouldEqual 200
+          - result.bodyjson.status ShouldEqual "available"
+      - type: http
+        method: GET
+        url: "{{.base_url}}/v1/loans/loan-e2e-intact/audit-entries"
+        headers:
+          Authorization: "Bearer {{.token}}"
+        retry: 15
+        delay: 1
+        assertions:
+          - result.statuscode ShouldEqual 200
+          - result.bodyjson.bodyjson0.condition ShouldEqual "intact"
+          - result.bodyjson.bodyjson0.overdue_days ShouldEqual 0
+      - type: http
+        method: GET
+        url: "{{.base_url}}/v1/loans/loan-e2e-intact/late-fees"
+        headers:
+          Authorization: "Bearer {{.token}}"
+        assertions:
+          - result.statuscode ShouldEqual 200
+          - result.body ShouldEqual "[]"
+
+  - name: loan-return-damaged-and-overdue
+    steps:
+      - type: http
+        method: POST
+        url: "{{.base_url}}/v1/copies"
+        headers:
+          Authorization: "Bearer {{.token}}"
+          Content-Type: application/json
+        body: |
+          {
+            "copy_id": "copy-e2e-damaged",
+            "isbn": "978-0201633610",
+            "title": "Design Patterns",
+            "author": "GoF"
+          }
+        assertions:
+          - result.statuscode ShouldEqual 201
+      - type: http
+        method: POST
+        url: "{{.base_url}}/v1/loans"
+        headers:
+          Authorization: "Bearer {{.token}}"
+          Content-Type: application/json
+        body: |
+          {
+            "loan_id": "loan-e2e-damaged",
+            "copy_id": "copy-e2e-damaged",
+            "patron_id": "patron-e2e-2",
+            "borrowed_at": "2026-12-01T10:00:00Z",
+            "due_at": "2026-12-15T10:00:00Z"
+          }
+        assertions:
+          - result.statuscode ShouldEqual 201
+      - type: http
+        method: GET
+        url: "{{.base_url}}/v1/copies/copy-e2e-damaged"
+        headers:
+          Authorization: "Bearer {{.token}}"
+        retry: 15
+        delay: 1
+        assertions:
+          - result.statuscode ShouldEqual 200
+          - result.bodyjson.status ShouldEqual "borrowed"
+      - type: http
+        method: POST
+        url: "{{.base_url}}/v1/loans/loan-e2e-damaged/return"
+        headers:
+          Authorization: "Bearer {{.token}}"
+          Content-Type: application/json
+        body: |
+          {
+            "condition": "damaged",
+            "returned_at": "2026-12-16T11:00:00Z"
+          }
+        assertions:
+          - result.statuscode ShouldEqual 200
+          - result.bodyjson.status ShouldEqual "returned"
+          - result.bodyjson.condition ShouldEqual "damaged"
+          - result.bodyjson.overdue_days ShouldEqual 2
+      - type: http
+        method: GET
+        url: "{{.base_url}}/v1/copies/copy-e2e-damaged"
+        headers:
+          Authorization: "Bearer {{.token}}"
+        retry: 15
+        delay: 1
+        assertions:
+          - result.statuscode ShouldEqual 200
+          - result.bodyjson.status ShouldEqual "quarantined"
+      - type: http
+        method: GET
+        url: "{{.base_url}}/v1/loans/loan-e2e-damaged/audit-entries"
+        headers:
+          Authorization: "Bearer {{.token}}"
+        retry: 15
+        delay: 1
+        assertions:
+          - result.statuscode ShouldEqual 200
+          - result.bodyjson.bodyjson0.condition ShouldEqual "damaged"
+          - result.bodyjson.bodyjson0.overdue_days ShouldEqual 2
+      - type: http
+        method: GET
+        url: "{{.base_url}}/v1/loans/loan-e2e-damaged/late-fees"
+        headers:
+          Authorization: "Bearer {{.token}}"
+        retry: 15
+        delay: 1
+        assertions:
+          - result.statuscode ShouldEqual 200
+          - result.bodyjson.bodyjson0.overdue_days ShouldEqual 2
+          - result.bodyjson.bodyjson0.amount_cents ShouldEqual 100
+          - result.bodyjson.bodyjson0.status ShouldEqual "unpaid"
+      - type: http
+        method: POST
+        url: "{{.base_url}}/v1/late-fees/b13134f4-bc4b-4dd5-b06a-f1dcfbfe4f34/pay"
+        headers:
+          Authorization: "Bearer {{.token}}"
+        assertions:
+          - result.statuscode ShouldEqual 200
+          - result.bodyjson.status ShouldEqual "paid"
+
+  - name: patron-suspension-hold-and-lift
+    steps:
+      - type: http
+        method: POST
+        url: "{{.base_url}}/v1/copies"
+        headers:
+          Authorization: "Bearer {{.token}}"
+          Content-Type: application/json
+        body: |
+          {
+            "copy_id": "copy-e2e-susp-1",
+            "isbn": "978-0132350884",
+            "title": "Clean Code",
+            "author": "Robert Martin"
+          }
+        assertions:
+          - result.statuscode ShouldEqual 201
+      - type: http
+        method: POST
+        url: "{{.base_url}}/v1/loans"
+        headers:
+          Authorization: "Bearer {{.token}}"
+          Content-Type: application/json
+        body: |
+          {
+            "loan_id": "loan-e2e-susp-1",
+            "copy_id": "copy-e2e-susp-1",
+            "patron_id": "patron-e2e-2",
+            "borrowed_at": "2026-12-01T10:00:00Z",
+            "due_at": "2026-12-15T10:00:00Z"
+          }
+        assertions:
+          - result.statuscode ShouldEqual 201
+      - type: http
+        method: POST
+        url: "{{.base_url}}/v1/loans/loan-e2e-susp-1/return"
+        headers:
+          Authorization: "Bearer {{.token}}"
+          Content-Type: application/json
+        body: |
+          {
+            "condition": "intact",
+            "returned_at": "2026-12-16T11:00:00Z"
+          }
+        assertions:
+          - result.statuscode ShouldEqual 200
+          - result.bodyjson.overdue_days ShouldEqual 2
+      - type: http
+        method: GET
+        url: "{{.base_url}}/v1/patrons/patron-e2e-2"
+        headers:
+          Authorization: "Bearer {{.token}}"
+        retry: 20
+        delay: 1
+        assertions:
+          - result.statuscode ShouldEqual 200
+          - result.bodyjson.status ShouldEqual "suspended"
+          - result.bodyjson.suspension_reason ShouldEqual "repeated late fees"
+      - type: http
+        method: POST
+        url: "{{.base_url}}/v1/copies"
+        headers:
+          Authorization: "Bearer {{.token}}"
+          Content-Type: application/json
+        body: |
+          {
+            "copy_id": "copy-e2e-susp-2",
+            "isbn": "978-0135957059",
+            "title": "Pragmatic Programmer",
+            "author": "Hunt & Thomas"
+          }
+        assertions:
+          - result.statuscode ShouldEqual 201
+      - type: http
+        method: POST
+        url: "{{.base_url}}/v1/loans"
+        headers:
+          Authorization: "Bearer {{.token}}"
+          Content-Type: application/json
+        body: |
+          {
+            "loan_id": "loan-e2e-susp-blocked",
+            "copy_id": "copy-e2e-susp-2",
+            "patron_id": "patron-e2e-2"
+          }
+        assertions:
+          - result.statuscode ShouldEqual 409
+      - type: http
+        method: POST
+        url: "{{.base_url}}/v1/patrons/patron-e2e-2/lift-suspension"
+        headers:
+          Authorization: "Bearer {{.token}}"
+        assertions:
+          - result.statuscode ShouldEqual 200
+          - result.bodyjson.status ShouldEqual "active"
+          - result.bodyjson.suspension_reason ShouldEqual ""
+      - type: http
+        method: POST
+        url: "{{.base_url}}/v1/loans"
+        headers:
+          Authorization: "Bearer {{.token}}"
+          Content-Type: application/json
+        body: |
+          {
+            "loan_id": "loan-e2e-susp-after-lift",
+            "copy_id": "copy-e2e-susp-2",
+            "patron_id": "patron-e2e-2",
+            "borrowed_at": "2026-12-01T10:00:00Z",
+            "due_at": "2026-12-15T10:00:00Z"
+          }
+        assertions:
+          - result.statuscode ShouldEqual 201
+          - result.bodyjson.status ShouldEqual "active"
+      - type: http
+        method: POST
+        url: "{{.base_url}}/v1/loans/loan-e2e-susp-after-lift/return"
+        headers:
+          Authorization: "Bearer {{.token}}"
+          Content-Type: application/json
+        body: |
+          {
+            "condition": "intact",
+            "returned_at": "2026-12-16T11:00:00Z"
+          }
+        assertions:
+          - result.statuscode ShouldEqual 200
+          - result.bodyjson.overdue_days ShouldEqual 2
+      - type: http
+        method: GET
+        url: "{{.base_url}}/v1/patrons/patron-e2e-2"
+        headers:
+          Authorization: "Bearer {{.token}}"
+        assertions:
+          - result.statuscode ShouldEqual 200
+          - result.bodyjson.status ShouldEqual "active"
+      - type: http
+        method: POST
+        url: "{{.base_url}}/v1/loans"
+        headers:
+          Authorization: "Bearer {{.token}}"
+          Content-Type: application/json
+        body: |
+          {
+            "loan_id": "loan-e2e-susp-post-2",
+            "copy_id": "copy-e2e-susp-2",
+            "patron_id": "patron-e2e-2",
+            "borrowed_at": "2026-12-01T10:00:00Z",
+            "due_at": "2026-12-15T10:00:00Z"
+          }
+        retry: 15
+        delay: 1
+        assertions:
+          - result.statuscode ShouldEqual 201
+      - type: http
+        method: POST
+        url: "{{.base_url}}/v1/loans/loan-e2e-susp-post-2/return"
+        headers:
+          Authorization: "Bearer {{.token}}"
+          Content-Type: application/json
+        body: |
+          {
+            "condition": "intact",
+            "returned_at": "2026-12-16T11:00:00Z"
+          }
+        assertions:
+          - result.statuscode ShouldEqual 200
+          - result.bodyjson.overdue_days ShouldEqual 2
+      - type: http
+        method: GET
+        url: "{{.base_url}}/v1/patrons/patron-e2e-2"
+        headers:
+          Authorization: "Bearer {{.token}}"
+        retry: 20
+        delay: 1
+        assertions:
+          - result.statuscode ShouldEqual 200
+          - result.bodyjson.status ShouldEqual "suspended"
+          - result.bodyjson.suspension_reason ShouldEqual "repeated late fees"

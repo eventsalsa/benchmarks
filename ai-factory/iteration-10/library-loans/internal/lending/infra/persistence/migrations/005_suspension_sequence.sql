@@ -1,0 +1,5 @@
+ALTER TABLE late_fees
+    ADD COLUMN IF NOT EXISTS assessed_seq BIGSERIAL NOT NULL;
+
+ALTER TABLE patrons
+    ADD COLUMN IF NOT EXISTS suspension_lifted_after_seq BIGINT NOT NULL DEFAULT 0;
