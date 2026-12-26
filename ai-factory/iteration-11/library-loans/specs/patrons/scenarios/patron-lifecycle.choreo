@@ -1,0 +1,22 @@
+scenario "patron-register-update-suspend-reactivate" {
+  step patrons.RegisterPatron by Librarian
+  step patrons.UpdatePatronContact by Librarian
+  step patrons.SuspendPatron by Librarian
+  step patrons.ReactivatePatron by Librarian
+}
+
+scenario "patron-erasure" {
+  step patrons.RegisterPatron by Librarian
+  step patrons.ErasePatron by Librarian
+}
+
+scenario "patron-update-after-erasure-rejected" {
+  step patrons.RegisterPatron by Librarian
+  step patrons.ErasePatron by Librarian
+  step patrons.UpdatePatronContact by Librarian -> rejected
+}
+
+scenario "patron-duplicate-email-rejected" {
+  step patrons.RegisterPatron by Librarian
+  step patrons.RegisterPatron by Librarian -> rejected
+}

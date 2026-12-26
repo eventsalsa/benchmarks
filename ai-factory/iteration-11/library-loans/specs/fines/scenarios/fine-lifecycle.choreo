@@ -1,0 +1,17 @@
+scenario "fine-paid-after-overdue-return" {
+  step patrons.RegisterPatron by Librarian
+  step catalog.RegisterBook by Librarian
+  step catalog.AddCopy by Librarian
+  step loans.CheckoutCopy by Librarian
+  step loans.ReturnCopy by Librarian -> CopyReturnedIntact, LoanLateFeeIncurred
+  step fines.PayFine by Librarian
+}
+
+scenario "fine-waived-after-overdue-return" {
+  step patrons.RegisterPatron by Librarian
+  step catalog.RegisterBook by Librarian
+  step catalog.AddCopy by Librarian
+  step loans.CheckoutCopy by Librarian
+  step loans.ReturnCopy by Librarian -> CopyReturnedIntact, LoanLateFeeIncurred
+  step fines.WaiveFine by Librarian
+}

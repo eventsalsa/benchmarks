@@ -1,0 +1,128 @@
+version: 3
+
+allow:
+  depOnAnyVendor: false
+
+excludeFiles:
+  - _test\.go$
+
+components:
+  shared:
+    in: internal/shared/**
+  patrons/domain:
+    in: internal/component/patrons/domain/**
+  patrons/public:
+    in: internal/component/patrons/public/**
+  patrons/infra:
+    in: internal/component/patrons/infra/**
+  catalog/domain:
+    in: internal/component/catalog/domain/**
+  catalog/public:
+    in: internal/component/catalog/public/**
+  catalog/infra:
+    in: internal/component/catalog/infra/**
+  loans/domain:
+    in: internal/component/loans/domain/**
+  loans/public:
+    in: internal/component/loans/public/**
+  loans/infra:
+    in: internal/component/loans/infra/**
+  fines/domain:
+    in: internal/component/fines/domain/**
+  fines/public:
+    in: internal/component/fines/public/**
+  fines/infra:
+    in: internal/component/fines/infra/**
+  audit/domain:
+    in: internal/component/audit/domain/**
+  audit/public:
+    in: internal/component/audit/public/**
+  audit/infra:
+    in: internal/component/audit/infra/**
+  delivery:
+    in: internal/delivery/**
+  bootstrap:
+    in: internal/bootstrap/**
+  migrations:
+    in: migrations/**
+  entrypoints:
+    in: cmd/**
+
+deps:
+  # shared and migrations are zero-dependency stdlib-only components; omitted from deps under allow.depOnAnyVendor: false.
+  patrons/domain:
+    mayDependOn: [patrons/domain, shared]
+  patrons/public:
+    mayDependOn: [patrons/public]
+  patrons/infra:
+    mayDependOn: [patrons/infra, patrons/domain, patrons/public]
+    anyVendorDeps: true
+
+  catalog/domain:
+    mayDependOn: [catalog/domain, shared]
+  catalog/public:
+    mayDependOn: [catalog/public]
+  catalog/infra:
+    mayDependOn: [catalog/infra, catalog/domain, catalog/public, loans/public]
+    anyVendorDeps: true
+
+  loans/domain:
+    mayDependOn: [loans/domain, shared]
+  loans/public:
+    mayDependOn: [loans/public]
+  loans/infra:
+    mayDependOn: [loans/infra, loans/domain, loans/public, patrons/public, catalog/public]
+    anyVendorDeps: true
+
+  fines/domain:
+    mayDependOn: [fines/domain, shared]
+  fines/public:
+    mayDependOn: [fines/public]
+  fines/infra:
+    mayDependOn: [fines/infra, fines/domain, fines/public, loans/public]
+    anyVendorDeps: true
+
+  audit/domain:
+    mayDependOn: [audit/domain, shared]
+  audit/public:
+    mayDependOn: [audit/public]
+  audit/infra:
+    mayDependOn: [audit/infra, audit/domain, audit/public, loans/public]
+    anyVendorDeps: true
+
+  delivery:
+    mayDependOn:
+      - patrons/public
+      - catalog/public
+      - loans/public
+      - fines/public
+      - audit/public
+    anyVendorDeps: true
+
+  bootstrap:
+    mayDependOn:
+      - migrations
+      - shared
+      - patrons/domain
+      - patrons/public
+      - patrons/infra
+      - catalog/domain
+      - catalog/public
+      - catalog/infra
+      - loans/domain
+      - loans/public
+      - loans/infra
+      - fines/domain
+      - fines/public
+      - fines/infra
+      - audit/domain
+      - audit/public
+      - audit/infra
+      - delivery
+    anyVendorDeps: true
+
+  entrypoints:
+    mayDependOn:
+      - bootstrap
+      - delivery
+    anyVendorDeps: true

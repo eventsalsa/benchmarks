@@ -1,0 +1,154 @@
+context loans {
+  aggregate Loan
+
+  aggregate PatronRef
+
+  aggregate CopyRef
+
+  projection patron_loans {
+    delivery inline
+    on CopyCheckedOut, CopyReturnedIntact, CopyReturnedDamaged, LoanLateFeeIncurred
+  }
+
+  contract loans.integration.copy_checked_out.v1
+
+  contract loans.integration.copy_returned_intact.v1
+
+  contract loans.integration.copy_returned_damaged.v1
+
+  contract loans.integration.loan_late_fee_incurred.v1
+
+  event CopyCheckedOut v1 {
+    aggregate Loan
+    fields {
+      loan_id: uuid
+      patron_id: uuid
+      copy_id: uuid
+      checked_out_at: timestamp
+      due_at: timestamp
+    }
+  }
+
+  event CopyReturnedIntact v1 {
+    aggregate Loan
+    fields {
+      loan_id: uuid
+      patron_id: uuid
+      copy_id: uuid
+      returned_at: timestamp
+    }
+  }
+
+  event CopyReturnedDamaged v1 {
+    aggregate Loan
+    fields {
+      loan_id: uuid
+      patron_id: uuid
+      copy_id: uuid
+      returned_at: timestamp
+    }
+  }
+
+  event LoanLateFeeIncurred v1 {
+    aggregate Loan
+    fields {
+      loan_id: uuid
+      patron_id: uuid
+      copy_id: uuid
+      days_overdue: int64
+      amount_cents: int64
+      currency: string
+      assessed_at: timestamp
+    }
+  }
+
+  event PatronStatusSynced v1 {
+    aggregate PatronRef
+    fields {
+      patron_id: uuid
+      status: string
+      synced_at: timestamp
+    }
+  }
+
+  event CopyStatusSynced v1 {
+    aggregate CopyRef
+    fields {
+      copy_id: uuid
+      status: string
+      synced_at: timestamp
+    }
+  }
+
+  command CheckoutCopy {
+    aggregate Loan
+    rejects "patron not eligible", "copy not available", "max active loans reached", "copy already checked out"
+    emits CopyCheckedOut
+  }
+
+  command ReturnCopy {
+    aggregate Loan
+    rejects "loan not found", "loan already returned", "invalid return condition"
+    emits CopyReturnedIntact, CopyReturnedDamaged, LoanLateFeeIncurred
+  }
+
+  command SyncPatronStatus {
+    aggregate PatronRef
+    emits PatronStatusSynced
+  }
+
+  command SyncCopyStatus {
+    aggregate CopyRef
+    emits CopyStatusSynced
+  }
+
+  actor Librarian {
+    dispatches CheckoutCopy, ReturnCopy
+  }
+
+  policy PatronSyncPolicy {
+    on contract patrons.integration.patron_registered.v1 via "PatronRegistered Inbound ACL" {
+      dispatches SyncPatronStatus
+    }
+    on contract patrons.integration.patron_suspended.v1 via "PatronSuspended Inbound ACL" {
+      dispatches SyncPatronStatus
+    }
+    on contract patrons.integration.patron_reactivated.v1 via "PatronReactivated Inbound ACL" {
+      dispatches SyncPatronStatus
+    }
+    on contract patrons.integration.patron_erased.v1 via "PatronErased Inbound ACL" {
+      dispatches SyncPatronStatus
+    }
+  }
+
+  policy CatalogSyncPolicy {
+    on contract catalog.integration.copy_added.v1 via "CopyAdded Inbound ACL" {
+      dispatches SyncCopyStatus
+    }
+    on contract catalog.integration.copy_restocked.v1 via "CopyRestocked Inbound ACL" {
+      dispatches SyncCopyStatus
+    }
+    on contract catalog.integration.copy_quarantined.v1 via "CopyQuarantined Inbound ACL" {
+      dispatches SyncCopyStatus
+    }
+    on contract catalog.integration.copy_retired.v1 via "CopyRetired Inbound ACL" {
+      dispatches SyncCopyStatus
+    }
+  }
+
+  on CopyCheckedOut {
+    publishes loans.integration.copy_checked_out.v1 via "CopyCheckedOut Outbound ACL"
+  }
+
+  on CopyReturnedIntact {
+    publishes loans.integration.copy_returned_intact.v1 via "CopyReturnedIntact Outbound ACL"
+  }
+
+  on CopyReturnedDamaged {
+    publishes loans.integration.copy_returned_damaged.v1 via "CopyReturnedDamaged Outbound ACL"
+  }
+
+  on LoanLateFeeIncurred {
+    publishes loans.integration.loan_late_fee_incurred.v1 via "LoanLateFeeIncurred Outbound ACL"
+  }
+}
