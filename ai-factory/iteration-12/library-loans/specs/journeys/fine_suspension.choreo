@@ -1,0 +1,9 @@
+scenario "journey-overdue-triggers-patron-suspension" {
+  step lending.CheckoutCopy by Librarian
+  step lending.ReturnCopy by Librarian {
+    catalog.CopyReturnDispositionPolicy when "returned intact"
+    fines.LateFeePolicy when "returned overdue"
+    patrons.FineSuspensionPolicy when "unpaid fines >= $10.00"
+  }
+  step patrons.LiftPatronSuspension by Manager
+}

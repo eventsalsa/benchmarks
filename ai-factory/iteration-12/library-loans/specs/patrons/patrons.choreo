@@ -1,0 +1,138 @@
+context patrons {
+  aggregate Patron
+
+  projection patron_directory {
+    delivery inline
+    on PatronRegistered, PatronContactUpdated, PatronErased, PatronSuspended, PatronSuspensionLifted
+  }
+
+  contract patrons.integration.patron_registered.v1
+
+  contract patrons.integration.patron_erased.v1
+
+  event PatronRegistered v1 {
+    aggregate Patron
+    fields {
+      patron_id: uuid
+      full_name: string
+      email: string @encrypt(erasable)
+      phone: string @encrypt(erasable)
+      address: string @encrypt(erasable)
+    }
+  }
+
+  event PatronContactUpdated v1 {
+    aggregate Patron
+    fields {
+      patron_id: uuid
+      email: string @encrypt(erasable)
+      phone: string @encrypt(erasable)
+      address: string @encrypt(erasable)
+    }
+  }
+
+  event PatronErased v1 {
+    aggregate Patron
+    fields {
+      patron_id: uuid
+    }
+  }
+
+  event PatronSuspended v1 {
+    aggregate Patron
+    fields {
+      patron_id: uuid
+      reason: string
+      unpaid_cents: int64
+    }
+  }
+
+  event PatronSuspensionLifted v1 {
+    aggregate Patron
+    fields {
+      patron_id: uuid
+      lifted_by: string
+      reason: string
+    }
+  }
+
+  command RegisterPatron {
+    aggregate Patron
+    rejects "invalid contact details", "email already registered"
+    emits PatronRegistered
+  }
+
+  command UpdatePatronContact {
+    aggregate Patron
+    rejects "patron not found", "patron erased", "invalid contact details", "email already registered"
+    emits PatronContactUpdated
+  }
+
+  command ErasePatron {
+    aggregate Patron
+    rejects "patron not found"
+    emits PatronErased
+  }
+
+  command SuspendPatron {
+    aggregate Patron
+    rejects "patron not found", "patron erased"
+    emits PatronSuspended
+  }
+
+  command LiftPatronSuspension {
+    aggregate Patron
+    rejects "patron not found", "patron erased", "patron not suspended"
+    emits PatronSuspensionLifted
+  }
+
+  actor Librarian {
+    dispatches RegisterPatron, UpdatePatronContact, ErasePatron
+  }
+
+  actor Manager {
+    dispatches LiftPatronSuspension
+  }
+
+  policy FineSuspensionPolicy {
+    on contract fines.integration.late_fee_assessed.v1 via "LateFeeAssessed Inbound ACL" when "unpaid fines >= $10.00" {
+      dispatches SuspendPatron
+    }
+  }
+
+  on PatronRegistered {
+    publishes patrons.integration.patron_registered.v1 via "PatronRegistered Outbound ACL"
+  }
+
+  on PatronErased {
+    publishes patrons.integration.patron_erased.v1 via "PatronErased Outbound ACL"
+  }
+}
+
+scenario "register-patron" {
+  step patrons.RegisterPatron by Librarian
+}
+
+scenario "register-patron-duplicate-email-rejected" {
+  step patrons.RegisterPatron by Librarian -> rejected
+}
+
+scenario "update-patron-contact" {
+  step patrons.RegisterPatron by Librarian
+  step patrons.UpdatePatronContact by Librarian
+}
+
+scenario "erase-patron" {
+  step patrons.RegisterPatron by Librarian
+  step patrons.ErasePatron by Librarian
+}
+
+scenario "lift-patron-suspension-by-manager" {
+  step patrons.RegisterPatron by Librarian
+  step patrons.LiftPatronSuspension by Manager
+}
+
+scenario "lift-patron-suspension-not-suspended-rejected" {
+  step patrons.RegisterPatron by Librarian
+  step patrons.LiftPatronSuspension by Manager -> rejected
+}

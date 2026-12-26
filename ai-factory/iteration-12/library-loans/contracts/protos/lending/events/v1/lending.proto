@@ -1,0 +1,24 @@
+syntax = "proto3";
+
+package lending.events.v1;
+
+option go_package = "github.com/example/library-loans/services/backend/internal/component/lending/public/events/v1;lendingeventsv1";
+
+import "google/protobuf/timestamp.proto";
+
+message CopyCheckedOut {
+  string loan_id = 1;
+  string patron_id = 2;
+  string copy_id = 3;
+  google.protobuf.Timestamp checked_out_at = 4;
+  google.protobuf.Timestamp due_at = 5;
+}
+
+message CopyReturned {
+  string loan_id = 1;
+  string patron_id = 2;
+  string copy_id = 3;
+  google.protobuf.Timestamp returned_at = 4;
+  bool damaged = 5;
+  int64 overdue_days = 6;
+}

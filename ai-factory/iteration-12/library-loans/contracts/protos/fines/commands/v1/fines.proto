@@ -1,0 +1,9 @@
+syntax = "proto3";
+
+package fines.commands.v1;
+
+option go_package = "github.com/example/library-loans/services/backend/internal/component/fines/public/commands/v1;finescommandsv1";
+
+message PayFine {
+  string fine_id = 1;
+}

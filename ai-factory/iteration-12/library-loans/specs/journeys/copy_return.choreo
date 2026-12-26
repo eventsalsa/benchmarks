@@ -1,0 +1,29 @@
+scenario "journey-return-intact-on-time" {
+  step lending.CheckoutCopy by Librarian
+  step lending.ReturnCopy by Librarian {
+    catalog.CopyReturnDispositionPolicy when "returned intact"
+  }
+}
+
+scenario "journey-return-damaged-on-time" {
+  step lending.CheckoutCopy by Librarian
+  step lending.ReturnCopy by Librarian {
+    catalog.CopyReturnDispositionPolicy when "returned damaged"
+  }
+}
+
+scenario "journey-return-intact-overdue" {
+  step lending.CheckoutCopy by Librarian
+  step lending.ReturnCopy by Librarian {
+    catalog.CopyReturnDispositionPolicy when "returned intact"
+    fines.LateFeePolicy when "returned overdue"
+  }
+}
+
+scenario "journey-return-damaged-and-overdue" {
+  step lending.CheckoutCopy by Librarian
+  step lending.ReturnCopy by Librarian {
+    catalog.CopyReturnDispositionPolicy when "returned damaged"
+    fines.LateFeePolicy when "returned overdue"
+  }
+}

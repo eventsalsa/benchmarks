@@ -1,0 +1,72 @@
+context lending {
+  aggregate Loan
+
+  projection patron_loans {
+    delivery inline
+    on CopyCheckedOut, CopyReturned
+  }
+
+  contract lending.integration.copy_checked_out.v1
+
+  contract lending.integration.copy_returned.v1
+
+  event CopyCheckedOut v1 {
+    aggregate Loan
+    fields {
+      loan_id: uuid
+      patron_id: uuid
+      copy_id: uuid
+      checked_out_at: timestamp
+      due_at: timestamp
+    }
+  }
+
+  event CopyReturned v1 {
+    aggregate Loan
+    fields {
+      loan_id: uuid
+      patron_id: uuid
+      copy_id: uuid
+      returned_at: timestamp
+      damaged: bool
+      overdue_days: int64
+    }
+  }
+
+  command CheckoutCopy {
+    aggregate Loan
+    rejects "invalid loan period", "copy already checked out"
+    emits CopyCheckedOut
+  }
+
+  command ReturnCopy {
+    aggregate Loan
+    rejects "loan not found", "loan already returned"
+    emits CopyReturned
+  }
+
+  actor Librarian {
+    dispatches CheckoutCopy, ReturnCopy
+  }
+
+  on CopyCheckedOut {
+    publishes lending.integration.copy_checked_out.v1 via "CopyCheckedOut Outbound ACL"
+  }
+
+  on CopyReturned {
+    publishes lending.integration.copy_returned.v1 via "CopyReturned Outbound ACL"
+  }
+}
+
+scenario "checkout-and-return-intact" {
+  step lending.CheckoutCopy by Librarian
+  step lending.ReturnCopy by Librarian
+}
+
+scenario "checkout-duplicate-copy-rejected" {
+  step lending.CheckoutCopy by Librarian -> rejected
+}
+
+scenario "return-already-returned-rejected" {
+  step lending.ReturnCopy by Librarian -> rejected
+}

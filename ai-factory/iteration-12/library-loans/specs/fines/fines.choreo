@@ -1,0 +1,62 @@
+context fines {
+  aggregate Fine
+
+  projection patron_fines {
+    delivery inline
+    on LateFeeAssessed, FinePaid
+  }
+
+  contract fines.integration.late_fee_assessed.v1
+
+  event LateFeeAssessed v1 {
+    aggregate Fine
+    fields {
+      fine_id: uuid
+      loan_id: uuid
+      patron_id: uuid
+      overdue_days: int64
+      amount_cents: int64
+    }
+  }
+
+  event FinePaid v1 {
+    aggregate Fine
+    fields {
+      fine_id: uuid
+    }
+  }
+
+  command AssessLateFee {
+    aggregate Fine
+    rejects "invalid overdue days"
+    emits LateFeeAssessed
+  }
+
+  command PayFine {
+    aggregate Fine
+    rejects "fine not found", "fine already paid"
+    emits FinePaid
+  }
+
+  actor Librarian {
+    dispatches PayFine
+  }
+
+  on LateFeeAssessed {
+    publishes fines.integration.late_fee_assessed.v1 via "LateFeeAssessed Outbound ACL"
+  }
+
+  policy LateFeePolicy {
+    on contract lending.integration.copy_returned.v1 via "CopyReturned Inbound ACL" when "returned overdue" {
+      dispatches AssessLateFee
+    }
+  }
+}
+
+scenario "pay-fine" {
+  step fines.PayFine by Librarian
+}
+
+scenario "pay-fine-already-paid-rejected" {
+  step fines.PayFine by Librarian -> rejected
+}
