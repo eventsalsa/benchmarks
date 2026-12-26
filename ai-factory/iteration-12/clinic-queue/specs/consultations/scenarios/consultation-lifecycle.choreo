@@ -1,0 +1,11 @@
+scenario "complete-consultation-lifecycle" {
+  step consultations.StartConsultation by Clinician
+  step consultations.RecordConsultationNotes by Clinician
+  step consultations.RecordConsultationOutcome by Clinician
+  step consultations.CompleteConsultation by Clinician
+}
+
+scenario "complete-without-outcome-rejected" {
+  step consultations.StartConsultation by Clinician
+  step consultations.CompleteConsultation by Clinician -> rejected
+}

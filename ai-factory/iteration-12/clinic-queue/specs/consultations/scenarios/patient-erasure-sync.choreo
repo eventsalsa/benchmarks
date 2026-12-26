@@ -1,0 +1,4 @@
+scenario "record-notes-after-erasure-rejected" {
+  step consultations.StartConsultation by Clinician
+  step consultations.RecordConsultationNotes by Clinician -> rejected
+}

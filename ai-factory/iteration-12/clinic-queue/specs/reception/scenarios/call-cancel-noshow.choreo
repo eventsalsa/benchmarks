@@ -1,0 +1,22 @@
+scenario "call-next-patient" {
+  step reception.RegisterPatient by Receptionist
+  step reception.CheckInPatient by Receptionist
+  step reception.CallNextPatient by Receptionist
+}
+
+scenario "call-empty-queue-rejected" {
+  step reception.CallNextPatient by Receptionist -> rejected
+}
+
+scenario "cancel-waiting-ticket" {
+  step reception.RegisterPatient by Receptionist
+  step reception.CheckInPatient by Receptionist
+  step reception.CancelTicket by Receptionist
+}
+
+scenario "record-noshow-after-call" {
+  step reception.RegisterPatient by Receptionist
+  step reception.CheckInPatient by Receptionist
+  step reception.CallNextPatient by Receptionist
+  step reception.RecordNoShow by Receptionist
+}

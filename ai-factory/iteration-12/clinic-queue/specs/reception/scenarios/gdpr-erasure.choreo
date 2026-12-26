@@ -1,0 +1,13 @@
+scenario "erase-patient-personal-data" {
+  step reception.RegisterPatient by Receptionist
+  step reception.IssueKioskCredential by Receptionist
+  step reception.ErasePatientPersonalData by Receptionist {
+    reception.KioskErasurePolicy when "patient has active kiosk credential"
+  }
+}
+
+scenario "checkin-after-erasure-rejected" {
+  step reception.RegisterPatient by Receptionist
+  step reception.ErasePatientPersonalData by Receptionist
+  step reception.CheckInPatient by Receptionist -> rejected
+}

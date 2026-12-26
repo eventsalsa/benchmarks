@@ -1,0 +1,130 @@
+context consultations {
+  aggregate TicketEligibility {
+    snapshot every 5
+  }
+
+  aggregate Consultation {
+    snapshot every 5
+  }
+
+  projection called_tickets {
+    delivery inline
+    on CalledTicketRecorded
+  }
+
+  projection consultation_summaries {
+    delivery inline
+    on ConsultationStarted, ConsultationNotesRecorded, ConsultationOutcomeRecorded, ConsultationCompleted, ConsultationPatientDataErased
+  }
+
+  event CalledTicketRecorded v1 frozen {
+    aggregate TicketEligibility
+    fields {
+      ticket_id: uuid
+      patient_id: uuid
+      queue_date: string
+      called_at: timestamp
+    }
+  }
+
+  event ConsultationStarted v1 frozen {
+    aggregate Consultation
+    fields {
+      consultation_id: uuid
+      ticket_id: uuid
+      patient_id: uuid
+      clinician_id: uuid
+      started_at: timestamp
+    }
+  }
+
+  event ConsultationNotesRecorded v1 frozen {
+    aggregate Consultation
+    fields {
+      consultation_id: uuid
+      patient_id: uuid
+      notes: string @encrypt(erasable, by: patient_id)
+      recorded_at: timestamp
+    }
+  }
+
+  event ConsultationOutcomeRecorded v1 frozen {
+    aggregate Consultation
+    fields {
+      consultation_id: uuid
+      patient_id: uuid
+      outcome_code: string
+      summary: string @encrypt(erasable, by: patient_id)
+      recorded_at: timestamp
+    }
+  }
+
+  event ConsultationCompleted v1 frozen {
+    aggregate Consultation
+    fields {
+      consultation_id: uuid
+      patient_id: uuid
+      completed_at: timestamp
+    }
+  }
+
+  event ConsultationPatientDataErased v1 frozen {
+    aggregate Consultation
+    fields {
+      consultation_id: uuid
+      patient_id: uuid
+      erased_at: timestamp
+    }
+  }
+
+  command RecordCalledTicket {
+    aggregate TicketEligibility
+    emits CalledTicketRecorded
+  }
+
+  command StartConsultation {
+    aggregate Consultation
+    rejects "ticket not called", "consultation already started", "patient erased"
+    emits ConsultationStarted
+  }
+
+  command RecordConsultationNotes {
+    aggregate Consultation
+    rejects "consultation not found", "consultation not active", "patient erased", "empty notes"
+    emits ConsultationNotesRecorded
+  }
+
+  command RecordConsultationOutcome {
+    aggregate Consultation
+    rejects "consultation not found", "consultation not active", "patient erased", "invalid outcome"
+    emits ConsultationOutcomeRecorded
+  }
+
+  command CompleteConsultation {
+    aggregate Consultation
+    rejects "consultation not found", "consultation not active", "outcome not recorded"
+    emits ConsultationCompleted
+  }
+
+  command EraseConsultationPatientData {
+    aggregate Consultation
+    rejects "consultation not found"
+    emits ConsultationPatientDataErased
+  }
+
+  actor Clinician {
+    dispatches StartConsultation, RecordConsultationNotes, RecordConsultationOutcome, CompleteConsultation
+  }
+
+  policy PatientCalledPolicy {
+    on contract reception.integration.patient_called.v1 via "PatientCalled Inbound ACL" {
+      dispatches RecordCalledTicket
+    }
+  }
+
+  policy PatientErasurePolicy {
+    on contract reception.integration.patient_erased.v1 via "PatientErased Inbound ACL" when "patient has consultations" {
+      dispatches EraseConsultationPatientData
+    }
+  }
+}

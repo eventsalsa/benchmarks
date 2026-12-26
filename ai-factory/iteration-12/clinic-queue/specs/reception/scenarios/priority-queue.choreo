@@ -1,0 +1,14 @@
+scenario "priority-call-order" {
+  step reception.RegisterPatient by Receptionist
+  step reception.CheckInPatient by Receptionist
+  step reception.RegisterPatient by Receptionist
+  step reception.CheckInPatient by Receptionist
+  step reception.RegisterPatient by Receptionist
+  step reception.CheckInPatient by Receptionist
+  step reception.CallNextPatient by Receptionist
+}
+
+scenario "invalid-priority-rejected" {
+  step reception.RegisterPatient by Receptionist
+  step reception.CheckInPatient by Receptionist -> rejected
+}

@@ -1,0 +1,23 @@
+# Binaries & build outputs
+bin/
+dist/
+*.test
+*.out
+coverage.txt
+
+# Local env & secrets
+.env
+.env.local
+*.local
+
+# IDE & OS
+.idea/
+.vscode/
+.DS_Store
+
+# Generated trace outputs
+choreo-trace*.json
+*.trace.json
+
+# Venom reports
+testing/e2e/api/reports/

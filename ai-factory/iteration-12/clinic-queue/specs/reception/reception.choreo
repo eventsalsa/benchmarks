@@ -1,0 +1,215 @@
+context reception {
+  aggregate Patient {
+    snapshot every 5
+  }
+
+  aggregate ClinicQueue {
+    snapshot every 20
+  }
+
+  aggregate KioskCredential {
+    snapshot every 5
+  }
+
+  projection patient_profiles {
+    delivery inline
+    on PatientRegistered, PatientPersonalDataErased
+  }
+
+  projection queue_board {
+    delivery inline
+    on PatientCheckedIn, PatientCalled, TicketCancelled, TicketNoShowRecorded
+  }
+
+  projection clinician_queue_view {
+    delivery inline
+    on PatientCheckedIn, PatientCalled, TicketCancelled, TicketNoShowRecorded
+  }
+
+  projection kiosk_credentials {
+    delivery inline
+    on KioskCredentialIssued, KioskCredentialVerified, KioskCredentialRevoked
+  }
+
+  contract reception.integration.patient_called.v1
+
+  contract reception.integration.patient_erased.v1
+
+  event PatientRegistered v1 frozen {
+    aggregate Patient
+    fields {
+      patient_id: uuid
+      full_name: string @encrypt(erasable)
+      email: string? @encrypt(erasable)
+      phone: string? @encrypt(erasable)
+      registered_at: timestamp
+    }
+  }
+
+  event PatientPersonalDataErased v1 frozen {
+    aggregate Patient
+    fields {
+      patient_id: uuid
+      erased_at: timestamp
+    }
+  }
+
+  event PatientCheckedIn v1 frozen {
+    aggregate ClinicQueue
+    fields {
+      queue_date: string
+      ticket_id: uuid
+      patient_id: uuid
+      sequence_number: int64
+      checked_in_at: timestamp
+    }
+  }
+
+  event PatientCheckedIn v2 upcasts v1 {
+    aggregate ClinicQueue
+    fields {
+      queue_date: string
+      ticket_id: uuid
+      patient_id: uuid
+      sequence_number: int64
+      priority: string
+      checked_in_at: timestamp
+    }
+  }
+
+  event PatientCalled v1 frozen {
+    aggregate ClinicQueue
+    fields {
+      queue_date: string
+      ticket_id: uuid
+      patient_id: uuid
+      called_at: timestamp
+    }
+  }
+
+  event TicketCancelled v1 frozen {
+    aggregate ClinicQueue
+    fields {
+      queue_date: string
+      ticket_id: uuid
+      patient_id: uuid
+      reason: string
+      cancelled_at: timestamp
+    }
+  }
+
+  event TicketNoShowRecorded v1 frozen {
+    aggregate ClinicQueue
+    fields {
+      queue_date: string
+      ticket_id: uuid
+      patient_id: uuid
+      recorded_at: timestamp
+    }
+  }
+
+  event KioskCredentialIssued v1 frozen {
+    aggregate KioskCredential
+    fields {
+      credential_id: uuid
+      patient_id: uuid
+      token_hash: string
+      expires_at: timestamp
+      issued_at: timestamp
+    }
+  }
+
+  event KioskCredentialVerified v1 frozen {
+    aggregate KioskCredential
+    fields {
+      credential_id: uuid
+      patient_id: uuid
+      verified_at: timestamp
+    }
+  }
+
+  event KioskCredentialRevoked v1 frozen {
+    aggregate KioskCredential
+    fields {
+      credential_id: uuid
+      patient_id: uuid
+      revoked_at: timestamp
+    }
+  }
+
+  command RegisterPatient {
+    aggregate Patient
+    rejects "invalid patient details", "duplicate email", "patient already erased"
+    emits PatientRegistered
+  }
+
+  command ErasePatientPersonalData {
+    aggregate Patient
+    rejects "patient not found"
+    emits PatientPersonalDataErased
+  }
+
+  command CheckInPatient {
+    aggregate ClinicQueue
+    rejects "patient not found", "patient erased", "patient already active in queue", "invalid priority"
+    emits PatientCheckedIn
+  }
+
+  command CallNextPatient {
+    aggregate ClinicQueue
+    rejects "queue empty"
+    emits PatientCalled
+  }
+
+  command CancelTicket {
+    aggregate ClinicQueue
+    rejects "ticket not found", "ticket not cancellable"
+    emits TicketCancelled
+  }
+
+  command RecordNoShow {
+    aggregate ClinicQueue
+    rejects "ticket not found", "ticket not called"
+    emits TicketNoShowRecorded
+  }
+
+  command IssueKioskCredential {
+    aggregate KioskCredential
+    rejects "patient not found", "patient erased", "invalid expiry"
+    emits KioskCredentialIssued
+  }
+
+  command VerifyKioskCredential {
+    aggregate KioskCredential
+    rejects "credential not found", "credential invalid", "credential expired", "credential revoked"
+    emits KioskCredentialVerified
+  }
+
+  command RevokeKioskCredential {
+    aggregate KioskCredential
+    rejects "credential not found"
+    emits KioskCredentialRevoked
+  }
+
+  actor Receptionist {
+    dispatches RegisterPatient, ErasePatientPersonalData, CheckInPatient, CallNextPatient, CancelTicket, RecordNoShow, IssueKioskCredential, RevokeKioskCredential
+  }
+
+  actor Kiosk {
+    dispatches VerifyKioskCredential
+  }
+
+  on PatientCalled {
+    publishes reception.integration.patient_called.v1 via "PatientCalled Outbound ACL"
+  }
+
+  on PatientPersonalDataErased {
+    publishes reception.integration.patient_erased.v1 via "PatientErased Outbound ACL"
+  }
+
+  policy KioskErasurePolicy {
+    on PatientPersonalDataErased when "patient has active kiosk credential" {
+      dispatches RevokeKioskCredential
+    }
+  }
+}

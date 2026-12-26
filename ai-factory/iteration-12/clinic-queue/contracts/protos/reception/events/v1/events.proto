@@ -1,0 +1,23 @@
+syntax = "proto3";
+
+package reception.events.v1;
+
+import "google/protobuf/timestamp.proto";
+
+option go_package = "github.com/example/clinic-queue/services/backend/internal/component/reception/public/events/v1;eventsv1";
+
+// PatientCalled is the published cross-context contract emitted when a patient is called.
+// Contains only opaque identifiers and timestamps (zero PII).
+message PatientCalled {
+  string queue_date = 1;
+  string ticket_id = 2;
+  string patient_id = 3;
+  google.protobuf.Timestamp called_at = 4;
+}
+
+// PatientErased is the published cross-context contract emitted when a patient is GDPR-erased.
+// Contains only opaque identifiers and timestamps (zero PII).
+message PatientErased {
+  string patient_id = 1;
+  google.protobuf.Timestamp erased_at = 2;
+}
