@@ -16,14 +16,13 @@ The goal of an AI Factory benchmark is to test **eventsalsa's real promise**: a 
    - Do **not** name internal `eventsalsa` APIs, helper functions, CLI flags, lint codes, skill filenames, specific broker libraries, or implementation recipes in Wave 1 or Wave 2 prompts (for example: no `eventmap-gen -upcast`, `trace.WithPolicy`, `context.WithoutCancel`, `SealedPayload`, `envelope.Seal`, `IsDestroyed`, `TxReactor`, `CHOREO105`, or `on ... when`).
    - If a builder fails to discover a newer capability on its own, **do not coach them toward it**. That miss is primary benchmark signal that skills, diagnostics, or docs need improvement.
 
-2. **Verbatim prompt & Q&A archival (`PROMPTS.md`):**
+2. **Live verbatim prompt & Q&A archival (`PROMPTS.md`):**
    - Every benchmark project **must** commit `ai-factory/iteration-XX/<project>/PROMPTS.md` alongside its code.
-   - Record:
-     - Date, CLI versions (`eventsalsa version`, `choreo version`), and exact `eventsalsa init` command.
-     - Verbatim Wave 1 prompt.
-     - Every spec-negotiation question from the builder and the coordinator's verbatim product-owner answer (plus confirmation that the spec was pinned).
-     - Verbatim Wave 2 evolution prompt (and any Wave 2 Q&A).
-     - Note any environment/infra nudges separately (e.g., Docker/network retry) so they are distinguishable from product prompts.
+   - Follow a strict **live lifecycle** (the coordinator owns `PROMPTS.md`; builders and Oracles must not modify it):
+     - **Before sending Wave 1:** Create `ai-factory/iteration-XX/<project>/PROMPTS.md` immediately after `eventsalsa init`, recording UTC date, CLI versions (`eventsalsa`, `choreo`, `venom`), exact `eventsalsa init` command, and the verbatim Wave 1 prompt. Do **not** pre-populate future wave prompts ahead of time.
+     - **During execution:** Append every Phase A proposal/questions and verbatim Product Owner confirmation **before** resuming Phase B; append each Oracle round verdict/summary as it completes; append the verbatim Wave 2 prompt **before** sending Wave 2 (and Wave 2 Q&A as it happens).
+     - **Never** defer, backfill, or reconstruct `PROMPTS.md` post-hoc at the end of a run.
+     - Note any environment/infra nudges separately (e.g., Docker/network retry or port allocation) so they are distinguishable from product prompts.
 
 3. **Strict cross-iteration isolation:**
    - Each project runs in its own git worktree (`/tmp/wt-iterXX-<project>`) branched from `eventsalsa/benchmarks` `origin/main`, writing strictly under `ai-factory/iteration-XX/<project>/`.
@@ -46,7 +45,8 @@ Run **Wave 1 (Greenfield)**, then **Wave 2 (Day-2 Evolution)** in the same proje
 - The coordinator reviews **strictly as a product owner**:
   - Confirm or refine business rules, failure/rejection cases, security/privacy expectations, and deployment/infra constraints.
   - Do **not** suggest Go package layouts, SDK helpers, CLI flags, or `.choreo` keyword tricks.
-  - Log every Q&A exchange verbatim in `PROMPTS.md`, then explicitly approve and freeze Gate 1.
+  - Do **not** append CLI command lists, verification tool names, or gate checklists (such as `choreo verify`, `choreo diff`, `eventsalsa check-events`, `go-arch-lint`, or `testcontainers-go`) to product-owner confirmation replies — let the project's initialized `AGENTS.md` and `.agents/` skills drive verification organically.
+  - Append the builder's proposal/questions and the verbatim confirmation to `PROMPTS.md` **before** resuming Phase B to explicitly approve and freeze Gate 1.
 
 ### Phase B — Spec-Driven Build & Independent Oracle Loop (Gate 2 & Gate 3)
 - The builder implements from the pinned spec and runs the deterministic gates:
@@ -64,10 +64,10 @@ Run **Wave 1 (Greenfield)**, then **Wave 2 (Day-2 Evolution)** in the same proje
   - Run the compiled or containerized application stack alongside PostgreSQL, a real message broker (e.g., via Docker Compose with project-isolated names and ports), and local mock external endpoints where applicable.
   - Execute a committed Venom E2E test suite (`venom run`) covering API happy paths, authentication and opaque error responses, asynchronous cross-context flows over the real broker, and Day-2 evolution regressions.
   - Tear down the stack cleanly after execution (`docker compose down -v`).
-- After gates and Venom E2E pass, spawn a **fresh, read-only Oracle** with:
-  - Access only to `ai-factory/iteration-XX/<project>/` (no prior iterations, no builder chat history).
-  - No custom leaked feature checklist — instruct it to audit strictly using the project's own `AGENTS.md`, `.agents/` skills, pinned specs/contracts, and test/E2E evidence (covering Spec Closure traceability, blind acceptance probes, semantic fidelity, and whole-system `infra.md` drift).
-- If the Oracle returns `FAIL`, pass **only the Oracle's own report** back to the builder (do not append coordinator SDK hints), re-run gates and Venom E2E, and invoke a **fresh** Oracle until `PASS` or a hard blocker.
+- After gates and Venom E2E pass, run a **two-session clean-room Oracle per round** aligned with `eventsalsa-oracle` §3, using isolated Compose project names and ports so runs never collide and granting zero builder chat history or access to prior iterations:
+  - **Oracle A (Blind Acceptance Prober):** fresh read-only session restricted strictly to `AGENTS.md`, `.agents/`, `specs/`, `contracts/`, delivery entrypoints, Docker Compose, and `e2e/` (forbidden from reading `<ctx>/domain` or `<ctx>/infra`). Boots the live stack and executes black-box API, DB, broker, Venom, auth, opaque-error, concurrency, and poison-queue probes.
+  - **Oracle B (Symbolic Gates & Clean-Room Semantic Fidelity Auditor):** fresh read-only session running all deterministic gates (including `go generate` idempotency on a temp copy, live PostgreSQL integration tests with trace capture, `choreo verify`, `choreo diff`, and Venom E2E) plus Spec Closure traceability, external-boundary production ownership, CQRS boundaries, anti-stacking, and whole-system `infra.md` drift audits.
+- Both sessions must return `PASS` for the round to pass. If either Oracle returns `FAIL`, append the round summary to `PROMPTS.md` live, pass **only the verbatim Oracle report(s)** back to the builder (do not append coordinator SDK hints), re-run gates and Venom E2E, and spawn fresh Oracle sessions until `PASS` or a hard blocker.
 
 ## Scoring & Deliverables
 
@@ -83,4 +83,5 @@ Run **Wave 1 (Greenfield)**, then **Wave 2 (Day-2 Evolution)** in the same proje
 - Pre-seeding Wave 1/2 prompts with target helper names, flags, or lint codes you just shipped.
 - Coaching a stuck builder with the answer instead of recording the gap as a benchmark finding.
 - Reusing the same Oracle instance across review rounds or handing it a custom cheat sheet of expected implementation details.
-- Forgetting to commit `PROMPTS.md` (an iteration without saved prompts cannot be audited for bias).
+- Forgetting to commit `PROMPTS.md`, or deferring/reconstructing `PROMPTS.md` after a run instead of creating it before Wave 1 and appending live at each handoff.
+- Pasting CLI gate checklists (`choreo verify`, `eventsalsa check-events`, `go-arch-lint`, `testcontainers-go`, etc.) into Product Owner approval replies.
