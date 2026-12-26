@@ -1,0 +1,12 @@
+scenario "cancel-waiting-entry" {
+  step reception.RegisterPatient by Receptionist
+  step reception.CheckInPatient by Receptionist
+  step reception.CancelQueueEntry by Receptionist
+}
+
+scenario "mark-called-entry-no-show" {
+  step reception.RegisterPatient by Receptionist
+  step reception.CheckInPatient by Receptionist
+  step reception.CallNextPatient by Receptionist
+  step reception.MarkNoShow by Receptionist
+}

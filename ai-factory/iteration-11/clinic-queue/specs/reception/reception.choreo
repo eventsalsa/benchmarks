@@ -1,0 +1,213 @@
+context reception {
+  aggregate Patient {
+    snapshot every 5
+  }
+
+  aggregate QueueEntry {
+    snapshot every 5
+  }
+
+  projection patients {
+    delivery inline
+    on PatientRegistered, PatientErased
+  }
+
+  projection queue_entries {
+    delivery inline
+    on PatientCheckedIn, PatientCalled, QueueEntryCancelled, QueueEntryMarkedNoShow, QueueEntryCompleted
+  }
+
+  projection kiosk_credentials {
+    delivery inline
+    on KioskCredentialIssued, KioskCredentialVerified, KioskCredentialRevoked
+  }
+
+  contract reception.integration.patient_called.v1
+
+  contract reception.integration.patient_erased.v1
+
+  event PatientRegistered v1 {
+    aggregate Patient
+    fields {
+      patient_id: uuid
+      full_name: string @encrypt(erasable)
+      email: string @encrypt(erasable)
+      phone: string @encrypt(erasable)
+      date_of_birth: string @encrypt(erasable)
+      registered_at: timestamp
+    }
+  }
+
+  event PatientErased v1 {
+    aggregate Patient
+    fields {
+      patient_id: uuid
+      reason: string
+      erased_at: timestamp
+    }
+  }
+
+  event KioskCredentialIssued v1 {
+    aggregate Patient
+    fields {
+      patient_id: uuid
+      credential_id: uuid
+      token_hash: string
+      issued_at: timestamp
+      expires_at: timestamp
+    }
+  }
+
+  event KioskCredentialVerified v1 {
+    aggregate Patient
+    fields {
+      patient_id: uuid
+      credential_id: uuid
+      verified_at: timestamp
+    }
+  }
+
+  event KioskCredentialRevoked v1 {
+    aggregate Patient
+    fields {
+      patient_id: uuid
+      credential_id: uuid
+      revoked_at: timestamp
+    }
+  }
+
+  event PatientCheckedIn v1 {
+    aggregate QueueEntry
+    fields {
+      entry_id: uuid
+      patient_id: uuid
+      ticket_number: int64
+      reason_for_visit: string @encrypt(erasable, by: patient_id)
+      checked_in_at: timestamp
+    }
+  }
+
+  event PatientCalled v1 {
+    aggregate QueueEntry
+    fields {
+      entry_id: uuid
+      patient_id: uuid
+      room: string
+      called_at: timestamp
+    }
+  }
+
+  event QueueEntryCancelled v1 {
+    aggregate QueueEntry
+    fields {
+      entry_id: uuid
+      patient_id: uuid
+      reason: string
+      cancelled_at: timestamp
+    }
+  }
+
+  event QueueEntryMarkedNoShow v1 {
+    aggregate QueueEntry
+    fields {
+      entry_id: uuid
+      patient_id: uuid
+      marked_at: timestamp
+    }
+  }
+
+  event QueueEntryCompleted v1 {
+    aggregate QueueEntry
+    fields {
+      entry_id: uuid
+      patient_id: uuid
+      completed_at: timestamp
+    }
+  }
+
+  command RegisterPatient {
+    aggregate Patient
+    rejects "invalid patient details", "email already registered"
+    emits PatientRegistered
+  }
+
+  command IssueKioskCredential {
+    aggregate Patient
+    rejects "patient not found", "patient data erased"
+    emits KioskCredentialIssued
+  }
+
+  command VerifyKioskCredential {
+    aggregate Patient
+    rejects "invalid or expired kiosk credential", "patient data erased"
+    emits KioskCredentialVerified
+  }
+
+  command RevokeKioskCredential {
+    aggregate Patient
+    rejects "credential not found"
+    emits KioskCredentialRevoked
+  }
+
+  command ErasePatientData {
+    aggregate Patient
+    rejects "patient not found"
+    emits PatientErased
+  }
+
+  command CheckInPatient {
+    aggregate QueueEntry
+    rejects "patient not found", "patient data erased", "patient already has active queue entry"
+    emits PatientCheckedIn
+  }
+
+  command CallNextPatient {
+    aggregate QueueEntry
+    rejects "queue entry is not waiting"
+    emits PatientCalled
+  }
+
+  command CancelQueueEntry {
+    aggregate QueueEntry
+    rejects "queue entry cannot be cancelled"
+    emits QueueEntryCancelled
+  }
+
+  command MarkNoShow {
+    aggregate QueueEntry
+    rejects "queue entry must be called before no-show"
+    emits QueueEntryMarkedNoShow
+  }
+
+  command CompleteQueueEntry {
+    aggregate QueueEntry
+    rejects "queue entry is not called"
+    emits QueueEntryCompleted
+  }
+
+  actor Receptionist {
+    dispatches RegisterPatient, IssueKioskCredential, RevokeKioskCredential, CheckInPatient, CallNextPatient, CancelQueueEntry, MarkNoShow
+  }
+
+  actor Kiosk {
+    dispatches VerifyKioskCredential, CheckInPatient
+  }
+
+  actor DataProtectionOfficer {
+    dispatches ErasePatientData
+  }
+
+  on PatientCalled {
+    publishes reception.integration.patient_called.v1 via "PatientCalled Outbound ACL"
+  }
+
+  on PatientErased {
+    publishes reception.integration.patient_erased.v1 via "PatientErased Outbound ACL"
+  }
+
+  policy ConsultationCompletedPolicy {
+    on contract consultations.integration.consultation_completed.v1 via "ConsultationCompleted Inbound ACL" {
+      dispatches CompleteQueueEntry
+    }
+  }
+}

@@ -1,0 +1,7 @@
+scenario "consultation-invalid-complete" {
+  step reception.RegisterPatient by Receptionist
+  step reception.CheckInPatient by Receptionist
+  step reception.CallNextPatient by Receptionist
+  step consultations.StartConsultation by Clinician
+  step consultations.CompleteConsultation by Clinician -> rejected
+}

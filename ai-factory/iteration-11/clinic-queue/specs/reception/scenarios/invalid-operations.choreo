@@ -1,0 +1,9 @@
+scenario "duplicate-registration-rejected" {
+  step reception.RegisterPatient by Receptionist -> rejected
+}
+
+scenario "invalid-noshow-rejected" {
+  step reception.RegisterPatient by Receptionist
+  step reception.CheckInPatient by Receptionist
+  step reception.MarkNoShow by Receptionist -> rejected
+}

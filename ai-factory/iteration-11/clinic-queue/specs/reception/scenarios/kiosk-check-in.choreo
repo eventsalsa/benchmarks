@@ -1,0 +1,13 @@
+scenario "kiosk-check-in" {
+  step reception.RegisterPatient by Receptionist
+  step reception.IssueKioskCredential by Receptionist
+  step reception.VerifyKioskCredential by Kiosk
+  step reception.CheckInPatient by Kiosk
+}
+
+scenario "kiosk-credential-revoked" {
+  step reception.RegisterPatient by Receptionist
+  step reception.IssueKioskCredential by Receptionist
+  step reception.RevokeKioskCredential by Receptionist
+  step reception.VerifyKioskCredential by Kiosk -> rejected
+}
