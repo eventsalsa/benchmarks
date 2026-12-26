@@ -1,0 +1,10 @@
+scenario "journal-entry-reversed" {
+  step transfers.InitiateTransfer by TreasuryOperator {
+    transfers.MarkTransferSubmitted -> TransferSubmitted
+  }
+  step transfers.RecordProviderSettlement from PaymentProvider {
+    transfers.NotifyCustomerOfSettlement -> TransferNotificationDispatched
+    ledger.PostSettlementEntry -> JournalEntryPosted
+  }
+  step ledger.ReverseJournalEntry by FinanceController
+}

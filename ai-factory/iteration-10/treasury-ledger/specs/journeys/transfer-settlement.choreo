@@ -1,0 +1,33 @@
+scenario "happy-transfer-settlement" {
+  step transfers.InitiateTransfer by TreasuryOperator {
+    transfers.MarkTransferSubmitted -> TransferSubmitted
+  }
+  step transfers.RecordProviderSettlement from PaymentProvider {
+    transfers.NotifyCustomerOfSettlement -> TransferNotificationDispatched
+    ledger.PostSettlementEntry -> JournalEntryPosted
+  }
+}
+
+scenario "high-value-transfer-settlement-compliance-review" {
+  step transfers.InitiateTransfer by TreasuryOperator {
+    transfers.MarkTransferSubmitted -> TransferSubmitted
+  }
+  step transfers.RecordProviderSettlement from PaymentProvider {
+    transfers.NotifyCustomerOfSettlement -> TransferNotificationDispatched
+    ledger.TransferSettledPolicy when "high-value settlement"
+    ledger.PostSettlementEntry -> JournalEntryPosted
+    ledger.RequestComplianceReview -> ComplianceReviewRequested
+  }
+  step ledger.CompleteComplianceReview by ComplianceOfficer
+}
+
+scenario "transfer-settlement-failed" {
+  step transfers.InitiateTransfer by TreasuryOperator {
+    transfers.MarkTransferSubmitted -> TransferSubmitted
+  }
+  step transfers.RecordProviderFailure from PaymentProvider
+}
+
+scenario "transfer-invalid-initiation-rejected" {
+  step transfers.InitiateTransfer by TreasuryOperator -> rejected
+}

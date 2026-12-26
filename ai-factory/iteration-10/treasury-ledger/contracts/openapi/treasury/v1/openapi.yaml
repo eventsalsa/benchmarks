@@ -1,0 +1,907 @@
+openapi: 3.0.3
+info:
+  title: Treasury Transfer & Settlement API
+  version: 1.0.0
+  description: REST API for managing treasury transfers, beneficiary erasure, and double-entry ledger inspection/reversals.
+
+security:
+  - bearerAuth: []
+
+paths:
+  /api/v1/transfers:
+    post:
+      operationId: initiateTransfer
+      summary: Initiate a new outbound treasury transfer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/InitiateTransferRequest'
+      responses:
+        '202':
+          description: Transfer initiated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TransferAcceptedResponse'
+        '400':
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Unauthenticated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Forbidden
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: Conflict (duplicate idempotency key or state mismatch)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        default:
+          description: Unexpected error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+    get:
+      operationId: listTransfers
+      summary: List transfers (optionally filtered by beneficiary account number via blind index)
+      parameters:
+        - name: account_number
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: customer_id
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+        - name: status
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 200
+            default: 50
+      responses:
+        '200':
+          description: List of transfer summaries
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TransferListResponse'
+        '401':
+          description: Unauthenticated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Forbidden
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        default:
+          description: Unexpected error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /api/v1/transfers/{transfer_id}:
+    get:
+      operationId: getTransfer
+      summary: Get a single transfer summary by ID
+      parameters:
+        - name: transfer_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Transfer summary
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TransferSummary'
+        '401':
+          description: Unauthenticated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Forbidden
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Transfer not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        default:
+          description: Unexpected error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /api/v1/transfers/{transfer_id}/cancel:
+    post:
+      operationId: cancelTransfer
+      summary: Cancel an initiated transfer before submission
+      parameters:
+        - name: transfer_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CancelTransferRequest'
+      responses:
+        '200':
+          description: Transfer cancelled
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TransferAcceptedResponse'
+        '400':
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Unauthenticated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Forbidden
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Transfer not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: Transfer cannot be cancelled in its current state
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        default:
+          description: Unexpected error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /api/v1/transfers/{transfer_id}/banking-details:
+    delete:
+      operationId: eraseTransferBankingDetails
+      summary: Crypto-shred encrypted beneficiary banking details for a terminal transfer
+      parameters:
+        - name: transfer_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Banking details erased
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TransferAcceptedResponse'
+        '401':
+          description: Unauthenticated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Forbidden
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Transfer not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: Transfer is not in a terminal state
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        default:
+          description: Unexpected error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /api/v1/transfers/{transfer_id}/audit-log:
+    get:
+      operationId: getTransferAuditLog
+      summary: Get asynchronous audit log entries for a transfer
+      parameters:
+        - name: transfer_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Audit log entries
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuditLogListResponse'
+        '401':
+          description: Unauthenticated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Forbidden
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        default:
+          description: Unexpected error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /api/v1/ledger/accounts/{account_id}/balances:
+    get:
+      operationId: getAccountBalances
+      summary: Get per-currency balances for a ledger account
+      parameters:
+        - name: account_id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Account balances
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AccountBalancesResponse'
+        '401':
+          description: Unauthenticated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Forbidden
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        default:
+          description: Unexpected error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /api/v1/ledger/entries:
+    get:
+      operationId: listJournalEntries
+      summary: List ledger journal entries
+      parameters:
+        - name: transfer_id
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+        - name: account_id
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 200
+            default: 50
+      responses:
+        '200':
+          description: Journal entries
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/JournalEntryListResponse'
+        '401':
+          description: Unauthenticated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Forbidden
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        default:
+          description: Unexpected error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /api/v1/ledger/entries/{entry_id}/reverse:
+    post:
+      operationId: reverseJournalEntry
+      summary: Post a balanced compensating reversal for a posted journal entry
+      parameters:
+        - name: entry_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReverseJournalEntryRequest'
+      responses:
+        '200':
+          description: Journal entry reversed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/JournalEntryAcceptedResponse'
+        '400':
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Unauthenticated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Forbidden
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Journal entry not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: Journal entry cannot be reversed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        default:
+          description: Unexpected error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /api/v1/ledger/compliance-reviews:
+    get:
+      operationId: listComplianceReviews
+      summary: List high-value settlement compliance reviews
+      parameters:
+        - name: transfer_id
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+        - name: status
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 200
+            default: 50
+      responses:
+        '200':
+          description: Compliance reviews
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ComplianceReviewListResponse'
+        '401':
+          description: Unauthenticated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Forbidden
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        default:
+          description: Unexpected error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /api/v1/ledger/entries/{entry_id}/compliance-review/complete:
+    post:
+      operationId: completeComplianceReview
+      summary: Complete a pending high-value settlement compliance review
+      parameters:
+        - name: entry_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CompleteComplianceReviewRequest'
+      responses:
+        '200':
+          description: Compliance review completed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/JournalEntryAcceptedResponse'
+        '400':
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Unauthenticated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Forbidden
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Journal entry or compliance review not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: Compliance review cannot be completed in its current state
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        default:
+          description: Unexpected error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+
+  schemas:
+    ErrorResponse:
+      type: object
+      required: [code, message]
+      properties:
+        code:
+          type: string
+        message:
+          type: string
+
+    InitiateTransferRequest:
+      type: object
+      required:
+        - customer_id
+        - source_account_id
+        - destination_account_id
+        - amount_minor
+        - currency
+        - beneficiary_name
+        - beneficiary_account_number
+        - beneficiary_routing_number
+        - idempotency_key
+      properties:
+        transfer_id:
+          type: string
+          format: uuid
+        customer_id:
+          type: string
+          format: uuid
+        source_account_id:
+          type: string
+        destination_account_id:
+          type: string
+        amount_minor:
+          type: integer
+          format: int64
+        currency:
+          type: string
+        beneficiary_name:
+          type: string
+        beneficiary_account_number:
+          type: string
+        beneficiary_routing_number:
+          type: string
+        idempotency_key:
+          type: string
+
+    CancelTransferRequest:
+      type: object
+      required: [reason]
+      properties:
+        reason:
+          type: string
+
+    ReverseJournalEntryRequest:
+      type: object
+      required: [reason]
+      properties:
+        reason:
+          type: string
+
+    TransferAcceptedResponse:
+      type: object
+      required: [transfer_id]
+      properties:
+        transfer_id:
+          type: string
+          format: uuid
+
+    TransferSummary:
+      type: object
+      required:
+        - transfer_id
+        - customer_id
+        - source_account_id
+        - destination_account_id
+        - amount_minor
+        - currency
+        - status
+        - banking_details_erased
+        - settlement_notified
+        - initiated_at
+        - updated_at
+      properties:
+        transfer_id:
+          type: string
+          format: uuid
+        customer_id:
+          type: string
+          format: uuid
+        source_account_id:
+          type: string
+        destination_account_id:
+          type: string
+        amount_minor:
+          type: integer
+          format: int64
+        currency:
+          type: string
+        status:
+          type: string
+        provider_reference:
+          type: string
+        failure_reason:
+          type: string
+        cancel_reason:
+          type: string
+        beneficiary_name:
+          type: string
+        beneficiary_account_number:
+          type: string
+        beneficiary_routing_number:
+          type: string
+        banking_details_erased:
+          type: boolean
+        settlement_notified:
+          type: boolean
+        initiated_at:
+          type: string
+          format: date-time
+        submitted_at:
+          type: string
+          format: date-time
+          nullable: true
+        settled_at:
+          type: string
+          format: date-time
+          nullable: true
+        failed_at:
+          type: string
+          format: date-time
+          nullable: true
+        cancelled_at:
+          type: string
+          format: date-time
+          nullable: true
+        erased_at:
+          type: string
+          format: date-time
+          nullable: true
+        updated_at:
+          type: string
+          format: date-time
+
+    TransferListResponse:
+      type: object
+      required: [transfers]
+      properties:
+        transfers:
+          type: array
+          items:
+            $ref: '#/components/schemas/TransferSummary'
+
+    AuditLogEntry:
+      type: object
+      required: [id, transfer_id, event_type, occurred_at]
+      properties:
+        id:
+          type: integer
+          format: int64
+        transfer_id:
+          type: string
+          format: uuid
+        event_type:
+          type: string
+        detail:
+          type: string
+        occurred_at:
+          type: string
+          format: date-time
+
+    AuditLogListResponse:
+      type: object
+      required: [entries]
+      properties:
+        entries:
+          type: array
+          items:
+            $ref: '#/components/schemas/AuditLogEntry'
+
+    AccountBalance:
+      type: object
+      required:
+        - account_id
+        - currency
+        - total_debited_minor
+        - total_credited_minor
+        - net_balance_minor
+        - updated_at
+      properties:
+        account_id:
+          type: string
+        currency:
+          type: string
+        total_debited_minor:
+          type: integer
+          format: int64
+        total_credited_minor:
+          type: integer
+          format: int64
+        net_balance_minor:
+          type: integer
+          format: int64
+        updated_at:
+          type: string
+          format: date-time
+
+    AccountBalancesResponse:
+      type: object
+      required: [account_id, balances]
+      properties:
+        account_id:
+          type: string
+        balances:
+          type: array
+          items:
+            $ref: '#/components/schemas/AccountBalance'
+
+    JournalEntrySummary:
+      type: object
+      required:
+        - entry_id
+        - transfer_id
+        - source_account_id
+        - destination_account_id
+        - amount_minor
+        - currency
+        - provider_reference
+        - status
+        - posted_at
+        - updated_at
+      properties:
+        entry_id:
+          type: string
+          format: uuid
+        transfer_id:
+          type: string
+          format: uuid
+        source_account_id:
+          type: string
+        destination_account_id:
+          type: string
+        amount_minor:
+          type: integer
+          format: int64
+        currency:
+          type: string
+        provider_reference:
+          type: string
+        status:
+          type: string
+        reversal_reason:
+          type: string
+        posted_at:
+          type: string
+          format: date-time
+        reversed_at:
+          type: string
+          format: date-time
+          nullable: true
+        updated_at:
+          type: string
+          format: date-time
+
+    JournalEntryListResponse:
+      type: object
+      required: [entries]
+      properties:
+        entries:
+          type: array
+          items:
+            $ref: '#/components/schemas/JournalEntrySummary'
+
+    JournalEntryAcceptedResponse:
+      type: object
+      required: [entry_id]
+      properties:
+        entry_id:
+          type: string
+          format: uuid
+
+    CompleteComplianceReviewRequest:
+      type: object
+      required: [decision]
+      properties:
+        decision:
+          type: string
+          enum: [approved, flagged]
+        notes:
+          type: string
+
+    ComplianceReviewSummary:
+      type: object
+      required:
+        - entry_id
+        - transfer_id
+        - amount_minor
+        - currency
+        - settlement_rail
+        - settlement_batch_id
+        - status
+        - requested_at
+        - updated_at
+      properties:
+        entry_id:
+          type: string
+          format: uuid
+        transfer_id:
+          type: string
+          format: uuid
+        amount_minor:
+          type: integer
+          format: int64
+        currency:
+          type: string
+        settlement_rail:
+          type: string
+        settlement_batch_id:
+          type: string
+        status:
+          type: string
+        decision_notes:
+          type: string
+        requested_at:
+          type: string
+          format: date-time
+        completed_at:
+          type: string
+          format: date-time
+          nullable: true
+        updated_at:
+          type: string
+          format: date-time
+
+    ComplianceReviewListResponse:
+      type: object
+      required: [reviews]
+      properties:
+        reviews:
+          type: array
+          items:
+            $ref: '#/components/schemas/ComplianceReviewSummary'

@@ -1,0 +1,195 @@
+context transfers {
+  aggregate Transfer {
+    snapshot every 3
+  }
+
+  projection transfer_summaries {
+    delivery inline
+    on TransferInitiated, TransferSubmitted, TransferSettled, TransferFailed, TransferCancelled, TransferBankingDetailsErased, TransferNotificationDispatched
+  }
+
+  projection transfer_audit_log {
+    delivery async
+    on TransferInitiated, TransferSubmitted, TransferSettled, TransferFailed, TransferCancelled, TransferBankingDetailsErased, TransferNotificationDispatched
+  }
+
+  contract transfers.integration.transfer_settled.v1
+
+  contract transfers.integration.transfer_settled.v2
+
+  event TransferInitiated v1 {
+    aggregate Transfer
+    fields {
+      transfer_id: uuid
+      customer_id: uuid
+      source_account_id: string
+      destination_account_id: string
+      amount_minor: int64
+      currency: string
+      beneficiary_name: string @encrypt(erasable)
+      beneficiary_account_number: string @encrypt(erasable)
+      beneficiary_routing_number: string @encrypt(erasable)
+      idempotency_key: string
+      initiated_at: timestamp
+    }
+  }
+
+  event TransferSubmitted v1 {
+    aggregate Transfer
+    fields {
+      transfer_id: uuid
+      provider_reference: string
+      submitted_at: timestamp
+    }
+  }
+
+  event TransferSettled v1 frozen {
+    aggregate Transfer
+    fields {
+      transfer_id: uuid
+      customer_id: uuid
+      source_account_id: string
+      destination_account_id: string
+      amount_minor: int64
+      currency: string
+      provider_reference: string
+      settled_at: timestamp
+    }
+  }
+
+  event TransferSettled v2 upcasts v1 {
+    aggregate Transfer
+    fields {
+      transfer_id: uuid
+      customer_id: uuid
+      source_account_id: string
+      destination_account_id: string
+      amount_minor: int64
+      currency: string
+      provider_reference: string
+      settlement_rail: string
+      settlement_batch_id: string
+      settled_at: timestamp
+    }
+  }
+
+  event TransferFailed v1 {
+    aggregate Transfer
+    fields {
+      transfer_id: uuid
+      customer_id: uuid
+      reason: string
+      failed_at: timestamp
+    }
+  }
+
+  event TransferCancelled v1 {
+    aggregate Transfer
+    fields {
+      transfer_id: uuid
+      reason: string
+      cancelled_at: timestamp
+    }
+  }
+
+  event TransferBankingDetailsErased v1 {
+    aggregate Transfer
+    fields {
+      transfer_id: uuid
+      erased_at: timestamp
+    }
+  }
+
+  event TransferNotificationDispatched v1 {
+    aggregate Transfer
+    fields {
+      transfer_id: uuid
+      customer_id: uuid
+      notification_kind: string
+      dispatched_at: timestamp
+    }
+  }
+
+  command InitiateTransfer {
+    aggregate Transfer
+    rejects "invalid amount, unsupported currency, identical accounts, missing beneficiary details, or duplicate idempotency key"
+    emits TransferInitiated
+  }
+
+  command MarkTransferSubmitted {
+    aggregate Transfer
+    rejects "transfer not found or not in initiated state"
+    emits TransferSubmitted
+  }
+
+  command CancelTransfer {
+    aggregate Transfer
+    rejects "transfer not found or not in initiated state"
+    emits TransferCancelled
+  }
+
+  command RecordProviderSettlement {
+    aggregate Transfer
+    rejects "transfer not found or already failed or cancelled"
+    emits TransferSettled
+  }
+
+  command RecordProviderFailure {
+    aggregate Transfer
+    rejects "transfer not found or already settled or cancelled"
+    emits TransferFailed
+  }
+
+  command NotifyCustomerOfSettlement {
+    aggregate Transfer
+    rejects "transfer not found or not settled"
+    emits TransferNotificationDispatched
+  }
+
+  command EraseTransferBankingDetails {
+    aggregate Transfer
+    rejects "transfer not found or not in terminal state"
+    emits TransferBankingDetailsErased
+  }
+
+  actor TreasuryOperator {
+    dispatches InitiateTransfer, CancelTransfer, EraseTransferBankingDetails
+  }
+
+  external PaymentProvider {
+    dispatches RecordProviderSettlement via "PaymentProvider Inbound ACL"
+    dispatches RecordProviderFailure via "PaymentProvider Inbound ACL"
+  }
+
+  external NotificationGateway
+
+  on TransferSettled {
+    publishes transfers.integration.transfer_settled.v1 via "TransferSettled Outbound ACL"
+    publishes transfers.integration.transfer_settled.v2 via "TransferSettled V2 Outbound ACL"
+  }
+
+  policy ProviderSubmissionPolicy {
+    on TransferInitiated {
+      calls PaymentProvider via "PaymentProvider Outbound ACL"
+      dispatches MarkTransferSubmitted
+    }
+  }
+
+  policy SettlementNotificationPolicy {
+    on TransferSettled {
+      dispatches NotifyCustomerOfSettlement
+    }
+  }
+
+  policy NotificationDeliveryPolicy {
+    on TransferNotificationDispatched {
+      calls NotificationGateway via "Notification Outbound ACL"
+    }
+  }
+
+  policy FailureNotificationPolicy {
+    on TransferFailed {
+      calls NotificationGateway via "Notification Outbound ACL"
+    }
+  }
+}

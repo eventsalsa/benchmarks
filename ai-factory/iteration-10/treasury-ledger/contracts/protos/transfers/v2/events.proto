@@ -1,0 +1,23 @@
+syntax = "proto3";
+
+package transfers.v2;
+
+option go_package = "github.com/eventsalsa/treasury-ledger/services/backend/internal/component/transfers/public/events/v2;transfersv2";
+
+import "google/protobuf/timestamp.proto";
+
+// TransferSettledV2 is the upgraded non-PII cross-context integration contract published
+// alongside v1 when a transfer settles. It renames provider_reference to external_settlement_ref
+// and adds settlement_rail and settlement_batch_id metadata.
+message TransferSettledV2 {
+  string transfer_id = 1;
+  string customer_id = 2;
+  string source_account_id = 3;
+  string destination_account_id = 4;
+  int64 amount_minor = 5;
+  string currency = 6;
+  string external_settlement_ref = 7;
+  string settlement_rail = 8;
+  string settlement_batch_id = 9;
+  google.protobuf.Timestamp settled_at = 10;
+}

@@ -1,0 +1,53 @@
+version: 3
+allow:
+  depOnAnyVendor: false
+excludeFiles:
+  - _test\.go$
+
+components:
+  shared:           { in: internal/shared/** }
+  migrations:       { in: migrations/** }
+  transfers/domain: { in: internal/component/transfers/domain/** }
+  transfers/public: { in: internal/component/transfers/public/** }
+  transfers/infra:  { in: internal/component/transfers/infra/** }
+  ledger/domain:    { in: internal/component/ledger/domain/** }
+  ledger/public:    { in: internal/component/ledger/public/** }
+  ledger/infra:     { in: internal/component/ledger/infra/** }
+  delivery:         { in: internal/delivery/** }
+  bootstrap:        { in: internal/bootstrap/** }
+  entrypoints:      { in: cmd/** }
+
+deps:
+  transfers/domain:
+    mayDependOn: [transfers/domain, shared]
+  ledger/domain:
+    mayDependOn: [ledger/domain, shared]
+  transfers/public:
+    anyVendorDeps: true
+  ledger/public:
+    anyVendorDeps: true
+  transfers/infra:
+    mayDependOn: [transfers/infra, transfers/domain, transfers/public, shared]
+    anyVendorDeps: true
+  ledger/infra:
+    mayDependOn: [ledger/infra, ledger/domain, ledger/public, transfers/public, shared]
+    anyVendorDeps: true
+  migrations:
+    anyVendorDeps: true
+  delivery:
+    mayDependOn: [delivery, transfers/public, ledger/public]
+    anyVendorDeps: true
+  bootstrap:
+    mayDependOn:
+      - migrations
+      - shared
+      - transfers/domain
+      - transfers/public
+      - transfers/infra
+      - ledger/domain
+      - ledger/public
+      - ledger/infra
+    anyVendorDeps: true
+  entrypoints:
+    mayDependOn: [bootstrap, delivery, transfers/public, ledger/public]
+    anyVendorDeps: true
