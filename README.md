@@ -4,7 +4,7 @@ Evaluation benchmarks for `eventsalsa` components, choreography tooling (`choreo
 
 ## Benchmark Protocol
 
-See [`.agents/skills/ai-factory-benchmark/SKILL.md`](./.agents/skills/ai-factory-benchmark/SKILL.md) for the unbiased benchmark workflow: product-only prompts (zero SDK/flag hints), mandatory verbatim `PROMPTS.md` archival, two-phase spec negotiation, deterministic gates, live real-broker Venom E2E API suites, fresh independent Oracle loops, strict cross-iteration isolation, and **Unprompted Discovery** scoring.
+See [`.agents/skills/ai-factory-benchmark/SKILL.md`](./.agents/skills/ai-factory-benchmark/SKILL.md) for the unbiased benchmark workflow: human-only prompts (zero SDK/flag hints), agent-owned `eventsalsa-configure` → `eventsalsa-spec-workflow` → `eventsalsa-oracle` execution, live verbatim `PROMPTS.md` archival, read-only post-run grading with zero coaching feedback, strict cross-iteration isolation, and **Unprompted Discovery** scoring.
 
 ## Layout
 

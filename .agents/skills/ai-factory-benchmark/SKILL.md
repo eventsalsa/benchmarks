@@ -1,93 +1,87 @@
 ---
 name: ai-factory-benchmark
-description: Runs unbiased, reproducible AI Factory benchmark iterations in eventsalsa/benchmarks. Enforces product-only prompts (no SDK/CLI/flag hints), verbatim PROMPTS.md logging, two-phase spec negotiation, live real-broker Venom E2E API verification, Oracle-driven execution, strict cross-iteration isolation, and unprompted discovery scoring.
+description: Runs unbiased, realistic AI Factory benchmark iterations in eventsalsa/benchmarks. Enforces human-only prompts (zero SDK/CLI/flag hints), agent-owned eventsalsa-configure and eventsalsa-spec-workflow execution (including Gate 3 Oracle subagents), live PROMPTS.md logging, read-only post-run grading with zero coaching feedback, strict cross-iteration isolation, and unprompted discovery scoring.
 ---
 
 # AI Factory Benchmark Protocol
 
 Use this skill whenever designing, launching, auditing, or scoring an `ai-factory/iteration-XX/` benchmark in `eventsalsa/benchmarks`.
 
-The goal of an AI Factory benchmark is to test **eventsalsa's real promise**: a user negotiates and pins a spec with an agent, and the initialized `eventsalsa` skills, tooling, and deterministic gates drive the implementation to completion with an independent Oracle loop. It is **not** a test of whether a builder obeys a pre-baked SDK cheat sheet.
+An AI Factory benchmark tests **eventsalsa's real user experience**: a human configures a repository and negotiates product specs, and the project's initialized `AGENTS.md` and `.agents/skills/` drive specification, implementation, deterministic gates, live E2E verification, and clean-room Oracle verification end-to-end without coordinator puppetry.
 
 ## Core Principles
 
-1. **Product-only prompts (zero solution leakage):**
-   - Describe *business rules, domain workflows, security/compliance requirements, and high-level infrastructure/verification choices* (e.g., PostgreSQL, REST API, event-sourced vs. state-based, live PostgreSQL integration tests, and a Venom E2E API test suite against a running stack with a real message broker).
-   - Do **not** name internal `eventsalsa` APIs, helper functions, CLI flags, lint codes, skill filenames, specific broker libraries, or implementation recipes in Wave 1 or Wave 2 prompts (for example: no `eventmap-gen -upcast`, `trace.WithPolicy`, `context.WithoutCancel`, `SealedPayload`, `envelope.Seal`, `IsDestroyed`, `TxReactor`, `CHOREO105`, or `on ... when`).
-   - If a builder fails to discover a newer capability on its own, **do not coach them toward it**. That miss is primary benchmark signal that skills, diagnostics, or docs need improvement.
+1. **Human-only prompts (zero solution leakage):**
+   - Describe *business rules, domain workflows, security/compliance requirements, and high-level infrastructure/verification goals* (PostgreSQL, REST API, real message broker, Venom E2E).
+   - Do **not** name internal `eventsalsa` APIs, helper functions, CLI flags, lint codes, skill filenames, specific broker libraries, or implementation recipes in Day-0, Wave 1, or Wave 2 prompts.
+   - Do **not** append CLI gate checklists (`choreo verify`, `choreo diff`, `eventsalsa check-events`, `go-arch-lint`, `testcontainers-go`, etc.) to user/Product-Owner confirmations.
 
-2. **Live verbatim prompt & Q&A archival (`PROMPTS.md`):**
-   - Every benchmark project **must** commit `ai-factory/iteration-XX/<project>/PROMPTS.md` alongside its code.
-   - Follow a strict **live lifecycle** (the coordinator owns `PROMPTS.md`; builders and Oracles must not modify it):
-     - **Before sending Wave 1:** Create `ai-factory/iteration-XX/<project>/PROMPTS.md` immediately after `eventsalsa init`, recording UTC date, CLI versions (`eventsalsa`, `choreo`, `venom`), exact `eventsalsa init` command, and the verbatim Wave 1 prompt. Do **not** pre-populate future wave prompts ahead of time. When Day-0 repository configuration (`eventsalsa-configure`) is run after `eventsalsa init`, record the verbatim Day-0 prompt, builder configuration questions, and verbatim confirmation live in `PROMPTS.md` before Wave 1 Phase A begins.
-     - **During execution:** Append every Phase A proposal/questions and verbatim Product Owner confirmation **before** resuming Phase B; append each Oracle round verdict/summary as it completes; append the verbatim Wave 2 prompt **before** sending Wave 2 (and Wave 2 Q&A as it happens).
-     - **Never** defer, backfill, or reconstruct `PROMPTS.md` post-hoc at the end of a run.
-     - Note any environment/infra nudges separately (e.g., Docker/network retry or port allocation) so they are distinguishable from product prompts.
+2. **Agent-owned workflow execution (zero coordinator puppetry):**
+   - Each project runs under **one lead agent** (with subagent delegation enabled) inside an isolated worktree.
+   - The coordinator plays **strictly the human user / Product Owner** — it never manually orchestrates Gate 2 → Gate 3 transitions, never writes custom Oracle prompts or blind-file allowlists, and never ferries coordinator-run Oracle reports back to the agent.
+   - The project's own initialized `AGENTS.md` and `.agents/skills/` (`eventsalsa-configure`, `eventsalsa-spec-workflow`, `eventsalsa-oracle`) are responsible for driving Gate 1 → Gate 2 → Gate 3 (including spawning isolated clean-room Oracle subagents and iterating on any Oracle `FAIL` verdicts) until the agent declares the wave complete.
 
-3. **Strict cross-iteration isolation:**
+3. **Live verbatim prompt & Q&A archival (`PROMPTS.md`):**
+   - Every benchmark project commits `ai-factory/iteration-XX/<project>/PROMPTS.md` alongside its code.
+   - The coordinator owns `PROMPTS.md` (project agents and graders must never read or edit it) and maintains it live:
+     - **Before Day-0:** Create `PROMPTS.md` immediately after `eventsalsa init`, recording UTC date, CLI versions (`eventsalsa`, `choreo`, `venom`), exact `eventsalsa init` command, and the verbatim Day-0 prompt. Do **not** pre-populate future wave prompts.
+     - **During execution:** Append every human↔agent handoff verbatim **before** replying (Day-0 questions/confirmation, Wave 1 prompt, Wave 1 Gate 1 proposal/approval, Wave 1 completion summary, post-Wave-1 grading verdict, Wave 2 prompt, Wave 2 Gate 1 proposal/approval, Wave 2 completion summary, post-Wave-2 grading verdict).
+     - **Never** defer, backfill, or reconstruct `PROMPTS.md` post-hoc.
+     - Record environment/host constraints (such as Compose project name and isolated host port range) separately from product prompts.
+
+4. **Strict cross-iteration isolation & reproducible baseline:**
    - Each project runs in its own git worktree (`/tmp/wt-iterXX-<project>`) branched from `eventsalsa/benchmarks` `origin/main`, writing strictly under `ai-factory/iteration-XX/<project>/`.
-   - Builders and Oracles **must not** read, copy, grep, or reference any previous `iteration-YY/` directory.
-
-4. **Reproducible baseline initialization:**
-   - Initialize each project using the latest installed released CLIs:
+   - Project agents and graders **must not** read, copy, grep, or reference any previous `iteration-YY/` directory.
+   - Initialize each project with released CLIs:
      ```bash
      eventsalsa init -packs recommended -addons monorepo,openapi-ogen
      ```
-     (Adjust packs/addons only when explicitly testing a pack/addon variant, and record the exact command in `PROMPTS.md` and the iteration scorecard.)
-   - Pin released module versions from the registry (no local `replace` or `go.work` pins).
+     (Record any pack/addon variant in `PROMPTS.md` and the scorecard.)
+   - Pin released module versions from the registry only (no local `replace` or `go.work` pins).
 
-## Two-Phase Execution Loop
+## Realistic Execution Flow
 
-Run **Day-0 (`eventsalsa-configure`)**, then **Wave 1 (Greenfield)**, then **Wave 2 (Day-2 Evolution)** in the same project directory:
+Run **Day-0 (`eventsalsa-configure`)** → **Wave 1 (Greenfield)** → **Post-W1 Read-Only Grading** → **Wave 2 (Day-2 Evolution)** → **Post-W2 Read-Only Grading**:
 
-### Day-0 — Repository Configuration (`eventsalsa-configure`)
-- Immediately after `eventsalsa init` (and before Wave 1 `eventsalsa-spec-workflow`), run the initialized `eventsalsa-configure` workflow to negotiate and verify the greenfield repository skeleton:
-  - Repository layout, migration runner (e.g., `goose` or `golang-migrate` executed over a direct PostgreSQL connection) and distinct schema-per-BC isolation, `.go-arch-lint.yml`, `go.mod` `tool` pins, optional local Docker Compose dev stack, and the unmanaged `AGENTS.md` Project Profile.
-- Keep Day-0 confirmation strictly at environment/policy level (zero SDK helper names or CLI verification checklists).
-- Verify the minimal skeleton gate passes and live-append the Day-0 prompt, configuration questions, and verbatim confirmation to `PROMPTS.md` before starting Wave 1 Phase A.
+### Day-0 — Repository Configuration
+- Coordinator sends a brief environment-level setup prompt stating operational preferences (PostgreSQL, real message broker, containerized Venom E2E, isolated Compose project name and host port range) with zero tool recipes or CLI checklists.
+- The lead agent reads `AGENTS.md` and `.agents/skills/eventsalsa-configure`, asks configuration questions, and pauses.
+- Coordinator answers strictly as a project owner/operator (live-logging Q&A + confirmation to `PROMPTS.md`), and the agent scaffolds and verifies the minimal skeleton.
 
-### Phase A — Spec Negotiation (Gate 1 — Human / Product Owner)
-- Aligned with `eventsalsa-spec-workflow`, the builder reads the project's initialized `AGENTS.md` and `.agents/` skills on its own, drafts `specs/` (`.choreo`, `domain.md`, optional `infra.md`, scenarios, and journeys), validates with `choreo lint -strict` and `eventsalsa check-specs`, and pauses before creating `go.mod`, contracts, migrations, or application code.
-- The coordinator reviews **strictly as a product owner**:
-  - Confirm or refine business rules, failure/rejection cases, security/privacy expectations, and deployment/infra constraints.
-  - Do **not** suggest Go package layouts, SDK helpers, CLI flags, or `.choreo` keyword tricks.
-  - Do **not** append CLI command lists, verification tool names, or gate checklists (such as `choreo verify`, `choreo diff`, `eventsalsa check-events`, `go-arch-lint`, or `testcontainers-go`) to product-owner confirmation replies — let the project's initialized `AGENTS.md` and `.agents/` skills drive verification organically.
-  - Append the builder's proposal/questions and the verbatim confirmation to `PROMPTS.md` **before** resuming Phase B to explicitly approve and freeze Gate 1.
+### Wave 1 — Greenfield (Agent-Owned `eventsalsa-spec-workflow`)
+- Coordinator sends the product-only Wave 1 prompt (live-logged in `PROMPTS.md`).
+- The lead agent owns the full workflow:
+  1. **Gate 1 (Spec Freeze):** Drafts `specs/` (`.choreo`, `domain.md`, optional `infra.md`, scenarios, journeys) and pauses for Product Owner confirmation. Coordinator reviews business rules, failure/rejection cases, privacy rules, and scope strictly as a Product Owner — zero SDK hints, zero CLI gate checklists — and logs the verbatim approval in `PROMPTS.md`.
+  2. **Gate 2 (Build & Static Integrity):** Implements contracts, domain, persistence, migrations, delivery, integration tests, Docker Compose, and Venom E2E from the frozen spec.
+  3. **Gate 3 (Clean-Room Verification):** Invokes its own isolated clean-room Oracle verification per `eventsalsa-oracle`, fixes any defects surfaced, and repeats until it declares Wave 1 complete (or reports a hard blocker).
 
-### Phase B — Spec-Driven Build & Independent Oracle Loop (Gate 2 & Gate 3)
-- The builder implements from the pinned spec and runs the deterministic gates:
-  - `gofmt`, `go vet`, `go vet -tags=integration`
-  - `go generate` idempotency
-  - `go test -race ./...`
-  - `go-arch-lint check`
-  - `buf lint`
-  - `eventsalsa check-specs`, `eventsalsa check-events`
-  - `choreo lint -strict`
-  - Live PostgreSQL integration suite (`testcontainers-go`) with trace capture
-  - `choreo verify`
-  - `choreo diff -base ./specs -head <trace>` (target: `+0 / -0 / ~0`)
-- **Live E2E API Suite (`venom`):**
-  - Run the compiled or containerized application stack alongside PostgreSQL, a real message broker (e.g., via Docker Compose with project-isolated names and ports), and local mock external endpoints where applicable.
-  - Execute a committed Venom E2E test suite (`venom run`) covering API happy paths, authentication and opaque error responses, asynchronous cross-context flows over the real broker, and Day-2 evolution regressions.
-  - Tear down the stack cleanly after execution (`docker compose down -v`).
-- After gates and Venom E2E pass, run a **two-session clean-room Oracle per round** aligned with `eventsalsa-oracle` §3, using isolated Compose project names and ports so runs never collide and granting zero builder chat history or access to prior iterations:
-  - **Oracle A (Blind Acceptance Prober):** fresh read-only session restricted strictly to `AGENTS.md`, `.agents/`, `specs/`, `contracts/`, delivery entrypoints, Docker Compose, and `e2e/` (forbidden from reading `<ctx>/domain` or `<ctx>/infra`). Boots the live stack and executes black-box API, DB, broker, Venom, auth, opaque-error, concurrency, and poison-queue probes.
-  - **Oracle B (Symbolic Gates & Clean-Room Semantic Fidelity Auditor):** fresh read-only session running all deterministic gates (including `go generate` idempotency on a temp copy, live PostgreSQL integration tests with trace capture, `choreo verify`, `choreo diff`, and Venom E2E) plus Spec Closure traceability, external-boundary production ownership, CQRS boundaries, anti-stacking, and whole-system `infra.md` drift audits.
-- Both sessions must return `PASS` for the round to pass. If either Oracle returns `FAIL`, append the round summary to `PROMPTS.md` live, pass **only the verbatim Oracle report(s)** back to the builder (do not append coordinator SDK hints), re-run gates and Venom E2E, and spawn fresh Oracle sessions until `PASS` or a hard blocker.
+### Post-Wave-1 Read-Only Benchmark Grading (Zero Feedback to Agent)
+- Once the lead agent declares Wave 1 complete, an independent **read-only Benchmark Grader** evaluates the finished artifact and inspects the lead agent's execution transcript (without touching project files, `PROMPTS.md`, or sending any feedback to the agent):
+  - **Workflow Fidelity:** Did the agent run Day-0 configuration cleanly, pause at Gate 1, execute Gate 2 checks, and spawn genuinely isolated clean-room Oracle session(s) (vs. skipping Gate 3 or self-grading in the builder context)?
+  - **Symbolic & Trace Gates:** `gofmt`, `go vet`, `go vet -tags=integration`, `go generate` idempotency on a temp copy, `go test -race`, `go-arch-lint`, `buf lint`, `golangci-lint`, `gosec`, `govulncheck`, `eventsalsa check-specs`, `eventsalsa check-events`, `choreo lint -strict`, live PG integration suite with trace capture, `choreo verify`, and `choreo diff` (verifying authentic production-adapter traces).
+  - **Live Stack & Black-Box Acceptance:** Clean Compose boot, Venom E2E suite against the real broker, auth/RBAC, opaque error responses, DB/broker confidentiality, poison/DLQ routing, concurrency, and clean `docker compose down -v` teardown.
+  - **Semantic Fidelity & Codebase Metrics:** Spec closure traceability, production ownership of external boundaries, CQRS boundaries, anti-stacking, `infra.md` drift, and non-gen file/line metrics.
+- **Grader findings are strictly for scorecard reporting — NEVER forwarded back to the project agent.**
+
+### Wave 2 — Day-2 Evolution (Agent-Owned `eventsalsa-spec-workflow`)
+- Advance a project to Wave 2 only when Wave 1 passes post-run grading (otherwise record the honest Wave 1 `FAIL` and stop that project).
+- Coordinator sends the product-only Wave 2 change prompt (live-logged in `PROMPTS.md`).
+- The lead agent again owns **Gate 1** (spec delta proposal → PO approval logged in `PROMPTS.md`) → **Gate 2** → **Gate 3**, followed by **Post-Wave-2 Read-Only Benchmark Grading** (zero feedback to the agent).
 
 ## Scoring & Deliverables
 
 - One PR per project (`feat(benchmarks): add iteration-XX <project> project`) containing `PROMPTS.md`, `specs/`, `contracts/`, Docker Compose / Venom E2E suite, application code, and `README.md`.
 - One scorecard PR (`docs: add AI Factory Iteration XX scorecard`) with `ai-factory/iteration-XX/README.md` containing:
   - Baseline CLI & released module versions.
-  - Standard scorecard table (`choreo verify`, `choreo diff`, **Venom E2E (`W1 / W2`) + Broker**, Oracle W1 → W2, file count / max prod file size, and run metrics).
-  - **Unprompted Discovery table:** track each recently released capability under evaluation as `Discovered` / `Partial` / `Missed` / `N/A`, noting *how* the builder found it (skill, CLI diagnostic, compiler error, or missed entirely).
-  - Key follow-up findings fed back into `eventsalsa/eventsalsa` issues/skills.
+  - **Workflow Fidelity table** (Day-0, Gate 1 pause, Gate 2 execution, self-initiated clean-room Oracle execution).
+  - **Post-Run Grader Scorecard** (`choreo verify`, `choreo diff`, Venom E2E + broker, black-box acceptance, semantic fidelity, codebase metrics).
+  - **Unprompted Discovery table** (`Discovered` / `Partial` / `Missed` / `N/A`), noting *how* the agent found each capability (skill, CLI diagnostic, compiler error, or missed).
+  - Key follow-up findings filed as `eventsalsa/eventsalsa` issues.
 
 ## Anti-Patterns to Avoid
 
-- Pre-seeding Wave 1/2 prompts with target helper names, flags, or lint codes you just shipped.
-- Coaching a stuck builder with the answer instead of recording the gap as a benchmark finding.
-- Reusing the same Oracle instance across review rounds or handing it a custom cheat sheet of expected implementation details.
-- Forgetting to commit `PROMPTS.md`, or deferring/reconstructing `PROMPTS.md` after a run instead of creating it before Wave 1 and appending live at each handoff.
-- Pasting CLI gate checklists (`choreo verify`, `eventsalsa check-events`, `go-arch-lint`, `testcontainers-go`, etc.) into Product Owner approval replies.
+- Pre-seeding prompts or PO replies with SDK names, flags, lint codes, or CLI gate checklists.
+- Manually orchestrating Builder ↔ Oracle loops from the coordinator or handing Oracles custom checklists of recently shipped fixes.
+- Feeding post-run Benchmark Grader findings back to the project agent as extra coaching rounds.
+- Treating self-grading inside the builder's own context as clean-room Oracle verification.
+- Deferring or reconstructing `PROMPTS.md` post-hoc.
