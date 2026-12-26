@@ -1,0 +1,10 @@
+scenario "gdpr-patient-erasure" {
+  step reception.RegisterPatient by Receptionist
+  step reception.CheckInPatient by Receptionist
+  step reception.CallNextPatient by Receptionist
+  step consultations.StartConsultation by Clinician
+  step consultations.RecordConsultationNotes by Clinician
+  step consultations.CompleteConsultation by Clinician
+  step reception.ErasePatientData by DataProtectionOfficer
+  step reception.CheckInPatient by Receptionist -> rejected
+}

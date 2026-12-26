@@ -1,0 +1,118 @@
+context consultations {
+  aggregate Consultation {
+    snapshot every 5
+  }
+
+  projection consultations_summary {
+    delivery inline
+    on ConsultationPrepared, ConsultationStarted, ConsultationNotesRecorded, ConsultationCompleted, ConsultationPatientDataErased
+  }
+
+  projection patient_consultation_index {
+    delivery inline
+    on ConsultationPrepared, ConsultationPatientDataErased
+  }
+
+  contract consultations.integration.consultation_completed.v1
+
+  event ConsultationPrepared v1 {
+    aggregate Consultation
+    fields {
+      consultation_id: uuid
+      entry_id: uuid
+      patient_id: uuid
+      room: string
+      prepared_at: timestamp
+    }
+  }
+
+  event ConsultationStarted v1 {
+    aggregate Consultation
+    fields {
+      consultation_id: uuid
+      clinician_id: string
+      started_at: timestamp
+    }
+  }
+
+  event ConsultationNotesRecorded v1 {
+    aggregate Consultation
+    fields {
+      consultation_id: uuid
+      patient_id: uuid
+      notes: string @encrypt(erasable, by: patient_id)
+      outcome: string
+      recorded_at: timestamp
+    }
+  }
+
+  event ConsultationCompleted v1 {
+    aggregate Consultation
+    fields {
+      consultation_id: uuid
+      entry_id: uuid
+      patient_id: uuid
+      outcome: string
+      completed_at: timestamp
+    }
+  }
+
+  event ConsultationPatientDataErased v1 {
+    aggregate Consultation
+    fields {
+      consultation_id: uuid
+      patient_id: uuid
+      erased_at: timestamp
+    }
+  }
+
+  command PrepareConsultation {
+    aggregate Consultation
+    rejects "consultation already prepared"
+    emits ConsultationPrepared
+  }
+
+  command StartConsultation {
+    aggregate Consultation
+    rejects "consultation not prepared"
+    emits ConsultationStarted
+  }
+
+  command RecordConsultationNotes {
+    aggregate Consultation
+    rejects "consultation not in progress", "patient data erased"
+    emits ConsultationNotesRecorded
+  }
+
+  command CompleteConsultation {
+    aggregate Consultation
+    rejects "consultation not in progress", "outcome is required"
+    emits ConsultationCompleted
+  }
+
+  command EraseConsultationPatientData {
+    aggregate Consultation
+    rejects "consultation not found"
+    emits ConsultationPatientDataErased
+  }
+
+  actor Clinician {
+    dispatches StartConsultation, RecordConsultationNotes, CompleteConsultation
+  }
+
+  on ConsultationCompleted {
+    publishes consultations.integration.consultation_completed.v1 via "ConsultationCompleted Outbound ACL"
+  }
+
+  policy PatientCalledPolicy {
+    on contract reception.integration.patient_called.v1 via "PatientCalled Inbound ACL" {
+      dispatches PrepareConsultation
+    }
+  }
+
+  policy PatientErasedPolicy {
+    on contract reception.integration.patient_erased.v1 via "PatientErased Inbound ACL" {
+      dispatches EraseConsultationPatientData
+    }
+  }
+}
