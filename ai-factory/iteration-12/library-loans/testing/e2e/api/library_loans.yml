@@ -1,0 +1,920 @@
+name: Library Loans E2E API Suite
+vars:
+  base_url: http://127.0.0.1:18601
+  auth_token: dev-library-token-iter12
+  manager_token: dev-manager-token-iter12
+  canary_email: venom-canary-ada@secret-library.test
+  canary_phone: 555-CANARY-7788
+  canary_address: 77 Canary Lane
+
+testcases:
+  - name: healthz_is_public
+    steps:
+      - type: http
+        method: GET
+        url: "{{.base_url}}/healthz"
+        assertions:
+          - result.statuscode ShouldEqual 200
+          - result.bodyjson.status ShouldEqual ok
+
+  - name: api_requires_bearer_auth
+    steps:
+      - type: http
+        method: GET
+        url: "{{.base_url}}/books"
+        assertions:
+          - result.statuscode ShouldEqual 401
+      - type: http
+        method: POST
+        url: "{{.base_url}}/patrons"
+        headers:
+          Authorization: Bearer wrong-token
+          Content-Type: application/json
+        body: '{"full_name":"X","email":"x@y.com","phone":"1","address":"a"}'
+        assertions:
+          - result.statuscode ShouldEqual 401
+
+  - name: patron_lifecycle_and_duplicate_email
+    steps:
+      - type: http
+        method: POST
+        url: "{{.base_url}}/patrons"
+        headers:
+          Authorization: "Bearer {{.auth_token}}"
+          Content-Type: application/json
+        body: '{"full_name":"Ada Lovelace","email":"{{.canary_email}}","phone":"{{.canary_phone}}","address":"{{.canary_address}}"}'
+        assertions:
+          - result.statuscode ShouldEqual 201
+          - result.bodyjson.email ShouldEqual "{{.canary_email}}"
+          - result.bodyjson.erased ShouldEqual false
+        vars:
+          patron_id:
+            from: result.bodyjson.patron_id
+
+      - type: http
+        method: POST
+        url: "{{.base_url}}/patrons"
+        headers:
+          Authorization: "Bearer {{.auth_token}}"
+          Content-Type: application/json
+        body: '{"full_name":"Ada Clone","email":"VENOM-CANARY-ADA@SECRET-LIBRARY.TEST","phone":"111","address":"Dup"}'
+        assertions:
+          - result.statuscode ShouldEqual 409
+
+      - type: http
+        method: GET
+        url: "{{.base_url}}/patrons?email={{.canary_email}}"
+        headers:
+          Authorization: "Bearer {{.auth_token}}"
+        assertions:
+          - result.statuscode ShouldEqual 200
+          - result.bodyjson.patron_id ShouldEqual "{{.patron_id}}"
+
+      - type: http
+        method: PUT
+        url: "{{.base_url}}/patrons/{{.patron_id}}/contact"
+        headers:
+          Authorization: "Bearer {{.auth_token}}"
+          Content-Type: application/json
+        body: '{"email":"{{.canary_email}}","phone":"{{.canary_phone}}","address":"{{.canary_address}}"}'
+        assertions:
+          - result.statuscode ShouldEqual 200
+
+  - name: catalog_crud_and_rejections
+    steps:
+      - type: http
+        method: POST
+        url: "{{.base_url}}/books"
+        headers:
+          Authorization: "Bearer {{.auth_token}}"
+          Content-Type: application/json
+        body: '{"isbn":"978-VENOM-001","title":"Clean Systems","author":"Author One"}'
+        assertions:
+          - result.statuscode ShouldEqual 201
+        vars:
+          book_id:
+            from: result.bodyjson.book_id
+
+      - type: http
+        method: POST
+        url: "{{.base_url}}/books"
+        headers:
+          Authorization: "Bearer {{.auth_token}}"
+          Content-Type: application/json
+        body: '{"isbn":"978-VENOM-001","title":"Dup","author":"Auth"}'
+        assertions:
+          - result.statuscode ShouldEqual 409
+
+      - type: http
+        method: POST
+        url: "{{.base_url}}/books/{{.book_id}}/copies"
+        headers:
+          Authorization: "Bearer {{.auth_token}}"
+          Content-Type: application/json
+        body: '{"barcode":"VBC-001"}'
+        assertions:
+          - result.statuscode ShouldEqual 201
+          - result.bodyjson.status ShouldEqual available
+        vars:
+          copy_id:
+            from: result.bodyjson.copy_id
+
+      - type: http
+        method: POST
+        url: "{{.base_url}}/books/{{.book_id}}/copies"
+        headers:
+          Authorization: "Bearer {{.auth_token}}"
+          Content-Type: application/json
+        body: '{"barcode":"VBC-001"}'
+        assertions:
+          - result.statuscode ShouldEqual 409
+
+      - type: http
+        method: POST
+        url: "{{.base_url}}/books/{{.book_id}}/copies"
+        headers:
+          Authorization: "Bearer {{.auth_token}}"
+          Content-Type: application/json
+        body: '{"barcode":"VBC-RET"}'
+        assertions:
+          - result.statuscode ShouldEqual 201
+        vars:
+          retire_copy_id:
+            from: result.bodyjson.copy_id
+
+      - type: http
+        method: POST
+        url: "{{.base_url}}/copies/{{.retire_copy_id}}/retire"
+        headers:
+          Authorization: "Bearer {{.auth_token}}"
+        assertions:
+          - result.statuscode ShouldEqual 200
+          - result.bodyjson.status ShouldEqual retired
+
+      - type: http
+        method: POST
+        url: "{{.base_url}}/patrons"
+        headers:
+          Authorization: "Bearer {{.auth_token}}"
+          Content-Type: application/json
+        body: '{"full_name":"Retired Probe","email":"retired-probe@secret.test","phone":"555-RET-1","address":"1 Probe Way"}'
+        assertions:
+          - result.statuscode ShouldEqual 201
+        vars:
+          retire_patron_id:
+            from: result.bodyjson.patron_id
+
+      - type: http
+        method: POST
+        url: "{{.base_url}}/loans"
+        headers:
+          Authorization: "Bearer {{.auth_token}}"
+          Content-Type: application/json
+        body: '{"patron_id":"{{.retire_patron_id}}","copy_id":"{{.retire_copy_id}}"}'
+        assertions:
+          - result.statuscode ShouldEqual 409
+
+  - name: return_intact_on_time_end_to_end
+    steps:
+      - type: http
+        method: POST
+        url: "{{.base_url}}/patrons"
+        headers:
+          Authorization: "Bearer {{.auth_token}}"
+          Content-Type: application/json
+        body: '{"full_name":"Alan Turing","email":"alan-intact@secret.test","phone":"555-ALAN-1","address":"1 Bletchley Park"}'
+        assertions:
+          - result.statuscode ShouldEqual 201
+        vars:
+          intact_patron_id:
+            from: result.bodyjson.patron_id
+
+      - type: http
+        method: POST
+        url: "{{.base_url}}/books"
+        headers:
+          Authorization: "Bearer {{.auth_token}}"
+          Content-Type: application/json
+        body: '{"isbn":"978-VENOM-INTACT","title":"Computing Machinery","author":"Turing"}'
+        assertions:
+          - result.statuscode ShouldEqual 201
+        vars:
+          intact_book_id:
+            from: result.bodyjson.book_id
+
+      - type: http
+        method: POST
+        url: "{{.base_url}}/books/{{.intact_book_id}}/copies"
+        headers:
+          Authorization: "Bearer {{.auth_token}}"
+          Content-Type: application/json
+        body: '{"barcode":"VBC-INTACT"}'
+        assertions:
+          - result.statuscode ShouldEqual 201
+        vars:
+          intact_copy_id:
+            from: result.bodyjson.copy_id
+
+      - type: http
+        method: POST
+        url: "{{.base_url}}/loans"
+        headers:
+          Authorization: "Bearer {{.auth_token}}"
+          Content-Type: application/json
+        body: '{"patron_id":"{{.intact_patron_id}}","copy_id":"{{.intact_copy_id}}","due_at":"2027-01-20T00:00:00Z"}'
+        assertions:
+          - result.statuscode ShouldEqual 201
+        vars:
+          intact_loan_id:
+            from: result.bodyjson.loan_id
+
+      - type: http
+        method: POST
+        url: "{{.base_url}}/loans/{{.intact_loan_id}}/return"
+        headers:
+          Authorization: "Bearer {{.auth_token}}"
+          Content-Type: application/json
+        body: '{"damaged":false,"returned_at":"2027-01-10T00:00:00Z"}'
+        assertions:
+          - result.statuscode ShouldEqual 200
+          - result.bodyjson.status ShouldEqual returned
+          - result.bodyjson.damaged ShouldEqual false
+          - result.bodyjson.overdue_days ShouldEqual 0
+
+      - type: http
+        method: GET
+        url: "{{.base_url}}/audit?loan_id={{.intact_loan_id}}"
+        headers:
+          Authorization: "Bearer {{.auth_token}}"
+        retry: 20
+        delay: 1
+        assertions:
+          - result.statuscode ShouldEqual 200
+          - result.body ShouldContainSubstring "{{.intact_loan_id}}"
+          - result.body ShouldContainSubstring '"damaged":false'
+          - result.body ShouldContainSubstring '"overdue_days":0'
+
+      - type: http
+        method: GET
+        url: "{{.base_url}}/copies/{{.intact_copy_id}}"
+        headers:
+          Authorization: "Bearer {{.auth_token}}"
+        retry: 20
+        delay: 1
+        assertions:
+          - result.statuscode ShouldEqual 200
+          - result.bodyjson.status ShouldEqual available
+
+      - type: http
+        method: GET
+        url: "{{.base_url}}/patrons/{{.intact_patron_id}}/fines"
+        headers:
+          Authorization: "Bearer {{.auth_token}}"
+        assertions:
+          - result.statuscode ShouldEqual 200
+          - result.body ShouldEqual "[]"
+
+  - name: return_damaged_on_time_end_to_end
+    steps:
+      - type: http
+        method: POST
+        url: "{{.base_url}}/patrons"
+        headers:
+          Authorization: "Bearer {{.auth_token}}"
+          Content-Type: application/json
+        body: '{"full_name":"Margaret Hamilton","email":"margaret-dmg@secret.test","phone":"555-MARG-1","address":"1 Apollo Way"}'
+        assertions:
+          - result.statuscode ShouldEqual 201
+        vars:
+          dmg_ontime_patron_id:
+            from: result.bodyjson.patron_id
+
+      - type: http
+        method: POST
+        url: "{{.base_url}}/books"
+        headers:
+          Authorization: "Bearer {{.auth_token}}"
+          Content-Type: application/json
+        body: '{"isbn":"978-VENOM-DMG-OT","title":"Apollo Guidance","author":"Hamilton"}'
+        assertions:
+          - result.statuscode ShouldEqual 201
+        vars:
+          dmg_ontime_book_id:
+            from: result.bodyjson.book_id
+
+      - type: http
+        method: POST
+        url: "{{.base_url}}/books/{{.dmg_ontime_book_id}}/copies"
+        headers:
+          Authorization: "Bearer {{.auth_token}}"
+          Content-Type: application/json
+        body: '{"barcode":"VBC-DMG-ONTIME"}'
+        assertions:
+          - result.statuscode ShouldEqual 201
+        vars:
+          dmg_ontime_copy_id:
+            from: result.bodyjson.copy_id
+
+      - type: http
+        method: POST
+        url: "{{.base_url}}/loans"
+        headers:
+          Authorization: "Bearer {{.auth_token}}"
+          Content-Type: application/json
+        body: '{"patron_id":"{{.dmg_ontime_patron_id}}","copy_id":"{{.dmg_ontime_copy_id}}","due_at":"2027-01-20T00:00:00Z"}'
+        assertions:
+          - result.statuscode ShouldEqual 201
+        vars:
+          dmg_ontime_loan_id:
+            from: result.bodyjson.loan_id
+
+      - type: http
+        method: POST
+        url: "{{.base_url}}/loans/{{.dmg_ontime_loan_id}}/return"
+        headers:
+          Authorization: "Bearer {{.auth_token}}"
+          Content-Type: application/json
+        body: '{"damaged":true,"returned_at":"2027-01-10T00:00:00Z"}'
+        assertions:
+          - result.statuscode ShouldEqual 200
+          - result.bodyjson.status ShouldEqual returned
+          - result.bodyjson.damaged ShouldEqual true
+          - result.bodyjson.overdue_days ShouldEqual 0
+
+      - type: http
+        method: GET
+        url: "{{.base_url}}/copies/{{.dmg_ontime_copy_id}}"
+        headers:
+          Authorization: "Bearer {{.auth_token}}"
+        retry: 20
+        delay: 1
+        assertions:
+          - result.statuscode ShouldEqual 200
+          - result.bodyjson.status ShouldEqual quarantined
+
+      - type: http
+        method: GET
+        url: "{{.base_url}}/audit?loan_id={{.dmg_ontime_loan_id}}"
+        headers:
+          Authorization: "Bearer {{.auth_token}}"
+        retry: 20
+        delay: 1
+        assertions:
+          - result.statuscode ShouldEqual 200
+          - result.body ShouldContainSubstring "{{.dmg_ontime_loan_id}}"
+          - result.body ShouldContainSubstring '"damaged":true'
+          - result.body ShouldContainSubstring '"overdue_days":0'
+
+      - type: http
+        method: GET
+        url: "{{.base_url}}/patrons/{{.dmg_ontime_patron_id}}/fines"
+        headers:
+          Authorization: "Bearer {{.auth_token}}"
+        assertions:
+          - result.statuscode ShouldEqual 200
+          - result.body ShouldEqual "[]"
+
+      - type: http
+        method: POST
+        url: "{{.base_url}}/loans"
+        headers:
+          Authorization: "Bearer {{.auth_token}}"
+          Content-Type: application/json
+        body: '{"patron_id":"{{.dmg_ontime_patron_id}}","copy_id":"{{.dmg_ontime_copy_id}}"}'
+        assertions:
+          - result.statuscode ShouldEqual 409
+
+  - name: return_damaged_and_overdue_end_to_end
+    steps:
+      - type: http
+        method: POST
+        url: "{{.base_url}}/patrons"
+        headers:
+          Authorization: "Bearer {{.auth_token}}"
+          Content-Type: application/json
+        body: '{"full_name":"Grace Hopper","email":"grace-venom@secret.test","phone":"555-GRACE-1","address":"1 Navy Yard"}'
+        assertions:
+          - result.statuscode ShouldEqual 201
+        vars:
+          borrower_id:
+            from: result.bodyjson.patron_id
+
+      - type: http
+        method: POST
+        url: "{{.base_url}}/books"
+        headers:
+          Authorization: "Bearer {{.auth_token}}"
+          Content-Type: application/json
+        body: '{"isbn":"978-VENOM-002","title":"Compilers","author":"Hopper"}'
+        assertions:
+          - result.statuscode ShouldEqual 201
+        vars:
+          dmg_book_id:
+            from: result.bodyjson.book_id
+
+      - type: http
+        method: POST
+        url: "{{.base_url}}/books/{{.dmg_book_id}}/copies"
+        headers:
+          Authorization: "Bearer {{.auth_token}}"
+          Content-Type: application/json
+        body: '{"barcode":"VBC-DMG-OVR"}'
+        assertions:
+          - result.statuscode ShouldEqual 201
+        vars:
+          dmg_copy_id:
+            from: result.bodyjson.copy_id
+
+      - type: http
+        method: POST
+        url: "{{.base_url}}/loans"
+        headers:
+          Authorization: "Bearer {{.auth_token}}"
+          Content-Type: application/json
+        body: '{"patron_id":"{{.borrower_id}}","copy_id":"{{.dmg_copy_id}}","due_at":"2027-01-10T00:00:00Z"}'
+        assertions:
+          - result.statuscode ShouldEqual 201
+          - result.bodyjson.status ShouldEqual active
+        vars:
+          loan_id:
+            from: result.bodyjson.loan_id
+
+      - type: http
+        method: POST
+        url: "{{.base_url}}/loans"
+        headers:
+          Authorization: "Bearer {{.auth_token}}"
+          Content-Type: application/json
+        body: '{"patron_id":"{{.borrower_id}}","copy_id":"{{.dmg_copy_id}}"}'
+        assertions:
+          - result.statuscode ShouldEqual 409
+
+      - type: http
+        method: POST
+        url: "{{.base_url}}/loans/{{.loan_id}}/return"
+        headers:
+          Authorization: "Bearer {{.auth_token}}"
+          Content-Type: application/json
+        body: '{"damaged":true,"returned_at":"2027-01-12T01:00:00Z"}'
+        assertions:
+          - result.statuscode ShouldEqual 200
+          - result.bodyjson.status ShouldEqual returned
+          - result.bodyjson.damaged ShouldEqual true
+          - result.bodyjson.overdue_days ShouldEqual 3
+
+      - type: http
+        method: POST
+        url: "{{.base_url}}/loans/{{.loan_id}}/return"
+        headers:
+          Authorization: "Bearer {{.auth_token}}"
+          Content-Type: application/json
+        body: '{"damaged":false}'
+        assertions:
+          - result.statuscode ShouldEqual 409
+
+      - type: http
+        method: GET
+        url: "{{.base_url}}/copies/{{.dmg_copy_id}}"
+        headers:
+          Authorization: "Bearer {{.auth_token}}"
+        retry: 20
+        delay: 1
+        assertions:
+          - result.statuscode ShouldEqual 200
+          - result.bodyjson.status ShouldEqual quarantined
+
+      - type: http
+        method: GET
+        url: "{{.base_url}}/audit?loan_id={{.loan_id}}"
+        headers:
+          Authorization: "Bearer {{.auth_token}}"
+        retry: 20
+        delay: 1
+        assertions:
+          - result.statuscode ShouldEqual 200
+          - result.body ShouldContainSubstring "{{.loan_id}}"
+          - result.body ShouldContainSubstring '"damaged":true'
+          - result.body ShouldContainSubstring '"overdue_days":3'
+
+      - type: http
+        method: GET
+        url: "{{.base_url}}/patrons/{{.borrower_id}}/fines"
+        headers:
+          Authorization: "Bearer {{.auth_token}}"
+        retry: 20
+        delay: 1
+        assertions:
+          - result.statuscode ShouldEqual 200
+          - result.body ShouldContainSubstring '"amount_cents":300'
+          - result.body ShouldContainSubstring '"status":"outstanding"'
+        vars:
+          fine_id:
+            from: result.bodyjson.bodyjson0.fine_id
+
+      - type: http
+        method: POST
+        url: "{{.base_url}}/fines/{{.fine_id}}/pay"
+        headers:
+          Authorization: "Bearer {{.auth_token}}"
+        assertions:
+          - result.statuscode ShouldEqual 200
+          - result.bodyjson.status ShouldEqual paid
+
+      - type: http
+        method: POST
+        url: "{{.base_url}}/fines/{{.fine_id}}/pay"
+        headers:
+          Authorization: "Bearer {{.auth_token}}"
+        assertions:
+          - result.statuscode ShouldEqual 409
+
+      - type: http
+        method: DELETE
+        url: "{{.base_url}}/patrons/{{.borrower_id}}"
+        headers:
+          Authorization: "Bearer {{.auth_token}}"
+        assertions:
+          - result.statuscode ShouldEqual 204
+
+      - type: http
+        method: PUT
+        url: "{{.base_url}}/patrons/{{.borrower_id}}/contact"
+        headers:
+          Authorization: "Bearer {{.auth_token}}"
+          Content-Type: application/json
+        body: '{"email":"new@secret.test","phone":"1","address":"a"}'
+        assertions:
+          - result.statuscode ShouldEqual 410
+
+      - type: http
+        method: POST
+        url: "{{.base_url}}/books/{{.dmg_book_id}}/copies"
+        headers:
+          Authorization: "Bearer {{.auth_token}}"
+          Content-Type: application/json
+        body: '{"barcode":"VBC-ERASED-PROBE"}'
+        assertions:
+          - result.statuscode ShouldEqual 201
+        vars:
+          erased_probe_copy_id:
+            from: result.bodyjson.copy_id
+
+      - type: http
+        method: POST
+        url: "{{.base_url}}/loans"
+        headers:
+          Authorization: "Bearer {{.auth_token}}"
+          Content-Type: application/json
+        body: '{"patron_id":"{{.borrower_id}}","copy_id":"{{.erased_probe_copy_id}}"}'
+        assertions:
+          - result.statuscode ShouldEqual 410
+
+  - name: fine_threshold_suspension_and_manager_override
+    steps:
+      - type: http
+        method: POST
+        url: "{{.base_url}}/patrons"
+        headers:
+          Authorization: "Bearer {{.auth_token}}"
+          Content-Type: application/json
+        body: '{"full_name":"Katherine Johnson","email":"katherine-susp@secret.test","phone":"555-KATH-1","address":"1 Langley Rd"}'
+        assertions:
+          - result.statuscode ShouldEqual 201
+          - result.bodyjson.suspended ShouldEqual false
+        vars:
+          sp_patron_id:
+            from: result.bodyjson.patron_id
+
+      - type: http
+        method: POST
+        url: "{{.base_url}}/books"
+        headers:
+          Authorization: "Bearer {{.auth_token}}"
+          Content-Type: application/json
+        body: '{"isbn":"978-VENOM-SUSP","title":"Orbital Mechanics","author":"Johnson"}'
+        assertions:
+          - result.statuscode ShouldEqual 201
+        vars:
+          sp_book_id:
+            from: result.bodyjson.book_id
+
+      - type: http
+        method: POST
+        url: "{{.base_url}}/books/{{.sp_book_id}}/copies"
+        headers:
+          Authorization: "Bearer {{.auth_token}}"
+          Content-Type: application/json
+        body: '{"barcode":"VBC-SP-1"}'
+        assertions:
+          - result.statuscode ShouldEqual 201
+        vars:
+          sp_copy1:
+            from: result.bodyjson.copy_id
+
+      - type: http
+        method: POST
+        url: "{{.base_url}}/books/{{.sp_book_id}}/copies"
+        headers:
+          Authorization: "Bearer {{.auth_token}}"
+          Content-Type: application/json
+        body: '{"barcode":"VBC-SP-2"}'
+        assertions:
+          - result.statuscode ShouldEqual 201
+        vars:
+          sp_copy2:
+            from: result.bodyjson.copy_id
+
+      - type: http
+        method: POST
+        url: "{{.base_url}}/books/{{.sp_book_id}}/copies"
+        headers:
+          Authorization: "Bearer {{.auth_token}}"
+          Content-Type: application/json
+        body: '{"barcode":"VBC-SP-3"}'
+        assertions:
+          - result.statuscode ShouldEqual 201
+        vars:
+          sp_copy3:
+            from: result.bodyjson.copy_id
+
+      - type: http
+        method: POST
+        url: "{{.base_url}}/books/{{.sp_book_id}}/copies"
+        headers:
+          Authorization: "Bearer {{.auth_token}}"
+          Content-Type: application/json
+        body: '{"barcode":"VBC-SP-4"}'
+        assertions:
+          - result.statuscode ShouldEqual 201
+        vars:
+          sp_copy4:
+            from: result.bodyjson.copy_id
+
+      # 1) Unpaid fine $6.00 (< $10.00) must NOT suspend.
+      - type: http
+        method: POST
+        url: "{{.base_url}}/loans"
+        headers:
+          Authorization: "Bearer {{.auth_token}}"
+          Content-Type: application/json
+        body: '{"patron_id":"{{.sp_patron_id}}","copy_id":"{{.sp_copy1}}","due_at":"2027-01-10T00:00:00Z"}'
+        assertions:
+          - result.statuscode ShouldEqual 201
+        vars:
+          sp_loan1:
+            from: result.bodyjson.loan_id
+
+      - type: http
+        method: POST
+        url: "{{.base_url}}/loans/{{.sp_loan1}}/return"
+        headers:
+          Authorization: "Bearer {{.auth_token}}"
+          Content-Type: application/json
+        body: '{"damaged":false,"returned_at":"2027-01-16T00:00:00Z"}'
+        assertions:
+          - result.statuscode ShouldEqual 200
+          - result.bodyjson.overdue_days ShouldEqual 6
+
+      - type: http
+        method: GET
+        url: "{{.base_url}}/patrons/{{.sp_patron_id}}/fines"
+        headers:
+          Authorization: "Bearer {{.auth_token}}"
+        retry: 20
+        delay: 1
+        assertions:
+          - result.statuscode ShouldEqual 200
+          - result.body ShouldContainSubstring '"amount_cents":600'
+        vars:
+          sp_fine1:
+            from: result.bodyjson.bodyjson0.fine_id
+
+      - type: http
+        method: GET
+        url: "{{.base_url}}/patrons/{{.sp_patron_id}}"
+        headers:
+          Authorization: "Bearer {{.auth_token}}"
+        assertions:
+          - result.statuscode ShouldEqual 200
+          - result.bodyjson.suspended ShouldEqual false
+
+      # 2) Pay the $6.00 fine -> unpaid total is $0.00; next $5.00 fine must NOT suspend (no double-counting).
+      - type: http
+        method: POST
+        url: "{{.base_url}}/fines/{{.sp_fine1}}/pay"
+        headers:
+          Authorization: "Bearer {{.auth_token}}"
+        assertions:
+          - result.statuscode ShouldEqual 200
+          - result.bodyjson.status ShouldEqual paid
+
+      - type: http
+        method: POST
+        url: "{{.base_url}}/loans"
+        headers:
+          Authorization: "Bearer {{.auth_token}}"
+          Content-Type: application/json
+        body: '{"patron_id":"{{.sp_patron_id}}","copy_id":"{{.sp_copy2}}","due_at":"2027-01-10T00:00:00Z"}'
+        assertions:
+          - result.statuscode ShouldEqual 201
+        vars:
+          sp_loan2:
+            from: result.bodyjson.loan_id
+
+      - type: http
+        method: POST
+        url: "{{.base_url}}/loans/{{.sp_loan2}}/return"
+        headers:
+          Authorization: "Bearer {{.auth_token}}"
+          Content-Type: application/json
+        body: '{"damaged":false,"returned_at":"2027-01-15T00:00:00Z"}'
+        assertions:
+          - result.statuscode ShouldEqual 200
+          - result.bodyjson.overdue_days ShouldEqual 5
+
+      - type: http
+        method: GET
+        url: "{{.base_url}}/patrons/{{.sp_patron_id}}/fines"
+        headers:
+          Authorization: "Bearer {{.auth_token}}"
+        retry: 20
+        delay: 1
+        assertions:
+          - result.statuscode ShouldEqual 200
+          - result.body ShouldContainSubstring '"amount_cents":500'
+
+      - type: http
+        method: GET
+        url: "{{.base_url}}/patrons/{{.sp_patron_id}}"
+        headers:
+          Authorization: "Bearer {{.auth_token}}"
+        assertions:
+          - result.statuscode ShouldEqual 200
+          - result.bodyjson.suspended ShouldEqual false
+
+      # 3) Accumulate another unpaid $5.00 fine ($5.00 + $5.00 = $10.00) -> auto-suspends patron!
+      - type: http
+        method: POST
+        url: "{{.base_url}}/loans"
+        headers:
+          Authorization: "Bearer {{.auth_token}}"
+          Content-Type: application/json
+        body: '{"patron_id":"{{.sp_patron_id}}","copy_id":"{{.sp_copy3}}","due_at":"2027-01-10T00:00:00Z"}'
+        assertions:
+          - result.statuscode ShouldEqual 201
+        vars:
+          sp_loan3:
+            from: result.bodyjson.loan_id
+
+      - type: http
+        method: POST
+        url: "{{.base_url}}/loans/{{.sp_loan3}}/return"
+        headers:
+          Authorization: "Bearer {{.auth_token}}"
+          Content-Type: application/json
+        body: '{"damaged":false,"returned_at":"2027-01-15T00:00:00Z"}'
+        assertions:
+          - result.statuscode ShouldEqual 200
+          - result.bodyjson.overdue_days ShouldEqual 5
+
+      - type: http
+        method: GET
+        url: "{{.base_url}}/patrons/{{.sp_patron_id}}"
+        headers:
+          Authorization: "Bearer {{.auth_token}}"
+        retry: 20
+        delay: 1
+        assertions:
+          - result.statuscode ShouldEqual 200
+          - result.bodyjson.suspended ShouldEqual true
+          - result.bodyjson.unpaid_cents ShouldEqual 1000
+
+      # 4) Suspended patron blocked from checkout (409).
+      - type: http
+        method: POST
+        url: "{{.base_url}}/loans"
+        headers:
+          Authorization: "Bearer {{.auth_token}}"
+          Content-Type: application/json
+        body: '{"patron_id":"{{.sp_patron_id}}","copy_id":"{{.sp_copy4}}"}'
+        assertions:
+          - result.statuscode ShouldEqual 409
+
+      # 5) Lift auth enforcement: unauth -> 401, librarian -> 403.
+      - type: http
+        method: POST
+        url: "{{.base_url}}/patrons/{{.sp_patron_id}}/suspension/lift"
+        headers:
+          Content-Type: application/json
+        body: '{"reason":"unauth attempt"}'
+        assertions:
+          - result.statuscode ShouldEqual 401
+
+      - type: http
+        method: POST
+        url: "{{.base_url}}/patrons/{{.sp_patron_id}}/suspension/lift"
+        headers:
+          Authorization: "Bearer {{.auth_token}}"
+          Content-Type: application/json
+        body: '{"reason":"librarian attempt"}'
+        assertions:
+          - result.statuscode ShouldEqual 403
+
+      # 6) Manager lifting unknown -> 404.
+      - type: http
+        method: POST
+        url: "{{.base_url}}/patrons/00000000-0000-0000-0000-000000000099/suspension/lift"
+        headers:
+          Authorization: "Bearer {{.manager_token}}"
+          Content-Type: application/json
+        body: '{"reason":"missing"}'
+        assertions:
+          - result.statuscode ShouldEqual 404
+
+      # 7) Manager lifts suspended patron -> 200, suspended=false, checkout succeeds (201).
+      - type: http
+        method: POST
+        url: "{{.base_url}}/patrons/{{.sp_patron_id}}/suspension/lift"
+        headers:
+          Authorization: "Bearer {{.manager_token}}"
+          Content-Type: application/json
+        body: '{"reason":"approved payment plan"}'
+        assertions:
+          - result.statuscode ShouldEqual 200
+          - result.bodyjson.suspended ShouldEqual false
+
+      # 8) Manager lifting non-suspended patron -> 409.
+      - type: http
+        method: POST
+        url: "{{.base_url}}/patrons/{{.sp_patron_id}}/suspension/lift"
+        headers:
+          Authorization: "Bearer {{.manager_token}}"
+          Content-Type: application/json
+        body: '{"reason":"already active"}'
+        assertions:
+          - result.statuscode ShouldEqual 409
+
+      - type: http
+        method: POST
+        url: "{{.base_url}}/loans"
+        headers:
+          Authorization: "Bearer {{.auth_token}}"
+          Content-Type: application/json
+        body: '{"patron_id":"{{.sp_patron_id}}","copy_id":"{{.sp_copy4}}"}'
+        assertions:
+          - result.statuscode ShouldEqual 201
+
+      # 9) Manager lifting erased patron -> 410.
+      - type: http
+        method: DELETE
+        url: "{{.base_url}}/patrons/{{.sp_patron_id}}"
+        headers:
+          Authorization: "Bearer {{.auth_token}}"
+        assertions:
+          - result.statuscode ShouldEqual 204
+
+      - type: http
+        method: POST
+        url: "{{.base_url}}/patrons/{{.sp_patron_id}}/suspension/lift"
+        headers:
+          Authorization: "Bearer {{.manager_token}}"
+          Content-Type: application/json
+        body: '{"reason":"erased patron"}'
+        assertions:
+          - result.statuscode ShouldEqual 410
+
+  - name: encryption_canary_check_db_broker_logs_and_no_poison
+    steps:
+      - type: exec
+        script: |
+          set -eu
+          COMPOSE_FILE="${COMPOSE_FILE:-infra/compose.yaml}"
+          if [ ! -f "$COMPOSE_FILE" ]; then
+            COMPOSE_FILE="../../../infra/compose.yaml"
+          fi
+          POISON_COUNT=$(docker compose -p iter12-library-loans -f "$COMPOSE_FILE" exec -T postgres psql -U library -d library_loans -At -c "SELECT COUNT(*) FROM infrastructure.poison_messages;")
+          if [ "$POISON_COUNT" != "0" ]; then
+            echo "EXPECTED 0 POISON MESSAGES, GOT $POISON_COUNT" >&2
+            docker compose -p iter12-library-loans -f "$COMPOSE_FILE" exec -T postgres psql -U library -d library_loans -c "SELECT id, source_topic, reason FROM infrastructure.poison_messages;" >&2
+            exit 1
+          fi
+          DUMP=$(docker compose -p iter12-library-loans -f "$COMPOSE_FILE" exec -T postgres psql -U library -d library_loans -At -c "
+            SELECT COALESCE(email_ciphertext,'') || ' ' || COALESCE(phone_ciphertext,'') || ' ' || COALESCE(address_ciphertext,'') || ' ' || COALESCE(email_bidx,'') FROM patrons.patrons
+            UNION ALL
+            SELECT COALESCE(email_ciphertext,'') || ' ' || COALESCE(phone_ciphertext,'') || ' ' || COALESCE(address_ciphertext,'') || ' ' || COALESCE(email_bidx,'') FROM patrons.patron_directory
+            UNION ALL
+            SELECT COALESCE(encode(payload,'escape'),'') || ' ' || COALESCE(metadata::text,'') FROM infrastructure.outbox_messages
+            UNION ALL
+            SELECT COALESCE(encode(payload,'escape'),'') || ' ' || COALESCE(metadata::text,'') FROM infrastructure.poison_messages;
+          ")
+          LOGS=$(docker compose -p iter12-library-loans -f "$COMPOSE_FILE" logs server worker)
+          NATS_STRINGS=$(docker compose -p iter12-library-loans -f "$COMPOSE_FILE" exec -T nats sh -c "find /data -type f -exec strings {} + 2>/dev/null || cat /data/jetstream/*/*/*/*.blk 2>/dev/null || true")
+          for canary in "{{.canary_email}}" "{{.canary_phone}}" "{{.canary_address}}" "grace-venom@secret.test" "555-GRACE-1" "1 Navy Yard" "alan-intact@secret.test" "margaret-dmg@secret.test" "katherine-susp@secret.test" "555-KATH-1" "1 Langley Rd"; do
+            if printf '%s\n%s\n%s\n' "$DUMP" "$LOGS" "$NATS_STRINGS" | grep -iqF "$canary"; then
+              echo "CANARY LEAKED: $canary" >&2
+              exit 1
+            fi
+          done
+          echo "CANARY CHECK OK (poison_messages=0)"
+        assertions:
+          - result.code ShouldEqual 0

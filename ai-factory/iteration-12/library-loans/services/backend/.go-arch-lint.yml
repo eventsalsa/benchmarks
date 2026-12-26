@@ -1,0 +1,125 @@
+version: 3
+allow:
+  depOnAnyVendor: false
+excludeFiles:
+  - _test\.go$
+
+components:
+  shared:
+    in: internal/shared/**
+
+  patrons/domain:
+    in: internal/component/patrons/domain/**
+  patrons/public:
+    in: internal/component/patrons/public/**
+  patrons/infra:
+    in: internal/component/patrons/infra/**
+
+  catalog/domain:
+    in: internal/component/catalog/domain/**
+  catalog/public:
+    in: internal/component/catalog/public/**
+  catalog/infra:
+    in: internal/component/catalog/infra/**
+
+  lending/domain:
+    in: internal/component/lending/domain/**
+  lending/public:
+    in: internal/component/lending/public/**
+  lending/infra:
+    in: internal/component/lending/infra/**
+
+  fines/domain:
+    in: internal/component/fines/domain/**
+  fines/public:
+    in: internal/component/fines/public/**
+  fines/infra:
+    in: internal/component/fines/infra/**
+
+  audit/domain:
+    in: internal/component/audit/domain/**
+  audit/public:
+    in: internal/component/audit/public/**
+  audit/infra:
+    in: internal/component/audit/infra/**
+
+  delivery:
+    in: internal/delivery/**
+  bootstrap:
+    in: internal/bootstrap/**
+  migrations:
+    in: migrations/**
+  entrypoints:
+    in: cmd/**
+
+deps:
+  patrons/domain:
+    mayDependOn: [patrons/domain]
+  patrons/public:
+    anyVendorDeps: true
+  patrons/infra:
+    mayDependOn: [patrons/infra, patrons/domain, patrons/public, fines/public]
+    anyVendorDeps: true
+
+  catalog/domain:
+    mayDependOn: [catalog/domain]
+  catalog/public:
+    anyVendorDeps: true
+  catalog/infra:
+    mayDependOn: [catalog/infra, catalog/domain, catalog/public, lending/public]
+    anyVendorDeps: true
+
+  lending/domain:
+    mayDependOn: [lending/domain]
+  lending/public:
+    anyVendorDeps: true
+  lending/infra:
+    mayDependOn: [lending/infra, lending/domain, lending/public]
+    anyVendorDeps: true
+
+  fines/domain:
+    mayDependOn: [fines/domain]
+  fines/public:
+    anyVendorDeps: true
+  fines/infra:
+    mayDependOn: [fines/infra, fines/domain, fines/public, lending/public]
+    anyVendorDeps: true
+
+  audit/domain:
+    mayDependOn: [audit/domain]
+  audit/public:
+    anyVendorDeps: true
+  audit/infra:
+    mayDependOn: [audit/infra, audit/domain, audit/public, lending/public]
+    anyVendorDeps: true
+
+  delivery:
+    mayDependOn: [delivery, patrons/public, catalog/public, lending/public, fines/public, audit/public]
+    anyVendorDeps: true
+
+  bootstrap:
+    mayDependOn:
+      - migrations
+      - patrons/domain
+      - patrons/public
+      - patrons/infra
+      - catalog/domain
+      - catalog/public
+      - catalog/infra
+      - lending/domain
+      - lending/public
+      - lending/infra
+      - fines/domain
+      - fines/public
+      - fines/infra
+      - audit/domain
+      - audit/public
+      - audit/infra
+    anyVendorDeps: true
+
+  migrations:
+    anyVendorDeps: true
+
+  entrypoints:
+    mayDependOn: [bootstrap, delivery, patrons/public, catalog/public, lending/public, fines/public, audit/public]
+    anyVendorDeps: true

@@ -1,0 +1,33 @@
+context audit {
+  aggregate AuditEntry
+
+  projection audit_records {
+    delivery inline
+    on ReturnAuditRecorded
+  }
+
+  event ReturnAuditRecorded v1 {
+    aggregate AuditEntry
+    fields {
+      entry_id: uuid
+      loan_id: uuid
+      patron_id: uuid
+      copy_id: uuid
+      returned_at: timestamp
+      damaged: bool
+      overdue_days: int64
+    }
+  }
+
+  command RecordReturnAudit {
+    aggregate AuditEntry
+    rejects "invalid audit payload"
+    emits ReturnAuditRecorded
+  }
+
+  policy ReturnAuditPolicy {
+    on contract lending.integration.copy_returned.v1 via "CopyReturned Inbound ACL" {
+      dispatches RecordReturnAudit
+    }
+  }
+}

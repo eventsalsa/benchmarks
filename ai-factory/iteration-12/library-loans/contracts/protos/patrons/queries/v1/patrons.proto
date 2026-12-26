@@ -1,0 +1,29 @@
+syntax = "proto3";
+
+package patrons.queries.v1;
+
+option go_package = "github.com/example/library-loans/services/backend/internal/component/patrons/public/queries/v1;patronsqueriesv1";
+
+import "google/protobuf/timestamp.proto";
+
+message GetPatron {
+  string patron_id = 1;
+}
+
+message GetPatronByEmail {
+  string email = 1;
+}
+
+message PatronView {
+  string patron_id = 1;
+  string full_name = 2;
+  string email = 3;
+  string phone = 4;
+  string address = 5;
+  bool erased = 6;
+  google.protobuf.Timestamp registered_at = 7;
+  google.protobuf.Timestamp erased_at = 8;
+  bool suspended = 9;
+  string suspension_reason = 10;
+  int64 unpaid_cents = 11;
+}

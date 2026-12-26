@@ -1,0 +1,620 @@
+openapi: 3.0.3
+info:
+  title: Library Loans API
+  version: 1.0.0
+security:
+  - bearerAuth: []
+paths:
+  /healthz:
+    get:
+      operationId: getHealth
+      security: []
+      responses:
+        "200":
+          description: Service is healthy
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthResponse"
+  /patrons:
+    post:
+      operationId: registerPatron
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RegisterPatronRequest"
+      responses:
+        "201":
+          description: Patron registered
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PatronResponse"
+        default:
+          $ref: "#/components/responses/ErrorResponse"
+    get:
+      operationId: getPatronByEmail
+      parameters:
+        - name: email
+          in: query
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Patron found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PatronResponse"
+        default:
+          $ref: "#/components/responses/ErrorResponse"
+  /patrons/{patronId}:
+    get:
+      operationId: getPatron
+      parameters:
+        - $ref: "#/components/parameters/PatronID"
+      responses:
+        "200":
+          description: Patron details
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PatronResponse"
+        default:
+          $ref: "#/components/responses/ErrorResponse"
+    delete:
+      operationId: erasePatron
+      parameters:
+        - $ref: "#/components/parameters/PatronID"
+      responses:
+        "204":
+          description: Patron erased
+        default:
+          $ref: "#/components/responses/ErrorResponse"
+  /patrons/{patronId}/contact:
+    put:
+      operationId: updatePatronContact
+      parameters:
+        - $ref: "#/components/parameters/PatronID"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdatePatronContactRequest"
+      responses:
+        "200":
+          description: Contact updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PatronResponse"
+        default:
+          $ref: "#/components/responses/ErrorResponse"
+  /patrons/{patronId}/suspension/lift:
+    post:
+      operationId: liftPatronSuspension
+      parameters:
+        - $ref: "#/components/parameters/PatronID"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LiftPatronSuspensionRequest"
+      responses:
+        "200":
+          description: Patron suspension lifted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PatronResponse"
+        default:
+          $ref: "#/components/responses/ErrorResponse"
+  /patrons/{patronId}/loans:
+    get:
+      operationId: listPatronLoans
+      parameters:
+        - $ref: "#/components/parameters/PatronID"
+      responses:
+        "200":
+          description: Loans for patron
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/LoanResponse"
+        default:
+          $ref: "#/components/responses/ErrorResponse"
+  /patrons/{patronId}/fines:
+    get:
+      operationId: listPatronFines
+      parameters:
+        - $ref: "#/components/parameters/PatronID"
+      responses:
+        "200":
+          description: Fines for patron
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/FineResponse"
+        default:
+          $ref: "#/components/responses/ErrorResponse"
+  /books:
+    post:
+      operationId: addBook
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AddBookRequest"
+      responses:
+        "201":
+          description: Book added
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BookResponse"
+        default:
+          $ref: "#/components/responses/ErrorResponse"
+    get:
+      operationId: listBooks
+      responses:
+        "200":
+          description: Books list
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/BookResponse"
+        default:
+          $ref: "#/components/responses/ErrorResponse"
+  /books/{bookId}:
+    get:
+      operationId: getBook
+      parameters:
+        - $ref: "#/components/parameters/BookID"
+      responses:
+        "200":
+          description: Book details
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BookResponse"
+        default:
+          $ref: "#/components/responses/ErrorResponse"
+  /books/{bookId}/copies:
+    post:
+      operationId: addCopy
+      parameters:
+        - $ref: "#/components/parameters/BookID"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AddCopyRequest"
+      responses:
+        "201":
+          description: Copy added
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CopyResponse"
+        default:
+          $ref: "#/components/responses/ErrorResponse"
+    get:
+      operationId: listCopies
+      parameters:
+        - $ref: "#/components/parameters/BookID"
+      responses:
+        "200":
+          description: Copies list
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/CopyResponse"
+        default:
+          $ref: "#/components/responses/ErrorResponse"
+  /copies/{copyId}:
+    get:
+      operationId: getCopy
+      parameters:
+        - $ref: "#/components/parameters/CopyID"
+      responses:
+        "200":
+          description: Copy details
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CopyResponse"
+        default:
+          $ref: "#/components/responses/ErrorResponse"
+  /copies/{copyId}/release:
+    post:
+      operationId: releaseCopyFromQuarantine
+      parameters:
+        - $ref: "#/components/parameters/CopyID"
+      responses:
+        "200":
+          description: Copy released from quarantine
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CopyResponse"
+        default:
+          $ref: "#/components/responses/ErrorResponse"
+  /copies/{copyId}/retire:
+    post:
+      operationId: retireCopy
+      parameters:
+        - $ref: "#/components/parameters/CopyID"
+      responses:
+        "200":
+          description: Copy retired
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CopyResponse"
+        default:
+          $ref: "#/components/responses/ErrorResponse"
+  /loans:
+    post:
+      operationId: checkoutCopy
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CheckoutCopyRequest"
+      responses:
+        "201":
+          description: Copy checked out
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LoanResponse"
+        default:
+          $ref: "#/components/responses/ErrorResponse"
+  /loans/{loanId}:
+    get:
+      operationId: getLoan
+      parameters:
+        - $ref: "#/components/parameters/LoanID"
+      responses:
+        "200":
+          description: Loan details
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LoanResponse"
+        default:
+          $ref: "#/components/responses/ErrorResponse"
+  /loans/{loanId}/return:
+    post:
+      operationId: returnCopy
+      parameters:
+        - $ref: "#/components/parameters/LoanID"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ReturnCopyRequest"
+      responses:
+        "200":
+          description: Copy returned
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LoanResponse"
+        default:
+          $ref: "#/components/responses/ErrorResponse"
+  /fines/{fineId}:
+    get:
+      operationId: getFine
+      parameters:
+        - $ref: "#/components/parameters/FineID"
+      responses:
+        "200":
+          description: Fine details
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FineResponse"
+        default:
+          $ref: "#/components/responses/ErrorResponse"
+  /fines/{fineId}/pay:
+    post:
+      operationId: payFine
+      parameters:
+        - $ref: "#/components/parameters/FineID"
+      responses:
+        "200":
+          description: Fine paid
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FineResponse"
+        default:
+          $ref: "#/components/responses/ErrorResponse"
+  /audit:
+    get:
+      operationId: listAuditRecords
+      parameters:
+        - name: loan_id
+          in: query
+          required: false
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Audit records
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/AuditRecordResponse"
+        default:
+          $ref: "#/components/responses/ErrorResponse"
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+  parameters:
+    PatronID:
+      name: patronId
+      in: path
+      required: true
+      schema:
+        type: string
+    BookID:
+      name: bookId
+      in: path
+      required: true
+      schema:
+        type: string
+    CopyID:
+      name: copyId
+      in: path
+      required: true
+      schema:
+        type: string
+    LoanID:
+      name: loanId
+      in: path
+      required: true
+      schema:
+        type: string
+    FineID:
+      name: fineId
+      in: path
+      required: true
+      schema:
+        type: string
+  responses:
+    ErrorResponse:
+      description: Error response
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+  schemas:
+    HealthResponse:
+      type: object
+      required: [status]
+      properties:
+        status:
+          type: string
+    ErrorResponse:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: string
+    RegisterPatronRequest:
+      type: object
+      required: [full_name, email, phone, address]
+      properties:
+        full_name:
+          type: string
+        email:
+          type: string
+        phone:
+          type: string
+        address:
+          type: string
+    UpdatePatronContactRequest:
+      type: object
+      required: [email, phone, address]
+      properties:
+        email:
+          type: string
+        phone:
+          type: string
+        address:
+          type: string
+    PatronResponse:
+      type: object
+      required: [patron_id, full_name, email, phone, address, erased, registered_at, suspended, suspension_reason, unpaid_cents]
+      properties:
+        patron_id:
+          type: string
+        full_name:
+          type: string
+        email:
+          type: string
+        phone:
+          type: string
+        address:
+          type: string
+        erased:
+          type: boolean
+        registered_at:
+          type: string
+          format: date-time
+        erased_at:
+          type: string
+          format: date-time
+          nullable: true
+        suspended:
+          type: boolean
+        suspension_reason:
+          type: string
+        unpaid_cents:
+          type: integer
+          format: int64
+    LiftPatronSuspensionRequest:
+      type: object
+      required: [reason]
+      properties:
+        reason:
+          type: string
+    AddBookRequest:
+      type: object
+      required: [isbn, title, author]
+      properties:
+        isbn:
+          type: string
+        title:
+          type: string
+        author:
+          type: string
+    BookResponse:
+      type: object
+      required: [book_id, isbn, title, author]
+      properties:
+        book_id:
+          type: string
+        isbn:
+          type: string
+        title:
+          type: string
+        author:
+          type: string
+    AddCopyRequest:
+      type: object
+      required: [barcode]
+      properties:
+        barcode:
+          type: string
+    CopyResponse:
+      type: object
+      required: [copy_id, book_id, barcode, status, quarantine_reason]
+      properties:
+        copy_id:
+          type: string
+        book_id:
+          type: string
+        barcode:
+          type: string
+        status:
+          type: string
+        quarantine_reason:
+          type: string
+    CheckoutCopyRequest:
+      type: object
+      required: [patron_id, copy_id]
+      properties:
+        patron_id:
+          type: string
+        copy_id:
+          type: string
+        due_at:
+          type: string
+          format: date-time
+    ReturnCopyRequest:
+      type: object
+      properties:
+        damaged:
+          type: boolean
+        returned_at:
+          type: string
+          format: date-time
+    LoanResponse:
+      type: object
+      required: [loan_id, patron_id, copy_id, status, checked_out_at, due_at, damaged, overdue_days]
+      properties:
+        loan_id:
+          type: string
+        patron_id:
+          type: string
+        copy_id:
+          type: string
+        status:
+          type: string
+        checked_out_at:
+          type: string
+          format: date-time
+        due_at:
+          type: string
+          format: date-time
+        returned_at:
+          type: string
+          format: date-time
+          nullable: true
+        damaged:
+          type: boolean
+        overdue_days:
+          type: integer
+          format: int64
+    FineResponse:
+      type: object
+      required: [fine_id, loan_id, patron_id, overdue_days, amount_cents, status, assessed_at]
+      properties:
+        fine_id:
+          type: string
+        loan_id:
+          type: string
+        patron_id:
+          type: string
+        overdue_days:
+          type: integer
+          format: int64
+        amount_cents:
+          type: integer
+          format: int64
+        status:
+          type: string
+        assessed_at:
+          type: string
+          format: date-time
+        paid_at:
+          type: string
+          format: date-time
+          nullable: true
+    AuditRecordResponse:
+      type: object
+      required: [entry_id, loan_id, patron_id, copy_id, returned_at, damaged, overdue_days, recorded_at]
+      properties:
+        entry_id:
+          type: string
+        loan_id:
+          type: string
+        patron_id:
+          type: string
+        copy_id:
+          type: string
+        returned_at:
+          type: string
+          format: date-time
+        damaged:
+          type: boolean
+        overdue_days:
+          type: integer
+          format: int64
+        recorded_at:
+          type: string
+          format: date-time

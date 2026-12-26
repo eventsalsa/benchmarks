@@ -1,0 +1,42 @@
+syntax = "proto3";
+
+package catalog.queries.v1;
+
+option go_package = "github.com/example/library-loans/services/backend/internal/component/catalog/public/queries/v1;catalogqueriesv1";
+
+message GetBook {
+  string book_id = 1;
+}
+
+message ListBooks {}
+
+message BookView {
+  string book_id = 1;
+  string isbn = 2;
+  string title = 3;
+  string author = 4;
+}
+
+message BookList {
+  repeated BookView books = 1;
+}
+
+message GetCopy {
+  string copy_id = 1;
+}
+
+message ListCopies {
+  string book_id = 1;
+}
+
+message CopyView {
+  string copy_id = 1;
+  string book_id = 2;
+  string barcode = 3;
+  string status = 4;
+  string quarantine_reason = 5;
+}
+
+message CopyList {
+  repeated CopyView copies = 1;
+}

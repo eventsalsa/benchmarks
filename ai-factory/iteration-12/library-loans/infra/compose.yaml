@@ -1,0 +1,82 @@
+name: iter12-library-loans
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-library}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-library}
+      POSTGRES_DB: ${POSTGRES_DB:-library_loans}
+    ports:
+      - "${POSTGRES_PORT:-18600}:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER:-library} -d $${POSTGRES_DB:-library_loans}"]
+      interval: 2s
+      timeout: 3s
+      retries: 15
+
+  nats:
+    image: nats:2.11-alpine
+    command: ["-js", "-m", "8222", "-sd", "/data"]
+    ports:
+      - "${NATS_PORT:-18602}:4222"
+      - "${NATS_MONITOR_PORT:-18603}:8222"
+    volumes:
+      - nats_data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8222/healthz >/dev/null 2>&1 || exit 1"]
+      interval: 2s
+      timeout: 3s
+      retries: 15
+
+  server:
+    profiles: ["app"]
+    build:
+      context: ../services/backend
+      dockerfile: ../../infra/Dockerfile
+      target: server
+    environment:
+      HTTP_ADDR: ":8080"
+      DATABASE_URL: "postgres://${POSTGRES_USER:-library}:${POSTGRES_PASSWORD:-library}@postgres:5432/${POSTGRES_DB:-library_loans}?sslmode=disable"
+      NATS_URL: "nats://nats:4222"
+      API_AUTH_TOKEN: "${API_AUTH_TOKEN:-dev-library-token-iter12}"
+      MANAGER_AUTH_TOKEN: "${MANAGER_AUTH_TOKEN:-dev-manager-token-iter12}"
+      ENCRYPTION_MASTER_KEY: "${ENCRYPTION_MASTER_KEY:-MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=}"
+      BLIND_INDEX_HMAC_KEY: "${BLIND_INDEX_HMAC_KEY:-ZmVkY2JhOTg3NjU0MzIxMGZlZGNiYTk4NzY1NDMyMTA=}"
+    ports:
+      - "${HTTP_PORT:-18601}:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      nats:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8080/healthz >/dev/null 2>&1 || exit 1"]
+      interval: 2s
+      timeout: 3s
+      retries: 15
+
+  worker:
+    profiles: ["app"]
+    build:
+      context: ../services/backend
+      dockerfile: ../../infra/Dockerfile
+      target: worker
+    environment:
+      DATABASE_URL: "postgres://${POSTGRES_USER:-library}:${POSTGRES_PASSWORD:-library}@postgres:5432/${POSTGRES_DB:-library_loans}?sslmode=disable"
+      NATS_URL: "nats://nats:4222"
+      API_AUTH_TOKEN: "${API_AUTH_TOKEN:-dev-library-token-iter12}"
+      MANAGER_AUTH_TOKEN: "${MANAGER_AUTH_TOKEN:-dev-manager-token-iter12}"
+      ENCRYPTION_MASTER_KEY: "${ENCRYPTION_MASTER_KEY:-MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=}"
+      BLIND_INDEX_HMAC_KEY: "${BLIND_INDEX_HMAC_KEY:-ZmVkY2JhOTg3NjU0MzIxMGZlZGNiYTk4NzY1NDMyMTA=}"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      nats:
+        condition: service_healthy
+
+volumes:
+  postgres_data:
+  nats_data:

@@ -1,0 +1,136 @@
+context catalog {
+  aggregate Book
+
+  aggregate Copy
+
+  projection catalog_inventory {
+    delivery inline
+    on BookAdded, CopyAdded, CopyCheckedOut, CopyRestocked, CopyQuarantined, CopyRetired
+  }
+
+  event BookAdded v1 {
+    aggregate Book
+    fields {
+      book_id: uuid
+      isbn: string
+      title: string
+      author: string
+    }
+  }
+
+  event CopyAdded v1 {
+    aggregate Copy
+    fields {
+      copy_id: uuid
+      book_id: uuid
+      barcode: string
+    }
+  }
+
+  event CopyCheckedOut v1 {
+    aggregate Copy
+    fields {
+      copy_id: uuid
+    }
+  }
+
+  event CopyRestocked v1 {
+    aggregate Copy
+    fields {
+      copy_id: uuid
+    }
+  }
+
+  event CopyQuarantined v1 {
+    aggregate Copy
+    fields {
+      copy_id: uuid
+      reason: string
+    }
+  }
+
+  event CopyRetired v1 {
+    aggregate Copy
+    fields {
+      copy_id: uuid
+    }
+  }
+
+  command AddBook {
+    aggregate Book
+    rejects "invalid book metadata", "isbn already exists"
+    emits BookAdded
+  }
+
+  command AddCopy {
+    aggregate Copy
+    rejects "book not found", "barcode already exists"
+    emits CopyAdded
+  }
+
+  command MarkCopyCheckedOut {
+    aggregate Copy
+    rejects "copy not found", "copy unavailable"
+    emits CopyCheckedOut
+  }
+
+  command RestockCopy {
+    aggregate Copy
+    rejects "copy not found"
+    emits CopyRestocked
+  }
+
+  command QuarantineCopy {
+    aggregate Copy
+    rejects "copy not found"
+    emits CopyQuarantined
+  }
+
+  command ReleaseCopyFromQuarantine {
+    aggregate Copy
+    rejects "copy not found", "copy not quarantined"
+    emits CopyRestocked
+  }
+
+  command RetireCopy {
+    aggregate Copy
+    rejects "copy not found", "copy checked out"
+    emits CopyRetired
+  }
+
+  actor Librarian {
+    dispatches AddBook, AddCopy, ReleaseCopyFromQuarantine, RetireCopy
+  }
+
+  policy CopyCheckoutPolicy {
+    on contract lending.integration.copy_checked_out.v1 via "CopyCheckedOut Inbound ACL" {
+      dispatches MarkCopyCheckedOut
+    }
+  }
+
+  policy CopyReturnDispositionPolicy {
+    on contract lending.integration.copy_returned.v1 via "CopyReturned Inbound ACL" when "returned intact" {
+      dispatches RestockCopy
+    }
+    on contract lending.integration.copy_returned.v1 via "CopyReturned Inbound ACL" when "returned damaged" {
+      dispatches QuarantineCopy
+    }
+  }
+}
+
+scenario "add-book-and-copy" {
+  step catalog.AddBook by Librarian
+  step catalog.AddCopy by Librarian
+}
+
+scenario "add-book-duplicate-isbn-rejected" {
+  step catalog.AddBook by Librarian -> rejected
+}
+
+scenario "release-quarantined-copy" {
+  step catalog.ReleaseCopyFromQuarantine by Librarian
+}
+
+scenario "retire-copy" {
+  step catalog.RetireCopy by Librarian
+}

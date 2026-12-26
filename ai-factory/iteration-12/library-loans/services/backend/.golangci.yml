@@ -1,0 +1,13 @@
+version: "2"
+
+linters:
+  default: standard
+  settings:
+    govet:
+      enable-all: false
+  exclusions:
+    generated: lax
+
+formatters:
+  enable:
+    - gofmt

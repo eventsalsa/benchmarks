@@ -1,0 +1,16 @@
+syntax = "proto3";
+
+package fines.events.v1;
+
+option go_package = "github.com/example/library-loans/services/backend/internal/component/fines/public/events/v1;fineseventsv1";
+
+import "google/protobuf/timestamp.proto";
+
+message LateFeeAssessed {
+  string fine_id = 1;
+  string loan_id = 2;
+  string patron_id = 3;
+  int64 overdue_days = 4;
+  int64 amount_cents = 5;
+  google.protobuf.Timestamp occurred_at = 6;
+}

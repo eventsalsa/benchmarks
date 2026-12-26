@@ -1,0 +1,17 @@
+syntax = "proto3";
+
+package patrons.events.v1;
+
+option go_package = "github.com/example/library-loans/services/backend/internal/component/patrons/public/events/v1;patronseventsv1";
+
+import "google/protobuf/timestamp.proto";
+
+message PatronRegistered {
+  string patron_id = 1;
+  google.protobuf.Timestamp occurred_at = 2;
+}
+
+message PatronErased {
+  string patron_id = 1;
+  google.protobuf.Timestamp occurred_at = 2;
+}
