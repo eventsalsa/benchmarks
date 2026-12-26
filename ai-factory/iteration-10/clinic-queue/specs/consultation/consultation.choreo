@@ -1,0 +1,85 @@
+context consultation {
+  aggregate Consultation {
+    snapshot every 5
+  }
+
+  projection consultation_records {
+    delivery inline
+    on ConsultationOpened, ConsultationRecorded, ConsultationDataErased
+  }
+
+  contract consultation.integration.consultation_recorded.v1
+
+  event ConsultationOpened v1 {
+    aggregate Consultation
+    fields {
+      consultation_id: uuid
+      entry_id: uuid
+      patient_id: uuid
+      room: string
+      triage_reason: string @encrypt(erasable, by: patient_id)
+      opened_at: time
+    }
+  }
+
+  event ConsultationRecorded v1 {
+    aggregate Consultation
+    fields {
+      consultation_id: uuid
+      entry_id: uuid
+      patient_id: uuid
+      clinician_id: string
+      clinical_notes: string @encrypt(erasable, by: patient_id)
+      diagnosis_summary: string @encrypt(erasable, by: patient_id)
+      recorded_at: time
+    }
+  }
+
+  event ConsultationDataErased v1 {
+    aggregate Consultation
+    fields {
+      consultation_id: uuid
+      patient_id: uuid
+      reason: string
+      erased_at: time
+    }
+  }
+
+  command OpenConsultation {
+    aggregate Consultation
+    rejects "invalid consultation", "patient erased", "consultation already opened"
+    emits ConsultationOpened
+  }
+
+  command RecordConsultation {
+    aggregate Consultation
+    rejects "consultation not found", "patient erased", "already recorded", "invalid notes"
+    emits ConsultationRecorded
+  }
+
+  command EraseConsultationData {
+    aggregate Consultation
+    rejects "consultation not found"
+    emits ConsultationDataErased
+  }
+
+  actor Clinician {
+    dispatches RecordConsultation
+  }
+
+  policy PatientCalledPolicy {
+    on contract reception.integration.patient_called.v1 via "PatientCalled Inbound ACL" {
+      dispatches OpenConsultation
+    }
+  }
+
+  policy PatientErasedPolicy {
+    on contract reception.integration.patient_erased.v1 via "PatientErased Inbound ACL" {
+      dispatches EraseConsultationData
+    }
+  }
+
+  on ConsultationRecorded {
+    publishes consultation.integration.consultation_recorded.v1 via "ConsultationRecorded Outbound ACL"
+  }
+}

@@ -1,0 +1,42 @@
+syntax = "proto3";
+
+package reception.v1;
+
+import "google/protobuf/timestamp.proto";
+
+option go_package = "github.com/clinic-queue/backend/internal/component/reception/public/events;events";
+
+// SealedPayload holds a self-contained stateless envelope-encrypted payload.
+// Receivers validate algorithm against an allowlist and recompute AAD from
+// canonical outer metadata before calling envelope.Open.
+message SealedPayload {
+  string algorithm = 1;
+  string kek_id = 2;
+  bytes wrapped_dek = 3;
+  bytes ciphertext = 4;
+}
+
+// PatientCalledV1 is published on topic reception.integration.patient_called.v1.
+// Routing fields remain readable while sensitive triage data is sealed in transit.
+message PatientCalledV1 {
+  string event_id = 1;
+  string entry_id = 2;
+  string patient_id = 3;
+  string room = 4;
+  SealedPayload sensitive_data = 5;
+  google.protobuf.Timestamp called_at = 6;
+}
+
+// PatientCalledSensitiveV1 is the JSON-encoded plaintext inside PatientCalledV1.sensitive_data.
+message PatientCalledSensitiveV1 {
+  string triage_reason = 1;
+}
+
+// PatientErasedV1 is published on topic reception.integration.patient_erased.v1.
+// Contains no PII.
+message PatientErasedV1 {
+  string event_id = 1;
+  string patient_id = 2;
+  string reason = 3;
+  google.protobuf.Timestamp erased_at = 4;
+}

@@ -1,0 +1,55 @@
+name: iter10-clinic-queue
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: clinic
+      POSTGRES_USER: clinic
+      POSTGRES_PASSWORD: clinic_e2e_password
+    ports:
+      - "127.0.0.1:18132:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U clinic -d clinic"]
+      interval: 2s
+      timeout: 3s
+      retries: 15
+
+  nats:
+    image: nats:2.11-alpine
+    command: ["-js", "-sd", "/data", "-m", "8222"]
+    ports:
+      - "127.0.0.1:18122:4222"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8222/healthz | grep -q ok"]
+      interval: 2s
+      timeout: 3s
+      retries: 15
+
+  clinic-backend:
+    build:
+      context: ../services/backend
+      dockerfile: Dockerfile
+    depends_on:
+      postgres:
+        condition: service_healthy
+      nats:
+        condition: service_healthy
+    environment:
+      HTTP_ADDR: ":8080"
+      DATABASE_URL: "postgres://clinic:clinic_e2e_password@postgres:5432/clinic?sslmode=disable"
+      NATS_URL: "nats://nats:4222"
+      CLINIC_RECEPTION_KEK: "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY="
+      CLINIC_CONSULTATION_KEK: "ZmVkY2JhOTg3NjU0MzIxMGZlZGNiYTk4NzY1NDMyMTA="
+      CLINIC_TRANSIT_KEK: "YWJjZGVmMDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODk="
+      CLINIC_HMAC_KEY: "aG1hY19rZXlfMzJfYnl0ZXNfbG9uZ19mb3JfZTJlXzE="
+      CLINIC_RECEPTION_STAFF_TOKEN: "e2e-reception-token"
+      CLINIC_PRIVACY_OFFICER_TOKEN: "e2e-privacy-token"
+      CLINIC_CLINICIAN_TOKEN: "e2e-clinician-token"
+    ports:
+      - "127.0.0.1:18180:8080"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8080/healthz | grep -q ok"]
+      interval: 2s
+      timeout: 3s
+      retries: 20

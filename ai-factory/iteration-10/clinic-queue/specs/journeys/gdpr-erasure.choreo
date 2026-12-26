@@ -1,0 +1,7 @@
+scenario "gdpr-patient-erasure-across-contexts" {
+  step reception.RegisterPatient by ReceptionStaff
+  step reception.CheckInPatient by ReceptionStaff
+  step reception.CallPatient by ReceptionStaff
+  step consultation.RecordConsultation by Clinician
+  step reception.ErasePatient by PrivacyOfficer
+}

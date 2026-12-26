@@ -1,0 +1,18 @@
+syntax = "proto3";
+
+package consultation.v1;
+
+import "google/protobuf/timestamp.proto";
+
+option go_package = "github.com/clinic-queue/backend/internal/component/consultation/public/events;events";
+
+// ConsultationRecordedV1 is published on topic consultation.integration.consultation_recorded.v1.
+// Contains no clinical notes or patient PII.
+message ConsultationRecordedV1 {
+  string event_id = 1;
+  string consultation_id = 2;
+  string entry_id = 3;
+  string patient_id = 4;
+  string clinician_id = 5;
+  google.protobuf.Timestamp recorded_at = 6;
+}
