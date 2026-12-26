@@ -1,0 +1,350 @@
+name: Treasury Transfer & Settlement E2E API Suite
+vars:
+  base_url: "http://localhost:18280"
+  stub_url: "http://localhost:18290"
+  operator_token: "e2e-operator-token"
+  controller_token: "e2e-controller-token"
+  compliance_token: "e2e-compliance-token"
+  auditor_token: "e2e-auditor-token"
+  webhook_secret: "e2e-webhook-secret"
+  transfer_id: "11111111-1111-4111-8111-111111111111"
+  hv_transfer_id: "33333333-3333-4333-8333-333333333333"
+  customer_id: "22222222-2222-4222-8222-222222222222"
+  source_account: "acct-treasury-e2e"
+  dest_account: "acct-vendor-e2e"
+  hv_dest_account: "acct-hv-vendor-e2e"
+  account_number: "5555-6666-7777"
+
+testcases:
+  - name: Health and readiness
+    steps:
+      - type: http
+        method: GET
+        url: "{{.base_url}}/readyz"
+        assertions:
+          - result.statuscode ShouldEqual 200
+          - result.bodyjson.status ShouldEqual ready
+
+  - name: Unauthenticated request returns 401
+    steps:
+      - type: http
+        method: GET
+        url: "{{.base_url}}/api/v1/transfers"
+        assertions:
+          - result.statuscode ShouldEqual 401
+
+  - name: Initiate transfer and wait for provider submission
+    steps:
+      - type: http
+        method: POST
+        url: "{{.base_url}}/api/v1/transfers"
+        headers:
+          Authorization: "Bearer {{.operator_token}}"
+          Content-Type: "application/json"
+        body: |
+          {
+            "transfer_id": "{{.transfer_id}}",
+            "customer_id": "{{.customer_id}}",
+            "source_account_id": "{{.source_account}}",
+            "destination_account_id": "{{.dest_account}}",
+            "amount_minor": 75000,
+            "currency": "USD",
+            "beneficiary_name": "E2E Beneficiary Ltd",
+            "beneficiary_account_number": "{{.account_number}}",
+            "beneficiary_routing_number": "021000021",
+            "idempotency_key": "e2e-idem-001"
+          }
+        assertions:
+          - result.statuscode ShouldEqual 202
+          - result.bodyjson.transfer_id ShouldEqual "{{.transfer_id}}"
+
+      - type: http
+        method: GET
+        url: "{{.base_url}}/api/v1/transfers/{{.transfer_id}}"
+        headers:
+          Authorization: "Bearer {{.auditor_token}}"
+        retry: 15
+        delay: 1
+        assertions:
+          - result.statuscode ShouldEqual 200
+          - result.bodyjson.status ShouldEqual submitted
+          - result.bodyjson.beneficiary_account_number ShouldEqual "{{.account_number}}"
+
+  - name: Blind-index lookup finds transfer
+    steps:
+      - type: http
+        method: GET
+        url: "{{.base_url}}/api/v1/transfers?account_number=555566667777"
+        headers:
+          Authorization: "Bearer {{.auditor_token}}"
+        assertions:
+          - result.statuscode ShouldEqual 200
+          - result.body ShouldContainSubstring "{{.transfer_id}}"
+
+  - name: Invalid webhook signature returns 401
+    steps:
+      - type: http
+        method: POST
+        url: "{{.base_url}}/webhooks/payment-provider"
+        headers:
+          Content-Type: "application/json"
+          X-Provider-Timestamp: "1700000000"
+          X-Provider-Signature: "sha256=deadbeef"
+        body: |
+          {"event":"transfer.settled","transfer_id":"{{.transfer_id}}","provider_reference":"prov-e2e"}
+        assertions:
+          - result.statuscode ShouldEqual 401
+
+  - name: Signed settlement webhook triggers atomic ledger posting and customer notification
+    steps:
+      - type: exec
+        script: |
+          TS=$(date +%s)
+          BODY='{"event":"transfer.settled","transfer_id":"{{.transfer_id}}","provider_reference":"prov-e2e-001"}'
+          SIG=$(printf '%s.%s' "$TS" "$BODY" | openssl dgst -sha256 -hmac "{{.webhook_secret}}" | awk '{print $2}')
+          curl -sf -X POST "{{.base_url}}/webhooks/payment-provider" \
+            -H "Content-Type: application/json" \
+            -H "X-Provider-Timestamp: $TS" \
+            -H "X-Provider-Signature: sha256=$SIG" \
+            -d "$BODY"
+        assertions:
+          - result.code ShouldEqual 0
+
+      - type: http
+        method: GET
+        url: "{{.base_url}}/api/v1/ledger/accounts/{{.dest_account}}/balances"
+        headers:
+          Authorization: "Bearer {{.auditor_token}}"
+        retry: 20
+        delay: 1
+        assertions:
+          - result.statuscode ShouldEqual 200
+          - result.bodyjson.balances.balances0.net_balance_minor ShouldEqual 75000
+
+      - type: http
+        method: GET
+        url: "{{.base_url}}/api/v1/ledger/entries?transfer_id={{.transfer_id}}"
+        headers:
+          Authorization: "Bearer {{.auditor_token}}"
+        retry: 20
+        delay: 1
+        assertions:
+          - result.statuscode ShouldEqual 200
+          - result.bodyjson.entries.entries0.status ShouldEqual posted
+
+      - type: http
+        method: GET
+        url: "{{.stub_url}}/notifications"
+        retry: 20
+        delay: 1
+        assertions:
+          - result.statuscode ShouldEqual 200
+          - result.bodyjson.notifications.notifications0.kind ShouldEqual transfer_settled
+          - result.body ShouldNotContainSubstring "{{.account_number}}"
+
+  - name: Conflicting failure webhook on settled transfer returns 409
+    steps:
+      - type: exec
+        script: |
+          TS=$(date +%s)
+          BODY='{"event":"transfer.failed","transfer_id":"{{.transfer_id}}","reason":"late failure"}'
+          SIG=$(printf '%s.%s' "$TS" "$BODY" | openssl dgst -sha256 -hmac "{{.webhook_secret}}" | awk '{print $2}')
+          CODE=$(curl -s -o /dev/null -w "%{http_code}" -X POST "{{.base_url}}/webhooks/payment-provider" \
+            -H "Content-Type: application/json" \
+            -H "X-Provider-Timestamp: $TS" \
+            -H "X-Provider-Signature: sha256=$SIG" \
+            -d "$BODY")
+          echo "$CODE"
+        assertions:
+          - result.systemout ShouldEqual "409"
+
+  - name: RBAC and compensating reversal zeroes net balances
+    steps:
+      - type: exec
+        script: |
+          curl -sf -H "Authorization: Bearer {{.auditor_token}}" \
+            "{{.base_url}}/api/v1/ledger/entries?transfer_id={{.transfer_id}}" \
+            | sed -n 's/.*"entry_id":"\([^"]*\)".*/\1/p'
+        vars:
+          entry_id:
+            from: result.systemout
+        assertions:
+          - result.code ShouldEqual 0
+
+      - type: http
+        method: POST
+        url: "{{.base_url}}/api/v1/ledger/entries/{{.entry_id}}/reverse"
+        headers:
+          Authorization: "Bearer {{.operator_token}}"
+          Content-Type: "application/json"
+        body: |
+          {"reason":"unauthorized attempt"}
+        assertions:
+          - result.statuscode ShouldEqual 403
+
+      - type: http
+        method: POST
+        url: "{{.base_url}}/api/v1/ledger/entries/{{.entry_id}}/reverse"
+        headers:
+          Authorization: "Bearer {{.controller_token}}"
+          Content-Type: "application/json"
+        body: |
+          {"reason":"e2e dispute reversal"}
+        assertions:
+          - result.statuscode ShouldEqual 200
+
+      - type: http
+        method: GET
+        url: "{{.base_url}}/api/v1/ledger/accounts/{{.dest_account}}/balances"
+        headers:
+          Authorization: "Bearer {{.auditor_token}}"
+        assertions:
+          - result.statuscode ShouldEqual 200
+          - result.bodyjson.balances.balances0.net_balance_minor ShouldEqual 0
+
+  - name: Erase beneficiary banking details on settled transfer
+    steps:
+      - type: http
+        method: DELETE
+        url: "{{.base_url}}/api/v1/transfers/{{.transfer_id}}/banking-details"
+        headers:
+          Authorization: "Bearer {{.operator_token}}"
+        assertions:
+          - result.statuscode ShouldEqual 200
+
+      - type: http
+        method: GET
+        url: "{{.base_url}}/api/v1/transfers/{{.transfer_id}}"
+        headers:
+          Authorization: "Bearer {{.auditor_token}}"
+        assertions:
+          - result.statuscode ShouldEqual 200
+          - result.bodyjson.banking_details_erased ShouldEqual true
+          - result.body ShouldNotContainSubstring "{{.account_number}}"
+
+  - name: Standard settlement does not trigger compliance review
+    steps:
+      - type: http
+        method: GET
+        url: "{{.base_url}}/api/v1/ledger/compliance-reviews?transfer_id={{.transfer_id}}"
+        headers:
+          Authorization: "Bearer {{.auditor_token}}"
+        assertions:
+          - result.statuscode ShouldEqual 200
+          - result.body ShouldContainSubstring '"reviews":[]'
+
+  - name: High-value settlement posts ledger and completes compliance review via v2 metadata
+    steps:
+      - type: http
+        method: POST
+        url: "{{.base_url}}/api/v1/transfers"
+        headers:
+          Authorization: "Bearer {{.operator_token}}"
+          Content-Type: "application/json"
+        body: |
+          {
+            "transfer_id": "{{.hv_transfer_id}}",
+            "customer_id": "{{.customer_id}}",
+            "source_account_id": "{{.source_account}}",
+            "destination_account_id": "{{.hv_dest_account}}",
+            "amount_minor": 1250000,
+            "currency": "USD",
+            "beneficiary_name": "HV Beneficiary Corp",
+            "beneficiary_account_number": "8888-9999-0000",
+            "beneficiary_routing_number": "021000021",
+            "idempotency_key": "e2e-hv-idem-001"
+          }
+        assertions:
+          - result.statuscode ShouldEqual 202
+
+      - type: http
+        method: GET
+        url: "{{.base_url}}/api/v1/transfers/{{.hv_transfer_id}}"
+        headers:
+          Authorization: "Bearer {{.auditor_token}}"
+        retry: 15
+        delay: 1
+        assertions:
+          - result.statuscode ShouldEqual 200
+          - result.bodyjson.status ShouldEqual submitted
+
+      - type: exec
+        script: |
+          TS=$(date +%s)
+          BODY='{"event":"transfer.settled","transfer_id":"{{.hv_transfer_id}}","provider_reference":"prov-hv-001","settlement_rail":"FEDWIRE","settlement_batch_id":"batch-hv-e2e"}'
+          SIG=$(printf '%s.%s' "$TS" "$BODY" | openssl dgst -sha256 -hmac "{{.webhook_secret}}" | awk '{print $2}')
+          curl -sf -X POST "{{.base_url}}/webhooks/payment-provider" \
+            -H "Content-Type: application/json" \
+            -H "X-Provider-Timestamp: $TS" \
+            -H "X-Provider-Signature: sha256=$SIG" \
+            -d "$BODY"
+        assertions:
+          - result.code ShouldEqual 0
+
+      - type: http
+        method: GET
+        url: "{{.base_url}}/api/v1/ledger/accounts/{{.hv_dest_account}}/balances"
+        headers:
+          Authorization: "Bearer {{.auditor_token}}"
+        retry: 20
+        delay: 1
+        assertions:
+          - result.statuscode ShouldEqual 200
+          - result.bodyjson.balances.balances0.net_balance_minor ShouldEqual 1250000
+
+      - type: http
+        method: GET
+        url: "{{.base_url}}/api/v1/ledger/compliance-reviews?transfer_id={{.hv_transfer_id}}"
+        headers:
+          Authorization: "Bearer {{.auditor_token}}"
+        retry: 20
+        delay: 1
+        assertions:
+          - result.statuscode ShouldEqual 200
+          - result.bodyjson.reviews.reviews0.status ShouldEqual pending
+          - result.bodyjson.reviews.reviews0.settlement_rail ShouldEqual FEDWIRE
+          - result.bodyjson.reviews.reviews0.settlement_batch_id ShouldEqual batch-hv-e2e
+
+      - type: exec
+        script: |
+          curl -sf -H "Authorization: Bearer {{.auditor_token}}" \
+            "{{.base_url}}/api/v1/ledger/compliance-reviews?transfer_id={{.hv_transfer_id}}" \
+            | sed -n 's/.*"entry_id":"\([^"]*\)".*/\1/p'
+        vars:
+          hv_entry_id:
+            from: result.systemout
+        assertions:
+          - result.code ShouldEqual 0
+
+      - type: http
+        method: POST
+        url: "{{.base_url}}/api/v1/ledger/entries/{{.hv_entry_id}}/compliance-review/complete"
+        headers:
+          Authorization: "Bearer {{.operator_token}}"
+          Content-Type: "application/json"
+        body: |
+          {"decision":"approved","notes":"operator should be denied"}
+        assertions:
+          - result.statuscode ShouldEqual 403
+
+      - type: http
+        method: POST
+        url: "{{.base_url}}/api/v1/ledger/entries/{{.hv_entry_id}}/compliance-review/complete"
+        headers:
+          Authorization: "Bearer {{.compliance_token}}"
+          Content-Type: "application/json"
+        body: |
+          {"decision":"approved","notes":"verified in e2e"}
+        assertions:
+          - result.statuscode ShouldEqual 200
+
+      - type: http
+        method: GET
+        url: "{{.base_url}}/api/v1/ledger/compliance-reviews?transfer_id={{.hv_transfer_id}}"
+        headers:
+          Authorization: "Bearer {{.auditor_token}}"
+        retry: 15
+        delay: 1
+        assertions:
+          - result.statuscode ShouldEqual 200
+          - result.bodyjson.reviews.reviews0.status ShouldEqual approved

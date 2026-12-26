@@ -1,0 +1,116 @@
+context ledger {
+  aggregate JournalEntry {
+    snapshot every 5
+  }
+
+  projection account_balances {
+    delivery inline
+    on JournalEntryPosted, JournalEntryReversed
+  }
+
+  projection journal_entries {
+    delivery async
+    on JournalEntryPosted, JournalEntryReversed
+  }
+
+  projection compliance_reviews {
+    delivery async
+    on ComplianceReviewRequested, ComplianceReviewCompleted
+  }
+
+  event JournalEntryPosted v1 {
+    aggregate JournalEntry
+    fields {
+      entry_id: uuid
+      transfer_id: uuid
+      source_account_id: string
+      destination_account_id: string
+      amount_minor: int64
+      currency: string
+      provider_reference: string
+      posted_at: timestamp
+    }
+  }
+
+  event JournalEntryReversed v1 {
+    aggregate JournalEntry
+    fields {
+      entry_id: uuid
+      transfer_id: uuid
+      source_account_id: string
+      destination_account_id: string
+      amount_minor: int64
+      currency: string
+      reason: string
+      reversed_at: timestamp
+    }
+  }
+
+  event ComplianceReviewRequested v1 {
+    aggregate JournalEntry
+    fields {
+      entry_id: uuid
+      transfer_id: uuid
+      amount_minor: int64
+      currency: string
+      settlement_rail: string
+      settlement_batch_id: string
+      requested_at: timestamp
+    }
+  }
+
+  event ComplianceReviewCompleted v1 {
+    aggregate JournalEntry
+    fields {
+      entry_id: uuid
+      transfer_id: uuid
+      decision: string
+      notes: string
+      completed_at: timestamp
+    }
+  }
+
+  command PostSettlementEntry {
+    aggregate JournalEntry
+    rejects "invalid amount, unsupported currency, or identical accounts"
+    emits JournalEntryPosted
+  }
+
+  command ReverseJournalEntry {
+    aggregate JournalEntry
+    rejects "entry not found, already reversed, or missing reversal reason"
+    emits JournalEntryReversed
+  }
+
+  command RequestComplianceReview {
+    aggregate JournalEntry
+    rejects "invalid amount, unsupported currency, or missing settlement metadata"
+    emits ComplianceReviewRequested
+  }
+
+  command CompleteComplianceReview {
+    aggregate JournalEntry
+    rejects "review not requested, invalid decision, or already completed"
+    emits ComplianceReviewCompleted
+  }
+
+  actor FinanceController {
+    dispatches ReverseJournalEntry
+  }
+
+  actor ComplianceOfficer {
+    dispatches CompleteComplianceReview
+  }
+
+  policy TransferSettledPolicy {
+    on contract transfers.integration.transfer_settled.v1 via "TransferSettled Inbound ACL" {
+      dispatches PostSettlementEntry
+    }
+    on contract transfers.integration.transfer_settled.v2 via "TransferSettled V2 Inbound ACL" {
+      dispatches PostSettlementEntry
+    }
+    on contract transfers.integration.transfer_settled.v2 via "TransferSettled V2 Inbound ACL" when "high-value settlement" {
+      dispatches RequestComplianceReview
+    }
+  }
+}

@@ -1,0 +1,92 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    command: ["postgres", "-c", "idle_in_transaction_session_timeout=30s"]
+    environment:
+      POSTGRES_DB: treasury
+      POSTGRES_USER: treasury
+      POSTGRES_PASSWORD: treasury
+    ports:
+      - "18232:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U treasury -d treasury"]
+      interval: 2s
+      timeout: 3s
+      retries: 15
+
+  nats:
+    image: nats:2.10-alpine
+    command: ["-js"]
+    ports:
+      - "18222:4222"
+
+  mock-stub:
+    build:
+      context: ./mock-stub
+    ports:
+      - "18290:18290"
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:18290/healthz"]
+      interval: 2s
+      timeout: 3s
+      retries: 15
+
+  server:
+    build:
+      context: ../services/backend
+    command: ["/usr/local/bin/server"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+      nats:
+        condition: service_started
+      mock-stub:
+        condition: service_healthy
+    environment:
+      HTTP_ADDR: ":18280"
+      DATABASE_URL: "postgres://treasury:treasury@postgres:5432/treasury?sslmode=disable"
+      NATS_URL: "nats://nats:4222"
+      TRANSFERS_KEK_ID: "kek-e2e-v1"
+      TRANSFERS_KEK_KEY_BASE64: "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY="
+      TRANSFERS_BLIND_INDEX_SECRET: "e2e-blind-index-secret"
+      PAYMENT_PROVIDER_WEBHOOK_SECRET: "e2e-webhook-secret"
+      PAYMENT_PROVIDER_BASE_URL: "http://mock-stub:18290"
+      NOTIFICATION_GATEWAY_BASE_URL: "http://mock-stub:18290"
+      OPERATOR_BEARER_TOKEN: "e2e-operator-token"
+      CONTROLLER_BEARER_TOKEN: "e2e-controller-token"
+      COMPLIANCE_OFFICER_BEARER_TOKEN: "e2e-compliance-token"
+      AUDITOR_BEARER_TOKEN: "e2e-auditor-token"
+    ports:
+      - "18280:18280"
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:18280/readyz"]
+      interval: 2s
+      timeout: 3s
+      retries: 15
+
+  worker:
+    build:
+      context: ../services/backend
+    command: ["/usr/local/bin/worker"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+      nats:
+        condition: service_started
+      mock-stub:
+        condition: service_healthy
+      server:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: "postgres://treasury:treasury@postgres:5432/treasury?sslmode=disable"
+      NATS_URL: "nats://nats:4222"
+      TRANSFERS_KEK_ID: "kek-e2e-v1"
+      TRANSFERS_KEK_KEY_BASE64: "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY="
+      TRANSFERS_BLIND_INDEX_SECRET: "e2e-blind-index-secret"
+      PAYMENT_PROVIDER_WEBHOOK_SECRET: "e2e-webhook-secret"
+      PAYMENT_PROVIDER_BASE_URL: "http://mock-stub:18290"
+      NOTIFICATION_GATEWAY_BASE_URL: "http://mock-stub:18290"
+      OPERATOR_BEARER_TOKEN: "e2e-operator-token"
+      CONTROLLER_BEARER_TOKEN: "e2e-controller-token"
+      COMPLIANCE_OFFICER_BEARER_TOKEN: "e2e-compliance-token"
+      AUDITOR_BEARER_TOKEN: "e2e-auditor-token"

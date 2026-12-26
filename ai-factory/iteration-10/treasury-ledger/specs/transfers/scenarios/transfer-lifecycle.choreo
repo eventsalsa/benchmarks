@@ -1,0 +1,17 @@
+scenario "transfer-cancelled-by-operator" {
+  step transfers.InitiateTransfer by TreasuryOperator {
+    transfers.MarkTransferSubmitted -> rejected
+  }
+  step transfers.CancelTransfer by TreasuryOperator
+}
+
+scenario "transfer-banking-details-erased" {
+  step transfers.InitiateTransfer by TreasuryOperator {
+    transfers.MarkTransferSubmitted -> TransferSubmitted
+  }
+  step transfers.RecordProviderSettlement from PaymentProvider {
+    transfers.NotifyCustomerOfSettlement -> TransferNotificationDispatched
+    ledger.PostSettlementEntry -> JournalEntryPosted
+  }
+  step transfers.EraseTransferBankingDetails by TreasuryOperator
+}
