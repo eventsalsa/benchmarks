@@ -1,0 +1,24 @@
+syntax = "proto3";
+
+package reception.commands.v2;
+
+import "google/protobuf/timestamp.proto";
+
+option go_package = "github.com/example/clinic-queue/services/backend/internal/component/reception/public/commands/v2;commandsv2";
+
+message CheckInPatient {
+  string queue_id = 1;
+  string entry_id = 2;
+  string patient_id = 3;
+  string priority = 4;
+  google.protobuf.Timestamp checked_in_at = 5;
+  bool initiated_by_kiosk = 6;
+}
+
+message EscalateQueueEntryPriority {
+  string queue_id = 1;
+  string entry_id = 2;
+  string new_priority = 3;
+  string reason = 4;
+  google.protobuf.Timestamp escalated_at = 5;
+}

@@ -1,0 +1,15 @@
+-- +goose Up
+CREATE SCHEMA IF NOT EXISTS reception AUTHORIZATION app_migrator;
+REVOKE ALL ON SCHEMA reception FROM PUBLIC;
+
+GRANT USAGE ON SCHEMA reception TO reception_rw, reception_ro;
+
+ALTER DEFAULT PRIVILEGES FOR ROLE app_migrator IN SCHEMA reception
+    GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO reception_rw;
+ALTER DEFAULT PRIVILEGES FOR ROLE app_migrator IN SCHEMA reception
+    GRANT USAGE, SELECT ON SEQUENCES TO reception_rw;
+ALTER DEFAULT PRIVILEGES FOR ROLE app_migrator IN SCHEMA reception
+    GRANT SELECT ON TABLES TO reception_ro;
+
+-- +goose Down
+DROP SCHEMA IF EXISTS reception CASCADE;

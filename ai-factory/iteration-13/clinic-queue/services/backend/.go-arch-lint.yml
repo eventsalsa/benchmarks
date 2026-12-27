@@ -1,0 +1,58 @@
+version: 3
+allow: { depOnAnyVendor: false }
+excludeFiles: [_test\.go$]
+
+components:
+  config:               { in: internal/config/** }
+  schemaiso:            { in: internal/shared/schemaiso/** }
+  auth:                 { in: internal/shared/auth/** }
+  reception_domain:     { in: internal/component/reception/domain/** }
+  reception_public:     { in: internal/component/reception/public/** }
+  reception_infra:      { in: internal/component/reception/infra/** }
+  consultations_domain: { in: internal/component/consultations/domain/** }
+  consultations_public: { in: internal/component/consultations/public/** }
+  consultations_infra:  { in: internal/component/consultations/infra/** }
+  delivery:             { in: internal/delivery/** }
+  bootstrap:            { in: internal/bootstrap/** }
+  entrypoints:          { in: cmd/** }
+
+deps:
+  # Zero-dep stdlib config is omitted (go-arch-lint v3 rejects empty mayDependOn: []).
+  schemaiso:
+    anyVendorDeps: true
+  auth:
+    anyVendorDeps: true
+  reception_domain:
+    mayDependOn: [reception_domain]
+  reception_public:
+    mayDependOn: [reception_public]
+    anyVendorDeps: true
+  reception_infra:
+    mayDependOn: [reception_domain, reception_public, reception_infra, consultations_public, schemaiso]
+    anyVendorDeps: true
+  consultations_domain:
+    mayDependOn: [consultations_domain]
+  consultations_public:
+    mayDependOn: [consultations_public]
+    anyVendorDeps: true
+  consultations_infra:
+    mayDependOn: [consultations_domain, consultations_public, consultations_infra, reception_public, schemaiso]
+    anyVendorDeps: true
+  delivery:
+    mayDependOn: [delivery, reception_public, consultations_public, auth]
+    anyVendorDeps: true
+  bootstrap:
+    mayDependOn:
+      - config
+      - schemaiso
+      - auth
+      - reception_domain
+      - reception_public
+      - reception_infra
+      - consultations_domain
+      - consultations_public
+      - consultations_infra
+    anyVendorDeps: true
+  entrypoints:
+    mayDependOn: [bootstrap, delivery, config, auth, reception_public, consultations_public]
+    anyVendorDeps: true

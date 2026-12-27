@@ -1,0 +1,66 @@
+scenario "consultation-start-notes-complete" {
+  step reception.RegisterPatient by Receptionist {
+    consultations.RecordPatientProfile -> PatientProfileRecorded
+  }
+  step reception.CheckInPatient by Receptionist
+  step reception.CallNextPatient by Receptionist {
+    consultations.OpenConsultation -> ConsultationOpened
+  }
+  step consultations.StartConsultation by Clinician
+  step consultations.RecordConsultationNotes by Clinician
+  step consultations.CompleteConsultation by Clinician {
+    reception.CompleteQueueEntry -> QueueEntryCompleted
+  }
+}
+
+scenario "consultation-guard-rejections" {
+  step consultations.StartConsultation by Clinician -> rejected
+  step consultations.RecordConsultationNotes by Clinician -> rejected
+  step consultations.CompleteConsultation by Clinician -> rejected
+}
+
+scenario "consultation-aborted-on-queue-no-show" {
+  step reception.RegisterPatient by Receptionist {
+    consultations.RecordPatientProfile -> PatientProfileRecorded
+  }
+  step reception.CheckInPatient by Receptionist
+  step reception.CallNextPatient by Receptionist {
+    consultations.OpenConsultation -> ConsultationOpened
+  }
+  step reception.RecordNoShow by Clinician {
+    consultations.QueueEntryClosedInboundPolicy when "consultation is pending"
+    consultations.AbortConsultation -> ConsultationAborted
+  }
+  step consultations.StartConsultation by Clinician -> rejected
+}
+
+scenario "consultation-notes-rejected-after-erasure" {
+  step reception.RegisterPatient by Receptionist {
+    consultations.RecordPatientProfile -> PatientProfileRecorded
+  }
+  step reception.CheckInPatient by Receptionist
+  step reception.CallNextPatient by Receptionist {
+    consultations.OpenConsultation -> ConsultationOpened
+  }
+  step consultations.StartConsultation by Clinician
+  step reception.ErasePatient by PrivacyOfficer {
+    consultations.ErasePatientData -> PatientDataErased
+  }
+  step consultations.RecordConsultationNotes by Clinician -> rejected
+}
+
+scenario "consultation-referred-with-specialist-notes" {
+  step reception.RegisterPatient by Receptionist {
+    consultations.RecordPatientProfile -> PatientProfileRecorded
+  }
+  step reception.CheckInPatient by Receptionist
+  step reception.EscalateQueueEntryPriority by Receptionist
+  step reception.CallNextPatient by Receptionist {
+    consultations.OpenConsultation -> ConsultationOpened
+  }
+  step consultations.StartConsultation by Clinician
+  step consultations.CompleteConsultation by Clinician -> rejected
+  step consultations.CompleteConsultation by Clinician {
+    reception.CompleteQueueEntry -> QueueEntryCompleted
+  }
+}

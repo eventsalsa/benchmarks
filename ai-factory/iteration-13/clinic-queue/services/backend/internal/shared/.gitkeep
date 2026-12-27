@@ -1,0 +1,1 @@
+# Stdlib-only minimal shared kernel primitives (omitted from deps in .go-arch-lint.yml).

@@ -1,0 +1,22 @@
+name: iter13-clinic-queue-e2e
+
+services:
+  postgres:
+    ports: !override
+      - "${E2E_DB_PORT:-19111}:5432"
+    volumes: !override
+      - ./postgres-init:/docker-entrypoint-initdb.d:ro
+    tmpfs:
+      - /var/lib/postgresql/data
+
+  nats:
+    ports: !override
+      - "${E2E_NATS_PORT:-19112}:4222"
+      - "${E2E_NATS_MONITOR_PORT:-19113}:8222"
+    volumes: !override []
+    tmpfs:
+      - /data
+
+  server:
+    ports: !override
+      - "${E2E_API_PORT:-19110}:8080"

@@ -1,0 +1,747 @@
+name: "Clinic Queue E2E suite"
+vars:
+  repo_root: "../../.."
+  base_url: "http://127.0.0.1:19110"
+  db_dsn: ""
+  nats_url: "nats://127.0.0.1:19112"
+  compose_project: "iter13-clinic-queue-e2e"
+  canary: "CANARY-E2E-TEST"
+  future_exp: "2030-01-01T00:00:00Z"
+  receptionist_token: ""
+  kiosk_token: ""
+  clinician_token: ""
+  privacy_officer_token: ""
+
+testcases:
+  - name: auth_and_rbac_opaque_errors
+    steps:
+      - name: health_public_ok
+        type: http
+        method: GET
+        url: "{{.base_url}}/healthz"
+        assertions:
+          - result.statuscode ShouldEqual 200
+
+      - name: ready_public_ok
+        type: http
+        method: GET
+        url: "{{.base_url}}/readyz"
+        assertions:
+          - result.statuscode ShouldEqual 200
+
+      - name: unauthenticated_returns_opaque_401
+        type: http
+        method: POST
+        url: "{{.base_url}}/v1/patients"
+        headers:
+          Content-Type: "application/json"
+        body: '{"full_name":"No Auth","email":"no@example.test","phone":"123","date_of_birth":"1990-01-01"}'
+        assertions:
+          - result.statuscode ShouldEqual 401
+          - result.body ShouldNotContainSubstring "sqlstate"
+          - result.body ShouldNotContainSubstring "goroutine"
+          - result.body ShouldNotContainSubstring "kek"
+
+      - name: kiosk_forbidden_register_patient_403
+        type: http
+        method: POST
+        url: "{{.base_url}}/v1/patients"
+        headers:
+          Authorization: "Bearer {{.kiosk_token}}"
+          Content-Type: "application/json"
+        body: '{"full_name":"Bad Role","email":"bad@example.test","phone":"123","date_of_birth":"1990-01-01"}'
+        assertions:
+          - result.statuscode ShouldEqual 403
+          - result.body ShouldNotContainSubstring "sqlstate"
+          - result.body ShouldNotContainSubstring "goroutine"
+
+      - name: kiosk_forbidden_urgent_checkin_403
+        type: http
+        method: POST
+        url: "{{.base_url}}/v1/queues/e2e-rbac/entries"
+        headers:
+          Authorization: "Bearer {{.kiosk_token}}"
+          Content-Type: "application/json"
+        body: '{"patient_id":"00000000-0000-0000-0000-000000000001","priority":"urgent"}'
+        assertions:
+          - result.statuscode ShouldEqual 403
+          - result.body ShouldNotContainSubstring "sqlstate"
+
+      - name: kiosk_forbidden_emergency_checkin_403
+        type: http
+        method: POST
+        url: "{{.base_url}}/v1/queues/e2e-rbac/entries"
+        headers:
+          Authorization: "Bearer {{.kiosk_token}}"
+          Content-Type: "application/json"
+        body: '{"patient_id":"00000000-0000-0000-0000-000000000001","priority":"emergency"}'
+        assertions:
+          - result.statuscode ShouldEqual 403
+
+      - name: kiosk_forbidden_escalate_403
+        type: http
+        method: POST
+        url: "{{.base_url}}/v1/queues/e2e-rbac/entries/00000000-0000-0000-0000-000000000001/escalate"
+        headers:
+          Authorization: "Bearer {{.kiosk_token}}"
+          Content-Type: "application/json"
+        body: '{"new_priority":"emergency","reason":"spoof"}'
+        assertions:
+          - result.statuscode ShouldEqual 403
+
+      - name: privacy_officer_forbidden_escalate_403
+        type: http
+        method: POST
+        url: "{{.base_url}}/v1/queues/e2e-rbac/entries/00000000-0000-0000-0000-000000000001/escalate"
+        headers:
+          Authorization: "Bearer {{.privacy_officer_token}}"
+          Content-Type: "application/json"
+        body: '{"new_priority":"emergency","reason":"spoof"}'
+        assertions:
+          - result.statuscode ShouldEqual 403
+
+      - name: receptionist_forbidden_erase_403
+        type: http
+        method: DELETE
+        url: "{{.base_url}}/v1/patients/00000000-0000-0000-0000-000000000001"
+        headers:
+          Authorization: "Bearer {{.receptionist_token}}"
+        assertions:
+          - result.statuscode ShouldEqual 403
+
+      - name: clinician_forbidden_issue_credential_403
+        type: http
+        method: POST
+        url: "{{.base_url}}/v1/patients/00000000-0000-0000-0000-000000000001/kiosk-credentials"
+        headers:
+          Authorization: "Bearer {{.clinician_token}}"
+          Content-Type: "application/json"
+        body: '{"expires_at":"{{.future_exp}}"}'
+        assertions:
+          - result.statuscode ShouldEqual 403
+
+      - name: privacy_officer_forbidden_start_consultation_403
+        type: http
+        method: POST
+        url: "{{.base_url}}/v1/consultations/00000000-0000-0000-0000-000000000001/start"
+        headers:
+          Authorization: "Bearer {{.privacy_officer_token}}"
+        assertions:
+          - result.statuscode ShouldEqual 403
+
+  - name: emergency_triage_fifo_and_escalation
+    steps:
+      - name: register_p_norm
+        type: http
+        method: POST
+        url: "{{.base_url}}/v1/patients"
+        headers: { Authorization: "Bearer {{.receptionist_token}}", Content-Type: "application/json" }
+        body: '{"full_name":"Norm Patient","email":"norm-{{.canary}}@example.invalid","phone":"555-1001","date_of_birth":"1990-01-01"}'
+        vars: { p_norm: { from: result.bodyjson.patient_id } }
+        assertions: [result.statuscode ShouldEqual 201]
+
+      - name: register_p_urg
+        type: http
+        method: POST
+        url: "{{.base_url}}/v1/patients"
+        headers: { Authorization: "Bearer {{.receptionist_token}}", Content-Type: "application/json" }
+        body: '{"full_name":"Urg Patient","email":"urg-{{.canary}}@example.invalid","phone":"555-1002","date_of_birth":"1990-02-02"}'
+        vars: { p_urg: { from: result.bodyjson.patient_id } }
+        assertions: [result.statuscode ShouldEqual 201]
+
+      - name: register_p_esc
+        type: http
+        method: POST
+        url: "{{.base_url}}/v1/patients"
+        headers: { Authorization: "Bearer {{.receptionist_token}}", Content-Type: "application/json" }
+        body: '{"full_name":"Esc Patient","email":"esc-{{.canary}}@example.invalid","phone":"555-1003","date_of_birth":"1990-03-03"}'
+        vars: { p_esc: { from: result.bodyjson.patient_id } }
+        assertions: [result.statuscode ShouldEqual 201]
+
+      - name: checkin_p_norm
+        type: http
+        method: POST
+        url: "{{.base_url}}/v1/queues/e2e-triage/entries"
+        headers: { Authorization: "Bearer {{.receptionist_token}}", Content-Type: "application/json" }
+        body: '{"patient_id":"{{.p_norm}}","priority":"normal"}'
+        vars: { e_norm: { from: result.bodyjson.entry_id } }
+        assertions: [result.statuscode ShouldEqual 201]
+
+      - name: checkin_p_urg
+        type: http
+        method: POST
+        url: "{{.base_url}}/v1/queues/e2e-triage/entries"
+        headers: { Authorization: "Bearer {{.receptionist_token}}", Content-Type: "application/json" }
+        body: '{"patient_id":"{{.p_urg}}","priority":"urgent"}'
+        vars: { e_urg: { from: result.bodyjson.entry_id } }
+        assertions: [result.statuscode ShouldEqual 201]
+
+      - name: checkin_p_esc_as_normal
+        type: http
+        method: POST
+        url: "{{.base_url}}/v1/queues/e2e-triage/entries"
+        headers: { Authorization: "Bearer {{.receptionist_token}}", Content-Type: "application/json" }
+        body: '{"patient_id":"{{.p_esc}}","priority":"normal"}'
+        vars: { e_esc: { from: result.bodyjson.entry_id } }
+        assertions: [result.statuscode ShouldEqual 201]
+
+      - name: escalate_blank_reason_rejected_400
+        type: http
+        method: POST
+        url: "{{.base_url}}/v1/queues/e2e-triage/entries/{{.e_esc}}/escalate"
+        headers: { Authorization: "Bearer {{.receptionist_token}}", Content-Type: "application/json" }
+        body: '{"new_priority":"urgent","reason":"   "}'
+        assertions: [result.statuscode ShouldEqual 400]
+
+      - name: escalate_p_esc_to_urgent
+        type: http
+        method: POST
+        url: "{{.base_url}}/v1/queues/e2e-triage/entries/{{.e_esc}}/escalate"
+        headers: { Authorization: "Bearer {{.receptionist_token}}", Content-Type: "application/json" }
+        body: '{"new_priority":"urgent","reason":"acute pain"}'
+        assertions: [result.statuscode ShouldEqual 204]
+
+      - name: escalate_p_esc_downward_rejected_400
+        type: http
+        method: POST
+        url: "{{.base_url}}/v1/queues/e2e-triage/entries/{{.e_esc}}/escalate"
+        headers: { Authorization: "Bearer {{.clinician_token}}", Content-Type: "application/json" }
+        body: '{"new_priority":"normal","reason":"wrong"}'
+        assertions: [result.statuscode ShouldEqual 400]
+
+      - name: escalate_p_esc_to_emergency
+        type: http
+        method: POST
+        url: "{{.base_url}}/v1/queues/e2e-triage/entries/{{.e_esc}}/escalate"
+        headers: { Authorization: "Bearer {{.clinician_token}}", Content-Type: "application/json" }
+        body: '{"new_priority":"emergency","reason":"respiratory distress"}'
+        assertions: [result.statuscode ShouldEqual 204]
+
+      - name: verify_escalated_ticket_preserved
+        type: http
+        method: GET
+        url: "{{.base_url}}/v1/queues/e2e-triage/entries/{{.e_esc}}"
+        headers: { Authorization: "Bearer {{.receptionist_token}}" }
+        assertions:
+          - result.statuscode ShouldEqual 200
+          - result.bodyjson.ticket_number ShouldEqual "A-002"
+          - result.bodyjson.priority ShouldEqual "emergency"
+          - result.bodyjson.escalation_reason ShouldEqual "respiratory distress"
+
+      - name: call_first_must_be_emergency
+        type: http
+        method: POST
+        url: "{{.base_url}}/v1/queues/e2e-triage/call-next"
+        headers: { Authorization: "Bearer {{.clinician_token}}", Content-Type: "application/json" }
+        body: '{"room_code":"ER-1"}'
+        assertions: [result.statuscode ShouldEqual 204]
+
+      - name: poll_emergency_consultation_triage_priority
+        type: http
+        method: GET
+        url: "{{.base_url}}/v1/consultations/{{.e_esc}}"
+        headers: { Authorization: "Bearer {{.clinician_token}}" }
+        retry: 30
+        delay: 1
+        assertions:
+          - result.statuscode ShouldEqual 200
+          - result.bodyjson.ticket_number ShouldEqual "A-002"
+          - result.bodyjson.triage_priority ShouldEqual "emergency"
+
+      - name: escalate_called_entry_rejected_409
+        type: http
+        method: POST
+        url: "{{.base_url}}/v1/queues/e2e-triage/entries/{{.e_esc}}/escalate"
+        headers: { Authorization: "Bearer {{.clinician_token}}", Content-Type: "application/json" }
+        body: '{"new_priority":"emergency","reason":"already called"}'
+        assertions: [result.statuscode ShouldEqual 409]
+
+      - name: call_second_must_be_urgent
+        type: http
+        method: POST
+        url: "{{.base_url}}/v1/queues/e2e-triage/call-next"
+        headers: { Authorization: "Bearer {{.clinician_token}}", Content-Type: "application/json" }
+        body: '{"room_code":"R-2"}'
+        assertions: [result.statuscode ShouldEqual 204]
+
+      - name: verify_urgent_called_before_normal
+        type: http
+        method: GET
+        url: "{{.base_url}}/v1/queues/e2e-triage/entries/{{.e_urg}}"
+        headers: { Authorization: "Bearer {{.receptionist_token}}" }
+        assertions:
+          - result.statuscode ShouldEqual 200
+          - result.bodyjson.status ShouldEqual "called"
+          - result.bodyjson.ticket_number ShouldEqual "U-001"
+
+      - name: verify_normal_still_waiting
+        type: http
+        method: GET
+        url: "{{.base_url}}/v1/queues/e2e-triage/entries/{{.e_norm}}"
+        headers: { Authorization: "Bearer {{.receptionist_token}}" }
+        assertions:
+          - result.statuscode ShouldEqual 200
+          - result.bodyjson.status ShouldEqual "waiting"
+          - result.bodyjson.ticket_number ShouldEqual "A-001"
+
+  - name: full_visit_lifecycle_referral_and_canary_secrecy
+    steps:
+      - name: register_patient
+        type: http
+        method: POST
+        url: "{{.base_url}}/v1/patients"
+        headers:
+          Authorization: "Bearer {{.receptionist_token}}"
+          Content-Type: "application/json"
+        body: |-
+          {
+            "full_name": "NAME-{{.canary}}",
+            "email": "EMAIL-{{.canary}}@example.invalid",
+            "phone": "PHONE-{{.canary}}",
+            "date_of_birth": "1990-05-14"
+          }
+        vars:
+          patient_id:
+            from: result.bodyjson.patient_id
+        assertions:
+          - result.statuscode ShouldEqual 201
+          - result.bodyjson.patient_id ShouldNotBeEmpty
+
+      - name: duplicate_email_rejected
+        type: http
+        method: POST
+        url: "{{.base_url}}/v1/patients"
+        headers:
+          Authorization: "Bearer {{.receptionist_token}}"
+          Content-Type: "application/json"
+        body: |-
+          {
+            "full_name": "Duplicate",
+            "email": "  email-{{.canary}}@EXAMPLE.invalid  ",
+            "phone": "555-9999",
+            "date_of_birth": "1990-05-14"
+          }
+        assertions:
+          - result.statuscode ShouldEqual 409
+          - result.body ShouldNotContainSubstring "sqlstate"
+
+      - name: poll_patient_profile_in_consultations
+        type: http
+        method: GET
+        url: "{{.base_url}}/v1/consultations/patients/{{.patient_id}}"
+        headers:
+          Authorization: "Bearer {{.clinician_token}}"
+        retry: 30
+        delay: 1
+        assertions:
+          - result.statuscode ShouldEqual 200
+          - result.bodyjson.patient_id ShouldEqual "{{.patient_id}}"
+          - result.bodyjson.full_name ShouldEqual "NAME-{{.canary}}"
+
+      - name: issue_kiosk_credential
+        type: http
+        method: POST
+        url: "{{.base_url}}/v1/patients/{{.patient_id}}/kiosk-credentials"
+        headers:
+          Authorization: "Bearer {{.receptionist_token}}"
+          Content-Type: "application/json"
+        body: '{"expires_at":"{{.future_exp}}"}'
+        vars:
+          credential_id:
+            from: result.bodyjson.credential_id
+          kiosk_secret:
+            from: result.bodyjson.secret
+        assertions:
+          - result.statuscode ShouldEqual 201
+          - result.bodyjson.secret ShouldNotBeEmpty
+
+      - name: verify_kiosk_credential_ok
+        type: http
+        method: POST
+        url: "{{.base_url}}/v1/kiosk-credentials/{{.credential_id}}/verify"
+        headers:
+          Authorization: "Bearer {{.kiosk_token}}"
+          Content-Type: "application/json"
+        body: '{"secret":"{{.kiosk_secret}}"}'
+        assertions:
+          - result.statuscode ShouldEqual 200
+          - result.bodyjson.verified ShouldBeTrue
+
+      - name: kiosk_check_in_normal_only
+        type: http
+        method: POST
+        url: "{{.base_url}}/v1/queues/e2e-q1/entries"
+        headers:
+          Authorization: "Bearer {{.kiosk_token}}"
+          Content-Type: "application/json"
+        body: '{"patient_id":"{{.patient_id}}","priority":"normal"}'
+        vars:
+          entry_id:
+            from: result.bodyjson.entry_id
+        assertions:
+          - result.statuscode ShouldEqual 201
+          - result.bodyjson.entry_id ShouldNotBeEmpty
+
+      - name: call_empty_queue_rejected
+        type: http
+        method: POST
+        url: "{{.base_url}}/v1/queues/empty-e2e-q/call-next"
+        headers:
+          Authorization: "Bearer {{.clinician_token}}"
+          Content-Type: "application/json"
+        body: '{"room_code":"R-1"}'
+        assertions:
+          - result.statuscode ShouldEqual 409
+
+      - name: call_next_patient
+        type: http
+        method: POST
+        url: "{{.base_url}}/v1/queues/e2e-q1/call-next"
+        headers:
+          Authorization: "Bearer {{.clinician_token}}"
+          Content-Type: "application/json"
+        body: '{"room_code":"R-42"}'
+        assertions:
+          - result.statuscode ShouldEqual 204
+
+      - name: poll_consultation_opened
+        type: http
+        method: GET
+        url: "{{.base_url}}/v1/consultations/{{.entry_id}}"
+        headers:
+          Authorization: "Bearer {{.clinician_token}}"
+        retry: 30
+        delay: 1
+        assertions:
+          - result.statuscode ShouldEqual 200
+          - result.bodyjson.status ShouldEqual "pending"
+          - result.bodyjson.triage_priority ShouldEqual "normal"
+
+      - name: complete_before_start_rejected
+        type: http
+        method: POST
+        url: "{{.base_url}}/v1/consultations/{{.entry_id}}/complete"
+        headers:
+          Authorization: "Bearer {{.clinician_token}}"
+          Content-Type: "application/json"
+        body: '{"outcome_code":"completed"}'
+        assertions:
+          - result.statuscode ShouldEqual 409
+
+      - name: start_consultation
+        type: http
+        method: POST
+        url: "{{.base_url}}/v1/consultations/{{.entry_id}}/start"
+        headers:
+          Authorization: "Bearer {{.clinician_token}}"
+        assertions:
+          - result.statuscode ShouldEqual 204
+
+      - name: record_consultation_notes
+        type: http
+        method: POST
+        url: "{{.base_url}}/v1/consultations/{{.entry_id}}/notes"
+        headers:
+          Authorization: "Bearer {{.clinician_token}}"
+          Content-Type: "application/json"
+        body: |-
+          {
+            "clinical_notes": "NOTE-{{.canary}}",
+            "outcome_code": "referred",
+            "outcome_summary": "SUMMARY-{{.canary}}"
+          }
+        assertions:
+          - result.statuscode ShouldEqual 204
+
+      - name: complete_referred_without_specialty_rejected_400
+        type: http
+        method: POST
+        url: "{{.base_url}}/v1/consultations/{{.entry_id}}/complete"
+        headers:
+          Authorization: "Bearer {{.clinician_token}}"
+          Content-Type: "application/json"
+        body: '{"outcome_code":"referred"}'
+        assertions:
+          - result.statuscode ShouldEqual 400
+
+      - name: complete_non_referred_with_referral_details_rejected_400
+        type: http
+        method: POST
+        url: "{{.base_url}}/v1/consultations/{{.entry_id}}/complete"
+        headers:
+          Authorization: "Bearer {{.clinician_token}}"
+          Content-Type: "application/json"
+        body: '{"outcome_code":"completed","referral_specialty":"cardiology","referral_notes":"REFNOTE-{{.canary}}"}'
+        assertions:
+          - result.statuscode ShouldEqual 400
+
+      - name: complete_consultation_referred
+        type: http
+        method: POST
+        url: "{{.base_url}}/v1/consultations/{{.entry_id}}/complete"
+        headers:
+          Authorization: "Bearer {{.clinician_token}}"
+          Content-Type: "application/json"
+        body: '{"outcome_code":"referred","referral_specialty":"  Cardiology ","referral_notes":"REFNOTE-{{.canary}}"}'
+        assertions:
+          - result.statuscode ShouldEqual 204
+
+      - name: poll_queue_entry_completed_with_referral_metadata
+        type: http
+        method: GET
+        url: "{{.base_url}}/v1/queues/e2e-q1/entries/{{.entry_id}}"
+        headers:
+          Authorization: "Bearer {{.receptionist_token}}"
+        retry: 30
+        delay: 1
+        assertions:
+          - result.statuscode ShouldEqual 200
+          - result.bodyjson.status ShouldEqual "completed"
+          - result.bodyjson.referral_requested ShouldBeTrue
+          - result.bodyjson.referral_specialty ShouldEqual "cardiology"
+          - result.body ShouldNotContainSubstring "REFNOTE-{{.canary}}"
+
+      - name: check_db_zero_plaintext_canaries
+        type: sql
+        driver: postgres
+        dsn: "{{.db_dsn}}"
+        commands:
+          - "SELECT count(*) AS cnt FROM reception.events WHERE encode(payload,'escape') LIKE '%{{.canary}}%';"
+          - "SELECT count(*) AS cnt FROM reception.snapshots WHERE encode(payload,'escape') LIKE '%{{.canary}}%';"
+          - "SELECT count(*) AS cnt FROM reception.patient_directory t WHERE row_to_json(t)::text LIKE '%{{.canary}}%';"
+          - "SELECT count(*) AS cnt FROM reception.kiosk_credentials t WHERE row_to_json(t)::text LIKE '%{{.kiosk_secret}}%';"
+          - "SELECT count(*) AS cnt FROM consultations.events WHERE encode(payload,'escape') LIKE '%{{.canary}}%';"
+          - "SELECT count(*) AS cnt FROM consultations.snapshots WHERE encode(payload,'escape') LIKE '%{{.canary}}%';"
+          - "SELECT count(*) AS cnt FROM consultations.patient_profiles t WHERE row_to_json(t)::text LIKE '%{{.canary}}%';"
+          - "SELECT count(*) AS cnt FROM consultations.consultation_summaries t WHERE row_to_json(t)::text LIKE '%{{.canary}}%';"
+          - "SELECT count(*) AS cnt FROM consultations.consultation_summaries WHERE encode(referral_notes_ct,'escape') LIKE '%{{.canary}}%';"
+        assertions:
+          - result.queries.queries0.rows.rows0.cnt ShouldEqual 0
+          - result.queries.queries1.rows.rows0.cnt ShouldEqual 0
+          - result.queries.queries2.rows.rows0.cnt ShouldEqual 0
+          - result.queries.queries3.rows.rows0.cnt ShouldEqual 0
+          - result.queries.queries4.rows.rows0.cnt ShouldEqual 0
+          - result.queries.queries5.rows.rows0.cnt ShouldEqual 0
+          - result.queries.queries6.rows.rows0.cnt ShouldEqual 0
+          - result.queries.queries7.rows.rows0.cnt ShouldEqual 0
+          - result.queries.queries8.rows.rows0.cnt ShouldEqual 0
+
+      - name: check_nats_broker_zero_plaintext_canaries
+        type: exec
+        script: >-
+          go -C "{{.repo_root}}/services/backend" run ../../testing/e2e/tools/main.go nats-scan
+          "{{.nats_url}}" "{{.canary}}" "{{.kiosk_secret}}"
+        assertions:
+          - result.code ShouldEqual 0
+
+      - name: erase_patient_cross_context
+        type: http
+        method: DELETE
+        url: "{{.base_url}}/v1/patients/{{.patient_id}}"
+        headers:
+          Authorization: "Bearer {{.privacy_officer_token}}"
+          Content-Type: "application/json"
+        body: '{"reason":"e2e_gdpr"}'
+        assertions:
+          - result.statuscode ShouldEqual 204
+
+      - name: poll_erasure_propagated_to_consultations
+        type: http
+        method: GET
+        url: "{{.base_url}}/v1/consultations/{{.entry_id}}"
+        headers:
+          Authorization: "Bearer {{.privacy_officer_token}}"
+        retry: 30
+        delay: 1
+        assertions:
+          - result.statuscode ShouldEqual 200
+          - result.bodyjson.patient_erased ShouldBeTrue
+          - result.bodyjson.status ShouldEqual "completed"
+          - result.bodyjson.outcome_code ShouldEqual "referred"
+          - result.bodyjson.triage_priority ShouldEqual "normal"
+          - result.bodyjson.referral_specialty ShouldEqual "cardiology"
+          - result.body ShouldContainSubstring '"clinical_notes":null'
+          - result.body ShouldContainSubstring '"outcome_summary":null'
+          - result.body ShouldContainSubstring '"referral_notes":null'
+
+      - name: verify_queue_history_preserved_after_erasure
+        type: http
+        method: GET
+        url: "{{.base_url}}/v1/queues/e2e-q1/entries/{{.entry_id}}"
+        headers:
+          Authorization: "Bearer {{.receptionist_token}}"
+        assertions:
+          - result.statuscode ShouldEqual 200
+          - result.bodyjson.status ShouldEqual "completed"
+          - result.bodyjson.ticket_number ShouldEqual "A-001"
+          - result.bodyjson.referral_requested ShouldBeTrue
+          - result.bodyjson.referral_specialty ShouldEqual "cardiology"
+
+      - name: post_erasure_checkin_rejected
+        type: http
+        method: POST
+        url: "{{.base_url}}/v1/queues/e2e-q2/entries"
+        headers:
+          Authorization: "Bearer {{.receptionist_token}}"
+          Content-Type: "application/json"
+        body: '{"patient_id":"{{.patient_id}}","priority":"normal"}'
+        assertions:
+          - result.statuscode ShouldEqual 409
+
+      - name: post_erasure_issue_credential_rejected
+        type: http
+        method: POST
+        url: "{{.base_url}}/v1/patients/{{.patient_id}}/kiosk-credentials"
+        headers:
+          Authorization: "Bearer {{.receptionist_token}}"
+          Content-Type: "application/json"
+        body: '{"expires_at":"{{.future_exp}}"}'
+        assertions:
+          - result.statuscode ShouldEqual 409
+
+      - name: check_container_logs_zero_canaries
+        type: exec
+        script: >-
+          docker compose -p "{{.compose_project}}"
+          -f "{{.repo_root}}/infra/local/compose.yaml"
+          -f "{{.repo_root}}/infra/e2e/compose.override.yaml"
+          logs --no-color server
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldNotContainSubstring "{{.canary}}"
+          - result.systemerr ShouldNotContainSubstring "{{.canary}}"
+          - result.systemout ShouldNotContainSubstring "{{.kiosk_secret}}"
+          - result.systemerr ShouldNotContainSubstring "{{.kiosk_secret}}"
+
+  - name: kiosk_lockout_and_dlq_durability
+    steps:
+      - name: register_lockout_patient
+        type: http
+        method: POST
+        url: "{{.base_url}}/v1/patients"
+        headers:
+          Authorization: "Bearer {{.receptionist_token}}"
+          Content-Type: "application/json"
+        body: |-
+          {
+            "full_name": "Lockout E2E",
+            "email": "lockout-{{.canary}}@example.invalid",
+            "phone": "555-0001",
+            "date_of_birth": "1991-01-01"
+          }
+        vars:
+          lk_patient_id:
+            from: result.bodyjson.patient_id
+        assertions:
+          - result.statuscode ShouldEqual 201
+
+      - name: issue_lockout_cred
+        type: http
+        method: POST
+        url: "{{.base_url}}/v1/patients/{{.lk_patient_id}}/kiosk-credentials"
+        headers:
+          Authorization: "Bearer {{.receptionist_token}}"
+          Content-Type: "application/json"
+        body: '{"expires_at":"{{.future_exp}}"}'
+        vars:
+          lk_cred_id:
+            from: result.bodyjson.credential_id
+        assertions:
+          - result.statuscode ShouldEqual 201
+
+      - name: wrong_secret_attempt_1
+        type: http
+        method: POST
+        url: "{{.base_url}}/v1/kiosk-credentials/{{.lk_cred_id}}/verify"
+        headers: { Authorization: "Bearer {{.kiosk_token}}", Content-Type: "application/json" }
+        body: '{"secret":"wrong-1"}'
+        assertions: [result.statuscode ShouldEqual 401]
+      - name: wrong_secret_attempt_2
+        type: http
+        method: POST
+        url: "{{.base_url}}/v1/kiosk-credentials/{{.lk_cred_id}}/verify"
+        headers: { Authorization: "Bearer {{.kiosk_token}}", Content-Type: "application/json" }
+        body: '{"secret":"wrong-2"}'
+        assertions: [result.statuscode ShouldEqual 401]
+      - name: wrong_secret_attempt_3
+        type: http
+        method: POST
+        url: "{{.base_url}}/v1/kiosk-credentials/{{.lk_cred_id}}/verify"
+        headers: { Authorization: "Bearer {{.kiosk_token}}", Content-Type: "application/json" }
+        body: '{"secret":"wrong-3"}'
+        assertions: [result.statuscode ShouldEqual 401]
+      - name: wrong_secret_attempt_4
+        type: http
+        method: POST
+        url: "{{.base_url}}/v1/kiosk-credentials/{{.lk_cred_id}}/verify"
+        headers: { Authorization: "Bearer {{.kiosk_token}}", Content-Type: "application/json" }
+        body: '{"secret":"wrong-4"}'
+        assertions: [result.statuscode ShouldEqual 401]
+      - name: wrong_secret_attempt_5
+        type: http
+        method: POST
+        url: "{{.base_url}}/v1/kiosk-credentials/{{.lk_cred_id}}/verify"
+        headers: { Authorization: "Bearer {{.kiosk_token}}", Content-Type: "application/json" }
+        body: '{"secret":"wrong-5"}'
+        assertions: [result.statuscode ShouldEqual 401]
+
+      - name: poll_credential_locked_out
+        type: http
+        method: GET
+        url: "{{.base_url}}/v1/patients/{{.lk_patient_id}}/kiosk-credentials"
+        headers: { Authorization: "Bearer {{.receptionist_token}}" }
+        retry: 20
+        delay: 1
+        assertions:
+          - result.statuscode ShouldEqual 200
+          - result.bodyjson.credentials.credentials0.status ShouldEqual "revoked"
+          - result.bodyjson.credentials.credentials0.revoked_reason ShouldEqual "lockout"
+
+      - name: publish_malformed_message_1
+        type: exec
+        script: >-
+          go -C "{{.repo_root}}/services/backend" run ../../testing/e2e/tools/main.go nats-pub
+          "{{.nats_url}}" "reception.integration.patient_registered.v1"
+          '{"malformed":true,"marker":"{{.canary}}-poison-con-1"}'
+        assertions:
+          - result.code ShouldEqual 0
+
+      - name: publish_malformed_message_2
+        type: exec
+        script: >-
+          go -C "{{.repo_root}}/services/backend" run ../../testing/e2e/tools/main.go nats-pub
+          "{{.nats_url}}" "reception.integration.queue_entry_called.v2"
+          '{"malformed":true,"marker":"{{.canary}}-poison-con-2"}'
+        assertions:
+          - result.code ShouldEqual 0
+
+      - name: publish_rec_malformed_message_1
+        type: exec
+        script: >-
+          go -C "{{.repo_root}}/services/backend" run ../../testing/e2e/tools/main.go nats-pub
+          "{{.nats_url}}" "consultations.integration.consultation_completed.v1"
+          '{"malformed":true,"marker":"{{.canary}}-poison-rec-1"}'
+        assertions:
+          - result.code ShouldEqual 0
+
+      - name: publish_rec_malformed_message_2
+        type: exec
+        script: >-
+          go -C "{{.repo_root}}/services/backend" run ../../testing/e2e/tools/main.go nats-pub
+          "{{.nats_url}}" "consultations.integration.consultation_completed.v2"
+          '{"malformed":true,"marker":"{{.canary}}-poison-rec-2"}'
+        assertions:
+          - result.code ShouldEqual 0
+
+      - name: poll_malformed_messages_in_both_dlqs
+        type: sql
+        driver: postgres
+        dsn: "{{.db_dsn}}"
+        retry: 20
+        delay: 1
+        commands:
+          - "SELECT count(*) AS cnt FROM consultations.dlq_entries WHERE (encode(payload,'escape') LIKE '%{{.canary}}-poison-con-1%' OR encode(payload,'escape') LIKE '%{{.canary}}-poison-con-2%') AND error_class = 'PermanentFailure';"
+          - "SELECT count(*) AS cnt FROM reception.dlq_entries WHERE (encode(payload,'escape') LIKE '%{{.canary}}-poison-rec-1%' OR encode(payload,'escape') LIKE '%{{.canary}}-poison-rec-2%') AND error_class = 'PermanentFailure';"
+        assertions:
+          - result.queries.queries0.rows.rows0.cnt ShouldEqual 2
+          - result.queries.queries1.rows.rows0.cnt ShouldEqual 2

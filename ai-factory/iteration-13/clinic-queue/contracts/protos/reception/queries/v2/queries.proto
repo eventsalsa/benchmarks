@@ -1,0 +1,41 @@
+syntax = "proto3";
+
+package reception.queries.v2;
+
+import "google/protobuf/timestamp.proto";
+
+option go_package = "github.com/example/clinic-queue/services/backend/internal/component/reception/public/queries/v2;queriesv2";
+
+message ListQueueBoard {
+  string queue_id = 1;
+  string status_filter = 2;
+  int32 limit = 3;
+  int32 offset = 4;
+}
+
+message QueueEntryView {
+  string queue_id = 1;
+  string entry_id = 2;
+  string patient_id = 3;
+  string ticket_number = 4;
+  string priority = 5;
+  string status = 6;
+  optional string room_code = 7;
+  google.protobuf.Timestamp checked_in_at = 8;
+  google.protobuf.Timestamp called_at = 9;
+  google.protobuf.Timestamp closed_at = 10;
+  optional string escalation_reason = 11;
+  bool referral_requested = 12;
+  optional string referral_specialty = 13;
+}
+
+message QueueBoardView {
+  string queue_id = 1;
+  repeated QueueEntryView entries = 2;
+  int64 total = 3;
+}
+
+message GetQueueEntry {
+  string queue_id = 1;
+  string entry_id = 2;
+}

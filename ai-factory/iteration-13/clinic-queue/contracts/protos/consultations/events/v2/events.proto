@@ -1,0 +1,19 @@
+syntax = "proto3";
+
+package consultations.events.v2;
+
+import "google/protobuf/timestamp.proto";
+
+option go_package = "github.com/example/clinic-queue/services/backend/internal/component/consultations/public/events/v2;eventsv2";
+
+message ConsultationCompleted {
+  string event_id = 1;
+  string consultation_id = 2;
+  string queue_id = 3;
+  string entry_id = 4;
+  string patient_id = 5;
+  string outcome_code = 6;
+  google.protobuf.Timestamp completed_at = 7;
+  bool referral_requested = 8;
+  optional string referral_specialty = 9;
+}
