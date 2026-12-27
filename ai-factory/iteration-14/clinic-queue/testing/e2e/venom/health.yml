@@ -1,0 +1,87 @@
+name: "Clinic Queue Day-0 Stack Readiness"
+vars:
+  base_url: "http://127.0.0.1:19130"
+  nats_monitor_url: "http://127.0.0.1:19122"
+  db_rw_dsn: "postgres://app_rw:local-app-rw-password@127.0.0.1:19120/clinic_queue?sslmode=disable"
+  db_ro_dsn: "postgres://app_ro:local-app-ro-password@127.0.0.1:19120/clinic_queue?sslmode=disable"
+  compose_project: "iter14-clinic-queue-e2e"
+  compose_root: "."
+
+testcases:
+  - name: api_health_and_readiness
+    steps:
+      - name: healthz_returns_200
+        type: http
+        method: GET
+        url: "{{.base_url}}/healthz"
+        retry: 10
+        delay: 1
+        assertions:
+          - result.statuscode ShouldEqual 200
+          - result.bodyjson.status ShouldEqual "ok"
+
+      - name: readyz_returns_200
+        type: http
+        method: GET
+        url: "{{.base_url}}/readyz"
+        assertions:
+          - result.statuscode ShouldEqual 200
+          - result.bodyjson.status ShouldEqual "ok"
+
+  - name: nats_jetstream_healthy
+    steps:
+      - name: nats_healthz_returns_200
+        type: http
+        method: GET
+        url: "{{.nats_monitor_url}}/healthz"
+        assertions:
+          - result.statuscode ShouldEqual 200
+          - result.bodyjson.status ShouldEqual "ok"
+
+      - name: nats_jetstream_enabled
+        type: http
+        method: GET
+        url: "{{.nats_monitor_url}}/jsz"
+        assertions:
+          - result.statuscode ShouldEqual 200
+
+  - name: postgres_role_isolation_bootstrapped
+    steps:
+      - name: app_rw_and_app_ro_are_noinherit
+        type: sql
+        driver: postgres
+        dsn: "{{.db_rw_dsn}}"
+        commands:
+          - "SELECT rolname, rolcanlogin, rolinherit FROM pg_roles WHERE rolname IN ('app_rw', 'app_ro') ORDER BY rolname;"
+        assertions:
+          - result.queries.queries0.rows ShouldHaveLength 2
+          - result.queries.queries0.rows.rows0.rolname ShouldEqual "app_ro"
+          - result.queries.queries0.rows.rows0.rolcanlogin ShouldEqual true
+          - result.queries.queries0.rows.rows0.rolinherit ShouldEqual false
+          - result.queries.queries0.rows.rows1.rolname ShouldEqual "app_rw"
+          - result.queries.queries0.rows.rows1.rolcanlogin ShouldEqual true
+          - result.queries.queries0.rows.rows1.rolinherit ShouldEqual false
+
+      - name: app_ro_can_connect
+        type: sql
+        driver: postgres
+        dsn: "{{.db_ro_dsn}}"
+        commands:
+          - "SELECT current_user AS role_name;"
+        assertions:
+          - result.queries.queries0.rows ShouldHaveLength 1
+          - result.queries.queries0.rows.rows0.role_name ShouldEqual "app_ro"
+
+  - name: server_container_excludes_migrator_creds
+    steps:
+      - name: migrator_env_not_present_in_server
+        type: exec
+        script: >-
+          docker compose -p "{{.compose_project}}"
+          -f "{{.compose_root}}/infra/local/compose.yaml"
+          -f "{{.compose_root}}/infra/e2e/compose.override.yaml"
+          exec -T server env
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldNotContainSubstring "APP_MIGRATOR"
+          - result.systemout ShouldNotContainSubstring "MIGRATOR_DATABASE_URL"

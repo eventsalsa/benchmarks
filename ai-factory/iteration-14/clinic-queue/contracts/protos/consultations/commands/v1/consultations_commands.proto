@@ -1,0 +1,40 @@
+syntax = "proto3";
+
+package consultations.commands.v1;
+
+import "google/protobuf/timestamp.proto";
+
+option go_package = "github.com/example/clinic-queue/services/backend/internal/component/consultations/public/commands/v1;consultationscommandsv1";
+
+// Note: PrepareConsultation and EraseConsultationPatientData are internal
+// policy-only commands and are intentionally excluded from public/commands.
+
+message StartConsultation {
+  string consultation_id = 1;
+  string clinician_id = 2;
+  google.protobuf.Timestamp started_at = 3;
+}
+
+message RecordConsultationNote {
+  string consultation_id = 1;
+  string note_id = 2;
+  string clinician_id = 3;
+  string note_text = 4;
+  google.protobuf.Timestamp recorded_at = 5;
+}
+
+message RecordConsultationOutcome {
+  string consultation_id = 1;
+  string clinician_id = 2;
+  string outcome_code = 3;
+  optional string outcome_summary = 4;
+  google.protobuf.Timestamp recorded_at = 5;
+}
+
+message CompleteConsultation {
+  string consultation_id = 1;
+  string clinician_id = 2;
+  google.protobuf.Timestamp completed_at = 3;
+  optional string referral_specialty = 4;
+  optional string referral_notes = 5;
+}

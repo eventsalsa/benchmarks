@@ -1,0 +1,1115 @@
+openapi: 3.0.3
+info:
+  title: Clinic Queue API
+  version: 2.0.0
+  description: Release 2 REST API for reception queue management, triage escalation, specialist referrals, and consultations.
+servers:
+  - url: http://127.0.0.1:8080
+security:
+  - bearerAuth: []
+
+paths:
+  /v1/patients:
+    post:
+      operationId: registerPatient
+      summary: Register a new patient
+      tags: [reception]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegisterPatientRequest'
+      responses:
+        '201':
+          description: Patient registered
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PatientIDResponse'
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+        '500': { $ref: '#/components/responses/InternalError' }
+        default: { $ref: '#/components/responses/InternalError' }
+    get:
+      operationId: listPatientSummaries
+      summary: List patient summaries
+      tags: [reception]
+      parameters:
+        - name: erased
+          in: query
+          required: false
+          schema:
+            type: boolean
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 50
+        - name: offset
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 0
+            default: 0
+      responses:
+        '200':
+          description: Patient summary list
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PatientSummaryListResponse'
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '500': { $ref: '#/components/responses/InternalError' }
+        default: { $ref: '#/components/responses/InternalError' }
+
+  /v1/patients/{patient_id}:
+    get:
+      operationId: getPatientSummary
+      summary: Get a patient summary
+      tags: [reception]
+      parameters:
+        - name: patient_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Patient summary
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PatientSummaryResponse'
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/InternalError' }
+        default: { $ref: '#/components/responses/InternalError' }
+
+  /v1/patients/{patient_id}/erase:
+    post:
+      operationId: erasePatientData
+      summary: Erase a patient's personal data (GDPR crypto-shredding)
+      tags: [reception]
+      parameters:
+        - name: patient_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Patient personal data erased (idempotent)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PatientIDResponse'
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/InternalError' }
+        default: { $ref: '#/components/responses/InternalError' }
+
+  /v1/queue/check-ins:
+    post:
+      operationId: checkInPatient
+      summary: Check a patient into the clinic queue
+      tags: [reception]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CheckInPatientRequest'
+      responses:
+        '201':
+          description: Patient checked in
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/QueueEntryIDResponse'
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+        '500': { $ref: '#/components/responses/InternalError' }
+        default: { $ref: '#/components/responses/InternalError' }
+
+  /v1/queue:
+    get:
+      operationId: listQueueBoard
+      summary: List the clinic queue board
+      tags: [reception]
+      parameters:
+        - name: clinic_day
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: status
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 50
+        - name: offset
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 0
+            default: 0
+      responses:
+        '200':
+          description: Queue board listing
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/QueueBoardResponse'
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '500': { $ref: '#/components/responses/InternalError' }
+        default: { $ref: '#/components/responses/InternalError' }
+
+  /v1/queue/call-next:
+    post:
+      operationId: callNextPatient
+      summary: Call the next waiting patient
+      tags: [reception]
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CallNextPatientRequest'
+      responses:
+        '200':
+          description: Next waiting patient called
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/QueueEntryIDResponse'
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+        '500': { $ref: '#/components/responses/InternalError' }
+        default: { $ref: '#/components/responses/InternalError' }
+
+  /v1/queue/{queue_entry_id}/escalate:
+    post:
+      operationId: escalateQueueEntryPriority
+      summary: Escalate a waiting queue entry's triage priority upward
+      tags: [reception]
+      parameters:
+        - name: queue_entry_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EscalateQueueEntryPriorityRequest'
+      responses:
+        '200':
+          description: Queue entry priority escalated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/QueueEntryIDResponse'
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+        '500': { $ref: '#/components/responses/InternalError' }
+        default: { $ref: '#/components/responses/InternalError' }
+
+  /v1/queue/{queue_entry_id}/cancel:
+    post:
+      operationId: cancelQueueEntry
+      summary: Cancel a queue entry
+      tags: [reception]
+      parameters:
+        - name: queue_entry_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CancelQueueEntryRequest'
+      responses:
+        '200':
+          description: Queue entry cancelled
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/QueueEntryIDResponse'
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+        '500': { $ref: '#/components/responses/InternalError' }
+        default: { $ref: '#/components/responses/InternalError' }
+
+  /v1/queue/{queue_entry_id}/no-show:
+    post:
+      operationId: markQueueEntryNoShow
+      summary: Mark a called queue entry as no-show
+      tags: [reception]
+      parameters:
+        - name: queue_entry_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Queue entry marked no-show
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/QueueEntryIDResponse'
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '500': { $ref: '#/components/responses/InternalError' }
+        default: { $ref: '#/components/responses/InternalError' }
+
+  /v1/kiosk-credentials:
+    post:
+      operationId: issueKioskCredential
+      summary: Issue a new kiosk credential
+      tags: [reception]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/IssueKioskCredentialRequest'
+      responses:
+        '201':
+          description: Kiosk credential issued (secret returned strictly once)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IssueKioskCredentialResponse'
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+        '500': { $ref: '#/components/responses/InternalError' }
+        default: { $ref: '#/components/responses/InternalError' }
+    get:
+      operationId: listKioskCredentials
+      summary: List kiosk credentials (metadata only)
+      tags: [reception]
+      parameters:
+        - name: status
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 50
+        - name: offset
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 0
+            default: 0
+      responses:
+        '200':
+          description: Kiosk credential list
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/KioskCredentialListResponse'
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '500': { $ref: '#/components/responses/InternalError' }
+        default: { $ref: '#/components/responses/InternalError' }
+
+  /v1/kiosk-credentials/verify:
+    post:
+      operationId: verifyKioskCredential
+      summary: Verify a kiosk credential
+      tags: [reception]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VerifyKioskCredentialRequest'
+      responses:
+        '200':
+          description: Credential verified
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VerifyKioskCredentialResponse'
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '500': { $ref: '#/components/responses/InternalError' }
+        default: { $ref: '#/components/responses/InternalError' }
+
+  /v1/consultations:
+    get:
+      operationId: listConsultationSummaries
+      summary: List consultation summaries
+      tags: [consultations]
+      parameters:
+        - name: patient_id
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+        - name: queue_entry_id
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+        - name: status
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 50
+        - name: offset
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 0
+            default: 0
+      responses:
+        '200':
+          description: Consultation summary list
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ConsultationSummaryListResponse'
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '500': { $ref: '#/components/responses/InternalError' }
+        default: { $ref: '#/components/responses/InternalError' }
+
+  /v1/consultations/{consultation_id}:
+    get:
+      operationId: getConsultationSummary
+      summary: Get a consultation summary
+      tags: [consultations]
+      parameters:
+        - name: consultation_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Consultation summary
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ConsultationSummaryResponse'
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/InternalError' }
+        default: { $ref: '#/components/responses/InternalError' }
+
+  /v1/consultations/{consultation_id}/start:
+    post:
+      operationId: startConsultation
+      summary: Start an awaiting consultation
+      tags: [consultations]
+      parameters:
+        - name: consultation_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Consultation started
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ConsultationIDResponse'
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '500': { $ref: '#/components/responses/InternalError' }
+        default: { $ref: '#/components/responses/InternalError' }
+
+  /v1/consultations/{consultation_id}/notes:
+    post:
+      operationId: recordConsultationNote
+      summary: Record an encrypted note on an in-progress consultation
+      tags: [consultations]
+      parameters:
+        - name: consultation_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RecordConsultationNoteRequest'
+      responses:
+        '201':
+          description: Note recorded
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NoteIDResponse'
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+        '500': { $ref: '#/components/responses/InternalError' }
+        default: { $ref: '#/components/responses/InternalError' }
+    get:
+      operationId: listConsultationNotes
+      summary: List notes for a consultation
+      tags: [consultations]
+      parameters:
+        - name: consultation_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 50
+        - name: offset
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 0
+            default: 0
+      responses:
+        '200':
+          description: Consultation note list
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ConsultationNoteListResponse'
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/InternalError' }
+        default: { $ref: '#/components/responses/InternalError' }
+
+  /v1/consultations/{consultation_id}/outcome:
+    post:
+      operationId: recordConsultationOutcome
+      summary: Record outcome code and optional encrypted summary
+      tags: [consultations]
+      parameters:
+        - name: consultation_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RecordConsultationOutcomeRequest'
+      responses:
+        '200':
+          description: Outcome recorded
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ConsultationIDResponse'
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+        '500': { $ref: '#/components/responses/InternalError' }
+        default: { $ref: '#/components/responses/InternalError' }
+
+  /v1/consultations/{consultation_id}/complete:
+    post:
+      operationId: completeConsultation
+      summary: Complete an in-progress consultation
+      tags: [consultations]
+      parameters:
+        - name: consultation_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CompleteConsultationRequest'
+      responses:
+        '200':
+          description: Consultation completed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ConsultationIDResponse'
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+        '500': { $ref: '#/components/responses/InternalError' }
+        default: { $ref: '#/components/responses/InternalError' }
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  responses:
+    BadRequest:
+      description: Bad request
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    Unauthorized:
+      description: Unauthenticated
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    Forbidden:
+      description: Forbidden
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    NotFound:
+      description: Not found
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    Conflict:
+      description: Conflict
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    Unprocessable:
+      description: Unprocessable request
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    InternalError:
+      description: Internal server error
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+
+  schemas:
+    ErrorResponse:
+      type: object
+      required: [code, message]
+      properties:
+        code:
+          type: string
+        message:
+          type: string
+
+    RegisterPatientRequest:
+      type: object
+      required: [full_name, date_of_birth, contact_phone]
+      properties:
+        full_name:
+          type: string
+        date_of_birth:
+          type: string
+        contact_phone:
+          type: string
+        contact_email:
+          type: string
+          nullable: true
+
+    PatientIDResponse:
+      type: object
+      required: [patient_id]
+      properties:
+        patient_id:
+          type: string
+          format: uuid
+
+    PatientSummaryResponse:
+      type: object
+      required: [patient_id, erased, registered_at]
+      properties:
+        patient_id:
+          type: string
+          format: uuid
+        erased:
+          type: boolean
+        full_name:
+          type: string
+          nullable: true
+        date_of_birth:
+          type: string
+          nullable: true
+        contact_phone:
+          type: string
+          nullable: true
+        contact_email:
+          type: string
+          nullable: true
+        registered_at:
+          type: string
+          format: date-time
+        erased_at:
+          type: string
+          format: date-time
+          nullable: true
+
+    PatientSummaryListResponse:
+      type: object
+      required: [items, total]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/PatientSummaryResponse'
+        total:
+          type: integer
+          format: int64
+
+    CheckInPatientRequest:
+      type: object
+      required: [patient_id, priority]
+      properties:
+        patient_id:
+          type: string
+          format: uuid
+        clinic_day:
+          type: string
+        priority:
+          type: string
+
+    QueueEntryIDResponse:
+      type: object
+      required: [queue_entry_id]
+      properties:
+        queue_entry_id:
+          type: string
+          format: uuid
+
+    CallNextPatientRequest:
+      type: object
+      properties:
+        clinic_day:
+          type: string
+
+    EscalateQueueEntryPriorityRequest:
+      type: object
+      required: [new_priority, reason]
+      properties:
+        new_priority:
+          type: string
+        reason:
+          type: string
+
+    CancelQueueEntryRequest:
+      type: object
+      required: [reason]
+      properties:
+        reason:
+          type: string
+
+    QueueEntryViewResponse:
+      type: object
+      required: [queue_entry_id, patient_id, clinic_day, queue_number, priority, status, checked_in_at, specialist_referral_requested]
+      properties:
+        queue_entry_id:
+          type: string
+          format: uuid
+        patient_id:
+          type: string
+          format: uuid
+        clinic_day:
+          type: string
+        queue_number:
+          type: integer
+          format: int64
+        priority:
+          type: string
+        status:
+          type: string
+        called_by:
+          type: string
+          nullable: true
+        cancel_reason:
+          type: string
+          nullable: true
+        checked_in_at:
+          type: string
+          format: date-time
+        called_at:
+          type: string
+          format: date-time
+          nullable: true
+        cancelled_at:
+          type: string
+          format: date-time
+          nullable: true
+        marked_no_show_at:
+          type: string
+          format: date-time
+          nullable: true
+        specialist_referral_requested:
+          type: boolean
+        referral_specialty:
+          type: string
+          nullable: true
+        referral_requested_at:
+          type: string
+          format: date-time
+          nullable: true
+        last_escalated_from:
+          type: string
+          nullable: true
+        last_escalation_reason:
+          type: string
+          nullable: true
+        last_escalated_by:
+          type: string
+          nullable: true
+        last_escalated_at:
+          type: string
+          format: date-time
+          nullable: true
+
+    QueueBoardResponse:
+      type: object
+      required: [items, total]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/QueueEntryViewResponse'
+        total:
+          type: integer
+          format: int64
+
+    IssueKioskCredentialRequest:
+      type: object
+      required: [kiosk_id, label, expires_at]
+      properties:
+        kiosk_id:
+          type: string
+        label:
+          type: string
+        expires_at:
+          type: string
+          format: date-time
+
+    IssueKioskCredentialResponse:
+      type: object
+      required: [credential_id, kiosk_id, label, secret, expires_at, issued_at]
+      properties:
+        credential_id:
+          type: string
+          format: uuid
+        kiosk_id:
+          type: string
+        label:
+          type: string
+        secret:
+          type: string
+        expires_at:
+          type: string
+          format: date-time
+        issued_at:
+          type: string
+          format: date-time
+
+    KioskCredentialViewResponse:
+      type: object
+      required: [credential_id, kiosk_id, label, status, expires_at, issued_at]
+      properties:
+        credential_id:
+          type: string
+          format: uuid
+        kiosk_id:
+          type: string
+        label:
+          type: string
+        status:
+          type: string
+        expires_at:
+          type: string
+          format: date-time
+        issued_at:
+          type: string
+          format: date-time
+        last_verified_at:
+          type: string
+          format: date-time
+          nullable: true
+
+    KioskCredentialListResponse:
+      type: object
+      required: [items, total]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/KioskCredentialViewResponse'
+        total:
+          type: integer
+          format: int64
+
+    VerifyKioskCredentialRequest:
+      type: object
+      required: [credential_id, secret]
+      properties:
+        credential_id:
+          type: string
+          format: uuid
+        secret:
+          type: string
+
+    VerifyKioskCredentialResponse:
+      type: object
+      required: [credential_id, verified]
+      properties:
+        credential_id:
+          type: string
+          format: uuid
+        verified:
+          type: boolean
+
+    ConsultationIDResponse:
+      type: object
+      required: [consultation_id]
+      properties:
+        consultation_id:
+          type: string
+          format: uuid
+
+    NoteIDResponse:
+      type: object
+      required: [note_id]
+      properties:
+        note_id:
+          type: string
+          format: uuid
+
+    RecordConsultationNoteRequest:
+      type: object
+      required: [note_text]
+      properties:
+        note_text:
+          type: string
+
+    RecordConsultationOutcomeRequest:
+      type: object
+      required: [outcome_code]
+      properties:
+        outcome_code:
+          type: string
+        outcome_summary:
+          type: string
+          nullable: true
+
+    CompleteConsultationRequest:
+      type: object
+      properties:
+        referral_specialty:
+          type: string
+          nullable: true
+        referral_notes:
+          type: string
+          nullable: true
+
+    ConsultationSummaryResponse:
+      type: object
+      required: [consultation_id, queue_entry_id, patient_id, status, called_by, personal_data_erased, called_at]
+      properties:
+        consultation_id:
+          type: string
+          format: uuid
+        queue_entry_id:
+          type: string
+          format: uuid
+        patient_id:
+          type: string
+          format: uuid
+        triage_priority:
+          type: string
+          nullable: true
+        status:
+          type: string
+        called_by:
+          type: string
+        clinician_id:
+          type: string
+          nullable: true
+        outcome_code:
+          type: string
+          nullable: true
+        outcome_summary:
+          type: string
+          nullable: true
+        referral_specialty:
+          type: string
+          nullable: true
+        referral_notes:
+          type: string
+          nullable: true
+        personal_data_erased:
+          type: boolean
+        called_at:
+          type: string
+          format: date-time
+        started_at:
+          type: string
+          format: date-time
+          nullable: true
+        completed_at:
+          type: string
+          format: date-time
+          nullable: true
+
+    ConsultationSummaryListResponse:
+      type: object
+      required: [items, total]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/ConsultationSummaryResponse'
+        total:
+          type: integer
+          format: int64
+
+    ConsultationNoteViewResponse:
+      type: object
+      required: [note_id, consultation_id, clinician_id, redacted, recorded_at]
+      properties:
+        note_id:
+          type: string
+          format: uuid
+        consultation_id:
+          type: string
+          format: uuid
+        clinician_id:
+          type: string
+        note_text:
+          type: string
+          nullable: true
+        redacted:
+          type: boolean
+        recorded_at:
+          type: string
+          format: date-time
+
+    ConsultationNoteListResponse:
+      type: object
+      required: [items, total]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/ConsultationNoteViewResponse'
+        total:
+          type: integer
+          format: int64

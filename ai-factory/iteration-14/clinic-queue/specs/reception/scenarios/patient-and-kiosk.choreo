@@ -1,0 +1,13 @@
+scenario "register-patient-and-duplicate-rejection" {
+  step reception.RegisterPatient by Receptionist
+  step reception.RegisterPatient by Receptionist -> rejected
+}
+
+scenario "issue-and-verify-kiosk-credential" {
+  step reception.IssueKioskCredential by Receptionist
+  step reception.VerifyKioskCredential by Kiosk
+}
+
+scenario "verify-invalid-kiosk-credential-rejected" {
+  step reception.VerifyKioskCredential by Kiosk -> rejected
+}

@@ -1,0 +1,234 @@
+context reception {
+  aggregate Patient
+
+  aggregate QueueEntry
+
+  aggregate KioskCredential
+
+  projection patient_summaries {
+    delivery inline
+    on PatientRegistered, PatientPersonalDataErased
+  }
+
+  projection queue_board {
+    delivery inline
+    on PatientCheckedIn, QueueEntryPriorityEscalated, PatientCalled, QueueEntryCancelled, QueueEntryMarkedNoShow, SpecialistReferralRecorded
+  }
+
+  projection kiosk_credentials_view {
+    delivery inline
+    on KioskCredentialIssued, KioskCredentialVerified
+  }
+
+  contract reception.integration.patient_called.v1
+
+  contract reception.integration.patient_called.v2
+
+  contract reception.integration.patient_erased.v1
+
+  event PatientRegistered v1 frozen {
+    aggregate Patient
+    fields {
+      patient_id: uuid
+      full_name: string @encrypt(erasable, by: patient_id)
+      date_of_birth: string @encrypt(erasable, by: patient_id)
+      contact_phone: string @encrypt(erasable, by: patient_id)
+      contact_email: string? @encrypt(erasable, by: patient_id)
+      registered_at: timestamp
+    }
+  }
+
+  event PatientPersonalDataErased v1 frozen {
+    aggregate Patient
+    fields {
+      patient_id: uuid
+      erased_at: timestamp
+    }
+  }
+
+  event PatientCheckedIn v1 frozen {
+    aggregate QueueEntry
+    fields {
+      queue_entry_id: uuid
+      patient_id: uuid
+      clinic_day: string
+      queue_number: int64
+      priority: string
+      checked_in_at: timestamp
+    }
+  }
+
+  event QueueEntryPriorityEscalated v1 {
+    aggregate QueueEntry
+    fields {
+      queue_entry_id: uuid
+      patient_id: uuid
+      previous_priority: string
+      new_priority: string
+      reason: string
+      escalated_by: string
+      escalated_at: timestamp
+    }
+  }
+
+  event PatientCalled v1 frozen {
+    aggregate QueueEntry
+    fields {
+      queue_entry_id: uuid
+      patient_id: uuid
+      called_by: string
+      called_at: timestamp
+    }
+  }
+
+  event PatientCalled v2 upcasts v1 {
+    aggregate QueueEntry
+    fields {
+      queue_entry_id: uuid
+      patient_id: uuid
+      called_by: string
+      called_at: timestamp
+      priority: string
+    }
+  }
+
+  event QueueEntryCancelled v1 frozen {
+    aggregate QueueEntry
+    fields {
+      queue_entry_id: uuid
+      patient_id: uuid
+      reason: string
+      cancelled_at: timestamp
+    }
+  }
+
+  event QueueEntryMarkedNoShow v1 frozen {
+    aggregate QueueEntry
+    fields {
+      queue_entry_id: uuid
+      patient_id: uuid
+      marked_at: timestamp
+    }
+  }
+
+  event SpecialistReferralRecorded v1 {
+    aggregate QueueEntry
+    fields {
+      queue_entry_id: uuid
+      patient_id: uuid
+      consultation_id: uuid
+      referral_specialty: string
+      requested_at: timestamp
+    }
+  }
+
+  event KioskCredentialIssued v1 frozen {
+    aggregate KioskCredential
+    fields {
+      credential_id: uuid
+      kiosk_id: string
+      label: string
+      expires_at: timestamp
+      issued_at: timestamp
+    }
+  }
+
+  event KioskCredentialVerified v1 frozen {
+    aggregate KioskCredential
+    fields {
+      credential_id: uuid
+      kiosk_id: string
+      verified_at: timestamp
+    }
+  }
+
+  command RegisterPatient {
+    aggregate Patient
+    rejects "invalid patient details", "duplicate patient identity"
+    emits PatientRegistered
+  }
+
+  command ErasePatientData {
+    aggregate Patient
+    rejects "patient not found"
+    emits PatientPersonalDataErased
+  }
+
+  command CheckInPatient {
+    aggregate QueueEntry
+    rejects "patient not found or erased", "patient already active in queue", "invalid queue priority", "kiosk may only check in normal priority"
+    emits PatientCheckedIn
+  }
+
+  command EscalateQueueEntryPriority {
+    aggregate QueueEntry
+    rejects "queue entry not waiting", "invalid queue priority", "invalid triage escalation"
+    emits QueueEntryPriorityEscalated
+  }
+
+  command CallNextPatient {
+    aggregate QueueEntry
+    rejects "no waiting patient in queue"
+    emits PatientCalled
+  }
+
+  command CancelQueueEntry {
+    aggregate QueueEntry
+    rejects "queue entry cannot be cancelled"
+    emits QueueEntryCancelled
+  }
+
+  command MarkQueueEntryNoShow {
+    aggregate QueueEntry
+    rejects "queue entry must be called before marking no-show"
+    emits QueueEntryMarkedNoShow
+  }
+
+  command RecordSpecialistReferral {
+    aggregate QueueEntry
+    emits SpecialistReferralRecorded
+  }
+
+  command IssueKioskCredential {
+    aggregate KioskCredential
+    rejects "invalid kiosk credential parameters"
+    emits KioskCredentialIssued
+  }
+
+  command VerifyKioskCredential {
+    aggregate KioskCredential
+    rejects "invalid or inactive kiosk credential"
+    emits KioskCredentialVerified
+  }
+
+  actor Receptionist {
+    dispatches RegisterPatient, CheckInPatient, EscalateQueueEntryPriority, CancelQueueEntry, MarkQueueEntryNoShow, IssueKioskCredential
+  }
+
+  actor Clinician {
+    dispatches EscalateQueueEntryPriority, CallNextPatient
+  }
+
+  actor Kiosk {
+    dispatches VerifyKioskCredential, CheckInPatient
+  }
+
+  actor PrivacyOfficer {
+    dispatches ErasePatientData
+  }
+
+  policy ReferralTrackingPolicy {
+    on contract consultations.integration.referral_requested.v1 via "ReferralRequested Inbound ACL" {
+      dispatches RecordSpecialistReferral
+    }
+  }
+
+  on PatientCalled {
+    publishes reception.integration.patient_called.v1 via "PatientCalled Legacy Outbound ACL"
+    publishes reception.integration.patient_called.v2 via "PatientCalled Outbound ACL"
+  }
+
+  on PatientPersonalDataErased {
+    publishes reception.integration.patient_erased.v1 via "PatientErased Outbound ACL"
+  }
+}

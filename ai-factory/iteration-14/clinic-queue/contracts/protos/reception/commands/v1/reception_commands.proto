@@ -1,0 +1,69 @@
+syntax = "proto3";
+
+package reception.commands.v1;
+
+import "google/protobuf/timestamp.proto";
+
+option go_package = "github.com/example/clinic-queue/services/backend/internal/component/reception/public/commands/v1;receptioncommandsv1";
+
+message RegisterPatient {
+  string patient_id = 1;
+  string full_name = 2;
+  string date_of_birth = 3;
+  string contact_phone = 4;
+  optional string contact_email = 5;
+  google.protobuf.Timestamp registered_at = 6;
+}
+
+message ErasePatientData {
+  string patient_id = 1;
+  google.protobuf.Timestamp erased_at = 2;
+}
+
+message CheckInPatient {
+  string queue_entry_id = 1;
+  string patient_id = 2;
+  string clinic_day = 3;
+  string priority = 4;
+  google.protobuf.Timestamp checked_in_at = 5;
+}
+
+message EscalateQueueEntryPriority {
+  string queue_entry_id = 1;
+  string new_priority = 2;
+  string reason = 3;
+  string escalated_by = 4;
+  google.protobuf.Timestamp escalated_at = 5;
+}
+
+message CallNextPatient {
+  string clinic_day = 1;
+  string called_by = 2;
+  google.protobuf.Timestamp called_at = 3;
+}
+
+message CancelQueueEntry {
+  string queue_entry_id = 1;
+  string reason = 2;
+  google.protobuf.Timestamp cancelled_at = 3;
+}
+
+message MarkQueueEntryNoShow {
+  string queue_entry_id = 1;
+  google.protobuf.Timestamp marked_at = 2;
+}
+
+message IssueKioskCredential {
+  string credential_id = 1;
+  string kiosk_id = 2;
+  string label = 3;
+  string secret = 4;
+  google.protobuf.Timestamp expires_at = 5;
+  google.protobuf.Timestamp issued_at = 6;
+}
+
+message VerifyKioskCredential {
+  string credential_id = 1;
+  string secret = 2;
+  google.protobuf.Timestamp verified_at = 3;
+}

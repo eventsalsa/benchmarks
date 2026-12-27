@@ -1,0 +1,174 @@
+context consultations {
+  aggregate Consultation
+
+  aggregate PatientPrivacyRecord
+
+  projection consultation_summaries {
+    delivery inline
+    on ConsultationPrepared, ConsultationStarted, ConsultationOutcomeRecorded, ConsultationCompleted, ReferralRequested, ConsultationPatientDataErased
+  }
+
+  projection consultation_notes {
+    delivery inline
+    on ConsultationNoteRecorded, ConsultationPatientDataErased
+  }
+
+  contract consultations.integration.referral_requested.v1
+
+  event ConsultationPrepared v1 frozen {
+    aggregate Consultation
+    fields {
+      consultation_id: uuid
+      queue_entry_id: uuid
+      patient_id: uuid
+      called_by: string
+      called_at: timestamp
+    }
+  }
+
+  event ConsultationPrepared v2 upcasts v1 {
+    aggregate Consultation
+    fields {
+      consultation_id: uuid
+      queue_entry_id: uuid
+      patient_id: uuid
+      called_by: string
+      called_at: timestamp
+      triage_priority: string?
+    }
+  }
+
+  event ConsultationStarted v1 frozen {
+    aggregate Consultation
+    fields {
+      consultation_id: uuid
+      queue_entry_id: uuid
+      patient_id: uuid
+      clinician_id: string
+      started_at: timestamp
+    }
+  }
+
+  event ConsultationNoteRecorded v1 frozen {
+    aggregate Consultation
+    fields {
+      consultation_id: uuid
+      patient_id: uuid
+      clinician_id: string
+      note_text: string @encrypt(erasable, by: patient_id)
+      recorded_at: timestamp
+    }
+  }
+
+  event ConsultationOutcomeRecorded v1 frozen {
+    aggregate Consultation
+    fields {
+      consultation_id: uuid
+      patient_id: uuid
+      clinician_id: string
+      outcome_code: string
+      outcome_summary: string? @encrypt(erasable, by: patient_id)
+      recorded_at: timestamp
+    }
+  }
+
+  event ConsultationCompleted v1 frozen {
+    aggregate Consultation
+    fields {
+      consultation_id: uuid
+      queue_entry_id: uuid
+      patient_id: uuid
+      clinician_id: string
+      outcome_code: string
+      completed_at: timestamp
+    }
+  }
+
+  event ConsultationCompleted v2 upcasts v1 {
+    aggregate Consultation
+    fields {
+      consultation_id: uuid
+      queue_entry_id: uuid
+      patient_id: uuid
+      clinician_id: string
+      outcome_code: string
+      referral_specialty: string?
+      referral_notes: string? @encrypt(erasable, by: patient_id)
+      completed_at: timestamp
+    }
+  }
+
+  event ReferralRequested v1 {
+    aggregate Consultation
+    fields {
+      consultation_id: uuid
+      queue_entry_id: uuid
+      patient_id: uuid
+      referral_specialty: string
+      requested_by: string
+      requested_at: timestamp
+    }
+  }
+
+  event ConsultationPatientDataErased v1 frozen {
+    aggregate PatientPrivacyRecord
+    fields {
+      patient_id: uuid
+      erased_at: timestamp
+    }
+  }
+
+  command PrepareConsultation {
+    aggregate Consultation
+    emits ConsultationPrepared
+  }
+
+  command StartConsultation {
+    aggregate Consultation
+    rejects "consultation not awaiting start"
+    emits ConsultationStarted
+  }
+
+  command RecordConsultationNote {
+    aggregate Consultation
+    rejects "consultation not in progress", "patient personal data erased"
+    emits ConsultationNoteRecorded
+  }
+
+  command RecordConsultationOutcome {
+    aggregate Consultation
+    rejects "consultation not in progress", "invalid outcome code", "patient personal data erased"
+    emits ConsultationOutcomeRecorded
+  }
+
+  command CompleteConsultation {
+    aggregate Consultation
+    rejects "consultation not in progress", "outcome required before completion", "invalid referral details", "patient personal data erased"
+    emits ConsultationCompleted, ReferralRequested
+  }
+
+  command EraseConsultationPatientData {
+    aggregate PatientPrivacyRecord
+    emits ConsultationPatientDataErased
+  }
+
+  actor Clinician {
+    dispatches StartConsultation, RecordConsultationNote, RecordConsultationOutcome, CompleteConsultation
+  }
+
+  policy ConsultationIntakePolicy {
+    on contract reception.integration.patient_called.v2 via "PatientCalled Inbound ACL" {
+      dispatches PrepareConsultation
+    }
+  }
+
+  policy ConsultationErasurePolicy {
+    on contract reception.integration.patient_erased.v1 via "PatientErased Inbound ACL" {
+      dispatches EraseConsultationPatientData
+    }
+  }
+
+  on ReferralRequested {
+    publishes consultations.integration.referral_requested.v1 via "ReferralRequested Outbound ACL"
+  }
+}

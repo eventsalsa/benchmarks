@@ -1,0 +1,20 @@
+syntax = "proto3";
+
+package consultations.events.v1;
+
+import "google/protobuf/timestamp.proto";
+
+option go_package = "github.com/example/clinic-queue/services/backend/internal/component/consultations/public/events/v1;consultationseventsv1";
+
+// Integration contract: consultations.integration.referral_requested.v1
+// Carries strictly opaque IDs, non-PII specialty code, clinician identifier, and timestamps.
+// Zero patient PII — NEVER carries referral_notes.
+message ReferralRequestedIntegrationEvent {
+  string event_id = 1;
+  string consultation_id = 2;
+  string queue_entry_id = 3;
+  string patient_id = 4;
+  string referral_specialty = 5;
+  string requested_by = 6;
+  google.protobuf.Timestamp requested_at = 7;
+}

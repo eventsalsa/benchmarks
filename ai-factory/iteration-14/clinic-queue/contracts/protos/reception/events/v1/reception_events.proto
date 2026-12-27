@@ -1,0 +1,36 @@
+syntax = "proto3";
+
+package reception.events.v1;
+
+import "google/protobuf/timestamp.proto";
+
+option go_package = "github.com/example/clinic-queue/services/backend/internal/component/reception/public/events/v1;receptioneventsv1";
+
+// Integration contract: reception.integration.patient_called.v1
+// Carries strictly opaque IDs, staff identifier, and timestamps (zero patient PII).
+message PatientCalledIntegrationEvent {
+  string event_id = 1;
+  string queue_entry_id = 2;
+  string patient_id = 3;
+  string called_by = 4;
+  google.protobuf.Timestamp called_at = 5;
+}
+
+// Integration contract: reception.integration.patient_called.v2
+// Carries strictly opaque IDs, staff identifier, non-PII triage priority, and timestamps (zero patient PII).
+message PatientCalledV2IntegrationEvent {
+  string event_id = 1;
+  string queue_entry_id = 2;
+  string patient_id = 3;
+  string called_by = 4;
+  google.protobuf.Timestamp called_at = 5;
+  string priority = 6;
+}
+
+// Integration contract: reception.integration.patient_erased.v1
+// Carries strictly opaque patient_id and timestamp (zero patient PII).
+message PatientErasedIntegrationEvent {
+  string event_id = 1;
+  string patient_id = 2;
+  google.protobuf.Timestamp erased_at = 3;
+}
