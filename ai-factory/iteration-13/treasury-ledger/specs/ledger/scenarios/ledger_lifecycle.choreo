@@ -1,0 +1,14 @@
+scenario "open-account-and-freeze" {
+  step ledger.OpenAccount by TreasuryOperator
+  step ledger.FreezeAccount by TreasuryOperator
+}
+
+scenario "close-account-nonzero-balance-rejected" {
+  step ledger.OpenAccount by TreasuryOperator
+  step ledger.CloseAccount by TreasuryOperator -> rejected
+}
+
+scenario "close-zero-balance-account" {
+  step ledger.OpenAccount by TreasuryOperator
+  step ledger.CloseAccount by TreasuryOperator
+}

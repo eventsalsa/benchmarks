@@ -1,0 +1,32 @@
+version: 3
+allow: { depOnAnyVendor: false }
+excludeFiles: [_test\.go$]
+
+components:
+  shared/money:     { in: internal/shared/money/** }
+  shared/schemaiso: { in: internal/shared/schemaiso/** }
+  shared/doc:       { in: internal/shared }
+  config:           { in: internal/config/** }
+  transfers/domain: { in: internal/component/transfers/domain/** }
+  transfers/public: { in: internal/component/transfers/public/** }
+  transfers/infra:  { in: internal/component/transfers/infra/** }
+  ledger/domain:    { in: internal/component/ledger/domain/** }
+  ledger/public:    { in: internal/component/ledger/public/** }
+  ledger/infra:     { in: internal/component/ledger/infra/** }
+  delivery:         { in: internal/delivery/** }
+  bootstrap:        { in: internal/bootstrap/** }
+  entrypoints:      { in: cmd/** }
+
+deps:
+  # Zero-dep stdlib components (config, shared/money, shared/doc) are omitted from deps:
+  # because go-arch-lint v3 rejects empty mayDependOn: [] entries.
+  shared/schemaiso: { anyVendorDeps: true }
+  transfers/domain: { mayDependOn: [transfers/domain, shared/money] }
+  ledger/domain:    { mayDependOn: [ledger/domain, shared/money] }
+  transfers/public: { mayDependOn: [transfers/public], anyVendorDeps: true }
+  ledger/public:    { mayDependOn: [ledger/public], anyVendorDeps: true }
+  transfers/infra:  { mayDependOn: [transfers/infra, transfers/domain, transfers/public, ledger/public, shared/money, shared/schemaiso], anyVendorDeps: true }
+  ledger/infra:     { mayDependOn: [ledger/infra, ledger/domain, ledger/public, transfers/public, shared/money, shared/schemaiso], anyVendorDeps: true }
+  delivery:         { mayDependOn: [delivery, transfers/public, ledger/public, shared/money], anyVendorDeps: true }
+  bootstrap:        { mayDependOn: [bootstrap, config, shared/money, shared/schemaiso, transfers/domain, transfers/public, transfers/infra, ledger/domain, ledger/public, ledger/infra], anyVendorDeps: true }
+  entrypoints:      { mayDependOn: [bootstrap, delivery, config, shared/money, shared/schemaiso, transfers/public, ledger/public], anyVendorDeps: true }

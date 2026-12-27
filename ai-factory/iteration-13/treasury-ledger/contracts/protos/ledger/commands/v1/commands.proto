@@ -1,0 +1,29 @@
+syntax = "proto3";
+
+package ledger.commands.v1;
+
+option go_package = "github.com/example/treasury-ledger/services/backend/internal/component/ledger/public/commands/v1;ledgercommandsv1";
+
+import "google/protobuf/timestamp.proto";
+
+message OpenAccount {
+  string account_id = 1;
+  string owner_name = 2;
+  string account_number = 3;
+  string routing_number = 4;
+  string account_type = 5;
+  string currency = 6;
+  bool allow_overdraft = 7;
+  google.protobuf.Timestamp opened_at = 8;
+}
+
+message FreezeAccount {
+  string account_id = 1;
+  string reason = 2;
+  google.protobuf.Timestamp frozen_at = 3;
+}
+
+message CloseAccount {
+  string account_id = 1;
+  google.protobuf.Timestamp closed_at = 2;
+}

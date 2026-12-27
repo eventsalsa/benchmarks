@@ -1,0 +1,34 @@
+scenario "end-to-end-settlement-posts-ledger-and-notifies" {
+  step transfers.CreateTransfer by TreasuryOperator {
+    transfers.ProviderDispatchPolicy when "within approval threshold"
+    transfers.SubmitTransfer -> TransferSubmitted
+  }
+  step transfers.SettleTransfer from PaymentProvider {
+    ledger.PostJournalEntry -> JournalEntryPosted
+  }
+}
+
+scenario "notification-failure-preserves-ledger-entry" {
+  step transfers.CreateTransfer by TreasuryOperator {
+    transfers.ProviderDispatchPolicy when "within approval threshold"
+    transfers.SubmitTransfer -> TransferSubmitted
+  }
+  step transfers.SettleTransfer from PaymentProvider {
+    ledger.PostJournalEntry -> JournalEntryPosted
+    ledger.NotificationService -> rejected
+    ledger.CustomerNotificationPolicy -> rejected
+  }
+}
+
+scenario "end-to-end-high-value-approval-settlement-and-reversal" {
+  step transfers.CreateTransfer by TreasuryOperator
+  step transfers.ApproveTransfer by TreasuryApprover {
+    transfers.SubmitTransfer -> TransferSubmitted
+  }
+  step transfers.SettleTransfer from PaymentProvider {
+    ledger.PostJournalEntry -> JournalEntryPosted
+  }
+  step transfers.ReverseTransfer by TreasuryApprover {
+    ledger.PostReversalJournalEntry -> ReversalJournalEntryPosted
+  }
+}

@@ -1,0 +1,66 @@
+name: "Infrastructure smoke E2E suite"
+vars:
+  repo_root: "../../.."
+  base_url: "http://127.0.0.1:19211"
+  nats_mon_url: "http://127.0.0.1:19213"
+  compose_project: "iter13-treasury-ledger-e2e"
+
+testcases:
+  - name: api_health_and_readiness
+    steps:
+      - name: healthz_returns_200
+        type: http
+        method: GET
+        url: "{{.base_url}}/healthz"
+        assertions:
+          - result.statuscode ShouldEqual 200
+          - result.bodyjson.status ShouldEqual "ok"
+
+      - name: readyz_returns_200
+        type: http
+        method: GET
+        url: "{{.base_url}}/readyz"
+        assertions:
+          - result.statuscode ShouldEqual 200
+          - result.bodyjson.status ShouldEqual "ok"
+
+  - name: broker_jetstream_enabled
+    steps:
+      - name: nats_varz_reports_jetstream
+        type: http
+        method: GET
+        url: "{{.nats_mon_url}}/jsz"
+        assertions:
+          - result.statuscode ShouldEqual 200
+          - result.bodyjson.disabled ShouldBeFalse
+
+  - name: postgres_schema_isolation_roles_present
+    steps:
+      - name: base_and_worker_roles_configured
+        type: exec
+        script: >-
+          docker compose -p "{{.compose_project}}"
+          -f "{{.repo_root}}/infra/local/compose.yaml"
+          -f "{{.repo_root}}/infra/e2e/compose.override.yaml"
+          exec -T postgres psql -U postgres -d treasury -tAc
+          "SELECT rolname, rolcanlogin, rolinherit FROM pg_roles WHERE rolname IN ('app_migrator','app_rw','app_ro','transfers_worker','ledger_worker') ORDER BY rolname;"
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "app_migrator|t|t"
+          - result.systemout ShouldContainSubstring "app_ro|t|f"
+          - result.systemout ShouldContainSubstring "app_rw|t|f"
+          - result.systemout ShouldContainSubstring "ledger_worker|t|t"
+          - result.systemout ShouldContainSubstring "transfers_worker|t|t"
+
+  - name: worker_entrypoint_running
+    steps:
+      - name: worker_logs_ready
+        type: exec
+        script: >-
+          docker compose -p "{{.compose_project}}"
+          -f "{{.repo_root}}/infra/local/compose.yaml"
+          -f "{{.repo_root}}/infra/e2e/compose.override.yaml"
+          logs --no-color worker
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "worker runtime ready"

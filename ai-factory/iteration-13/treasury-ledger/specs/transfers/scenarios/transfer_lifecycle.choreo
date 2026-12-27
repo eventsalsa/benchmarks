@@ -1,0 +1,82 @@
+scenario "happy-transfer-settlement" {
+  step transfers.CreateTransfer by TreasuryOperator {
+    transfers.ProviderDispatchPolicy when "within approval threshold"
+    transfers.SubmitTransfer -> TransferSubmitted
+  }
+  step transfers.SettleTransfer from PaymentProvider {
+    ledger.PostJournalEntry -> JournalEntryPosted
+  }
+}
+
+scenario "high-value-transfer-approved-and-settled" {
+  step transfers.CreateTransfer by TreasuryOperator
+  step transfers.ApproveTransfer by TreasuryApprover {
+    transfers.SubmitTransfer -> TransferSubmitted
+  }
+  step transfers.SettleTransfer from PaymentProvider {
+    ledger.PostJournalEntry -> JournalEntryPosted
+  }
+}
+
+scenario "high-value-transfer-rejected" {
+  step transfers.CreateTransfer by TreasuryOperator
+  step transfers.RejectTransfer by TreasuryApprover
+}
+
+scenario "high-value-self-approval-rejected" {
+  step transfers.CreateTransfer by TreasuryOperator
+  step transfers.ApproveTransfer by TreasuryApprover -> rejected
+}
+
+scenario "settled-transfer-reversal-and-idempotency" {
+  step transfers.CreateTransfer by TreasuryOperator {
+    transfers.ProviderDispatchPolicy when "within approval threshold"
+    transfers.SubmitTransfer -> TransferSubmitted
+  }
+  step transfers.SettleTransfer from PaymentProvider {
+    ledger.PostJournalEntry -> JournalEntryPosted
+  }
+  step transfers.ReverseTransfer by TreasuryApprover {
+    ledger.PostReversalJournalEntry -> ReversalJournalEntryPosted
+  }
+  step transfers.ReverseTransfer by TreasuryApprover -> noop
+}
+
+scenario "reverse-non-settled-transfer-rejected" {
+  step transfers.CreateTransfer by TreasuryOperator {
+    transfers.ProviderDispatchPolicy when "within approval threshold"
+    transfers.SubmitTransfer -> TransferSubmitted
+  }
+  step transfers.ReverseTransfer by TreasuryApprover -> rejected
+}
+
+scenario "duplicate-settlement-callback-noop" {
+  step transfers.CreateTransfer by TreasuryOperator {
+    transfers.ProviderDispatchPolicy when "within approval threshold"
+    transfers.SubmitTransfer -> TransferSubmitted
+  }
+  step transfers.SettleTransfer from PaymentProvider {
+    ledger.PostJournalEntry -> JournalEntryPosted
+  }
+  step transfers.SettleTransfer from PaymentProvider -> noop
+}
+
+scenario "invalid-transfer-rejected" {
+  step transfers.CreateTransfer by TreasuryOperator -> rejected
+}
+
+scenario "cancel-pending-transfer" {
+  step transfers.CreateTransfer by TreasuryOperator {
+    transfers.ProviderDispatchPolicy when "within approval threshold"
+    transfers.SubmitTransfer -> rejected
+  }
+  step transfers.CancelTransfer by TreasuryOperator
+}
+
+scenario "provider-failure-records-failed" {
+  step transfers.CreateTransfer by TreasuryOperator {
+    transfers.ProviderDispatchPolicy when "within approval threshold"
+    transfers.SubmitTransfer -> TransferSubmitted
+  }
+  step transfers.FailTransfer from PaymentProvider
+}
