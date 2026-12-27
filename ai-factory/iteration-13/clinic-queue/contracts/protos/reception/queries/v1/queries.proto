@@ -1,0 +1,74 @@
+syntax = "proto3";
+
+package reception.queries.v1;
+
+import "google/protobuf/timestamp.proto";
+
+option go_package = "github.com/example/clinic-queue/services/backend/internal/component/reception/public/queries/v1;queriesv1";
+
+message GetPatient {
+  string patient_id = 1;
+}
+
+message PatientView {
+  string patient_id = 1;
+  optional string full_name = 2;
+  optional string email = 3;
+  optional string phone = 4;
+  optional string date_of_birth = 5;
+  bool erased = 6;
+  google.protobuf.Timestamp registered_at = 7;
+  google.protobuf.Timestamp erased_at = 8;
+}
+
+message ListQueueBoard {
+  string queue_id = 1;
+  string status_filter = 2;
+  int32 limit = 3;
+  int32 offset = 4;
+}
+
+message QueueEntryView {
+  string queue_id = 1;
+  string entry_id = 2;
+  string patient_id = 3;
+  string ticket_number = 4;
+  string priority = 5;
+  string status = 6;
+  optional string room_code = 7;
+  google.protobuf.Timestamp checked_in_at = 8;
+  google.protobuf.Timestamp called_at = 9;
+  google.protobuf.Timestamp closed_at = 10;
+}
+
+message QueueBoardView {
+  string queue_id = 1;
+  repeated QueueEntryView entries = 2;
+  int64 total = 3;
+}
+
+message GetQueueEntry {
+  string queue_id = 1;
+  string entry_id = 2;
+}
+
+message ListKioskCredentials {
+  string patient_id = 1;
+  int32 limit = 2;
+  int32 offset = 3;
+}
+
+message KioskCredentialView {
+  string credential_id = 1;
+  string patient_id = 2;
+  string status = 3;
+  int64 failed_attempts = 4;
+  optional string revoked_reason = 5;
+  google.protobuf.Timestamp expires_at = 6;
+  google.protobuf.Timestamp issued_at = 7;
+  google.protobuf.Timestamp revoked_at = 8;
+}
+
+message KioskCredentialListView {
+  repeated KioskCredentialView credentials = 1;
+}

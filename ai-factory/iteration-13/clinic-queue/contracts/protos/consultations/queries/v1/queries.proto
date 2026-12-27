@@ -1,0 +1,55 @@
+syntax = "proto3";
+
+package consultations.queries.v1;
+
+import "google/protobuf/timestamp.proto";
+
+option go_package = "github.com/example/clinic-queue/services/backend/internal/component/consultations/public/queries/v1;queriesv1";
+
+message GetPatientProfile {
+  string patient_id = 1;
+}
+
+message PatientProfileView {
+  string patient_id = 1;
+  optional string full_name = 2;
+  optional string date_of_birth = 3;
+  bool erased = 4;
+  google.protobuf.Timestamp recorded_at = 5;
+  google.protobuf.Timestamp erased_at = 6;
+}
+
+message GetConsultation {
+  string consultation_id = 1;
+}
+
+message ConsultationView {
+  string consultation_id = 1;
+  string queue_id = 2;
+  string entry_id = 3;
+  string patient_id = 4;
+  string ticket_number = 5;
+  string room_code = 6;
+  optional string clinician_id = 7;
+  string status = 8;
+  optional string clinical_notes = 9;
+  optional string outcome_code = 10;
+  optional string outcome_summary = 11;
+  bool patient_erased = 12;
+  google.protobuf.Timestamp opened_at = 13;
+  google.protobuf.Timestamp started_at = 14;
+  google.protobuf.Timestamp completed_at = 15;
+  google.protobuf.Timestamp aborted_at = 16;
+}
+
+message ListConsultations {
+  string patient_id = 1;
+  string status_filter = 2;
+  int32 limit = 3;
+  int32 offset = 4;
+}
+
+message ConsultationListView {
+  repeated ConsultationView consultations = 1;
+  int64 total = 2;
+}

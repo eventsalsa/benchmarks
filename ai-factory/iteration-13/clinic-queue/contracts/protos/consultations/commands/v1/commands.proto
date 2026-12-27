@@ -1,0 +1,27 @@
+syntax = "proto3";
+
+package consultations.commands.v1;
+
+import "google/protobuf/timestamp.proto";
+
+option go_package = "github.com/example/clinic-queue/services/backend/internal/component/consultations/public/commands/v1;commandsv1";
+
+message StartConsultation {
+  string consultation_id = 1;
+  string clinician_id = 2;
+  google.protobuf.Timestamp started_at = 3;
+}
+
+message RecordConsultationNotes {
+  string consultation_id = 1;
+  string clinical_notes = 2;
+  optional string outcome_code = 3;
+  optional string outcome_summary = 4;
+  google.protobuf.Timestamp recorded_at = 5;
+}
+
+message CompleteConsultation {
+  string consultation_id = 1;
+  optional string outcome_code = 2;
+  google.protobuf.Timestamp completed_at = 3;
+}

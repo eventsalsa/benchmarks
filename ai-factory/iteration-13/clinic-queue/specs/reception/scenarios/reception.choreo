@@ -1,0 +1,91 @@
+scenario "patient-registration-and-duplicate-rejection" {
+  step reception.RegisterPatient by Receptionist
+  step reception.RegisterPatient by Receptionist -> rejected
+}
+
+scenario "patient-registration-invalid-details" {
+  step reception.RegisterPatient by Receptionist -> rejected
+}
+
+scenario "queue-check-in-call-cancel-and-no-show" {
+  step reception.RegisterPatient by Receptionist
+  step reception.CheckInPatient by Receptionist
+  step reception.CheckInPatient by Receptionist -> rejected
+  step reception.CallNextPatient by Receptionist
+  step reception.RecordNoShow by Clinician {
+    consultations.QueueEntryClosedInboundPolicy when "consultation is pending"
+    consultations.AbortConsultation -> ConsultationAborted
+  }
+  step reception.CallNextPatient by Receptionist -> rejected
+}
+
+scenario "queue-check-in-and-cancel" {
+  step reception.RegisterPatient by Receptionist
+  step reception.CheckInPatient by Receptionist
+  step reception.CancelQueueEntry by Receptionist
+  step reception.CancelQueueEntry by Receptionist -> rejected
+}
+
+scenario "kiosk-check-in-and-cancel" {
+  step reception.RegisterPatient by Receptionist
+  step reception.IssueKioskCredential by Receptionist
+  step reception.VerifyKioskCredential by Kiosk -> KioskCredentialVerified
+  step reception.CheckInPatient by Kiosk
+  step reception.CancelQueueEntry by Kiosk
+}
+
+scenario "receptionist-records-no-show" {
+  step reception.RegisterPatient by Receptionist
+  step reception.CheckInPatient by Receptionist
+  step reception.CallNextPatient by Receptionist
+  step reception.RecordNoShow by Receptionist {
+    consultations.QueueEntryClosedInboundPolicy when "consultation is pending"
+    consultations.AbortConsultation -> ConsultationAborted
+  }
+}
+
+scenario "kiosk-credential-verify-and-lockout" {
+  step reception.RegisterPatient by Receptionist
+  step reception.IssueKioskCredential by Receptionist
+  step reception.VerifyKioskCredential by Kiosk -> KioskCredentialVerified
+  step reception.VerifyKioskCredential by Kiosk -> KioskCredentialVerificationFailed {
+    reception.KioskCredentialLockoutPolicy when "failed attempts reach lockout threshold"
+    reception.RevokeKioskCredential -> KioskCredentialRevoked
+  }
+  step reception.VerifyKioskCredential by Kiosk -> rejected
+}
+
+scenario "kiosk-credential-revocation-idempotent" {
+  step reception.RegisterPatient by Receptionist
+  step reception.IssueKioskCredential by Receptionist
+  step reception.RevokeKioskCredential by Receptionist
+  step reception.RevokeKioskCredential by Receptionist -> noop
+}
+
+scenario "patient-erasure-revokes-kiosk-credentials" {
+  step reception.RegisterPatient by Receptionist
+  step reception.IssueKioskCredential by Receptionist
+  step reception.ErasePatient by PrivacyOfficer {
+    reception.KioskCredentialErasurePolicy when "patient has active kiosk credentials"
+    reception.RevokeKioskCredential -> KioskCredentialRevoked
+  }
+  step reception.ErasePatient by PrivacyOfficer -> noop
+  step reception.CheckInPatient by Receptionist -> rejected
+}
+
+scenario "queue-emergency-triage-and-escalation" {
+  step reception.RegisterPatient by Receptionist
+  step reception.CheckInPatient by Receptionist
+  step reception.EscalateQueueEntryPriority by Receptionist
+  step reception.EscalateQueueEntryPriority by Clinician
+  step reception.EscalateQueueEntryPriority by Receptionist -> rejected
+  step reception.CallNextPatient by Clinician
+  step reception.EscalateQueueEntryPriority by Clinician -> rejected
+}
+
+scenario "kiosk-high-priority-checkin-rejected" {
+  step reception.RegisterPatient by Receptionist
+  step reception.IssueKioskCredential by Receptionist
+  step reception.VerifyKioskCredential by Kiosk -> KioskCredentialVerified
+  step reception.CheckInPatient by Kiosk -> rejected
+}

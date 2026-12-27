@@ -1,0 +1,56 @@
+scenario "happy-clinic-visit-via-kiosk" {
+  step reception.RegisterPatient by Receptionist {
+    consultations.RecordPatientProfile -> PatientProfileRecorded
+  }
+  step reception.IssueKioskCredential by Receptionist
+  step reception.VerifyKioskCredential by Kiosk -> KioskCredentialVerified
+  step reception.CheckInPatient by Kiosk
+  step reception.CallNextPatient by Clinician {
+    consultations.OpenConsultation -> ConsultationOpened
+  }
+  step consultations.StartConsultation by Clinician
+  step consultations.RecordConsultationNotes by Clinician
+  step consultations.CompleteConsultation by Clinician {
+    reception.CompleteQueueEntry -> QueueEntryCompleted
+  }
+}
+
+scenario "cross-context-gdpr-erasure" {
+  step reception.RegisterPatient by Receptionist {
+    consultations.RecordPatientProfile -> PatientProfileRecorded
+  }
+  step reception.IssueKioskCredential by Receptionist
+  step reception.CheckInPatient by Receptionist
+  step reception.CallNextPatient by Receptionist {
+    consultations.OpenConsultation -> ConsultationOpened
+  }
+  step consultations.StartConsultation by Clinician
+  step consultations.RecordConsultationNotes by Clinician
+  step consultations.CompleteConsultation by Clinician {
+    reception.CompleteQueueEntry -> QueueEntryCompleted
+  }
+  step reception.ErasePatient by PrivacyOfficer {
+    reception.KioskCredentialErasurePolicy when "patient has active kiosk credentials"
+    reception.RevokeKioskCredential -> KioskCredentialRevoked
+    consultations.ErasePatientData -> PatientDataErased
+  }
+}
+
+scenario "emergency-triage-referral-and-erasure" {
+  step reception.RegisterPatient by Receptionist {
+    consultations.RecordPatientProfile -> PatientProfileRecorded
+  }
+  step reception.CheckInPatient by Receptionist
+  step reception.EscalateQueueEntryPriority by Clinician
+  step reception.CallNextPatient by Clinician {
+    consultations.OpenConsultation -> ConsultationOpened
+  }
+  step consultations.StartConsultation by Clinician
+  step consultations.RecordConsultationNotes by Clinician
+  step consultations.CompleteConsultation by Clinician {
+    reception.CompleteQueueEntry -> QueueEntryCompleted
+  }
+  step reception.ErasePatient by PrivacyOfficer {
+    consultations.ErasePatientData -> PatientDataErased
+  }
+}

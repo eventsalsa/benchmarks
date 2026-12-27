@@ -1,0 +1,316 @@
+context reception {
+  aggregate Patient {
+    snapshot every 25
+  }
+
+  aggregate ClinicQueue {
+    snapshot every 50
+  }
+
+  aggregate KioskCredential {
+    snapshot every 10
+  }
+
+  projection patient_directory {
+    delivery inline
+    on PatientRegistered, PatientErased
+  }
+
+  projection queue_board {
+    delivery inline
+    on QueueEntryCheckedIn, QueueEntryPriorityEscalated, QueueEntryCalled, QueueEntryCancelled, QueueEntryMarkedNoShow, QueueEntryCompleted
+  }
+
+  projection kiosk_credentials {
+    delivery inline
+    on KioskCredentialIssued, KioskCredentialVerified, KioskCredentialVerificationFailed, KioskCredentialRevoked
+  }
+
+  contract reception.integration.patient_registered.v1
+
+  contract reception.integration.patient_erased.v1
+
+  contract reception.integration.queue_entry_called.v1 deprecated
+
+  contract reception.integration.queue_entry_called.v2
+
+  contract reception.integration.queue_entry_closed.v1
+
+  event PatientRegistered v1 frozen {
+    aggregate Patient
+    fields {
+      patient_id: uuid
+      full_name: string @encrypt(erasable)
+      email: string @encrypt(erasable)
+      phone: string @encrypt(erasable)
+      date_of_birth: string @encrypt(erasable)
+      registered_at: timestamp
+    }
+  }
+
+  event PatientErased v1 frozen {
+    aggregate Patient
+    fields {
+      patient_id: uuid
+      erased_at: timestamp
+      reason: string
+    }
+  }
+
+  event QueueEntryCheckedIn v1 frozen {
+    aggregate ClinicQueue
+    fields {
+      queue_id: uuid
+      entry_id: uuid
+      patient_id: uuid
+      ticket_number: string
+      priority: string
+      checked_in_at: timestamp
+    }
+  }
+
+  event QueueEntryPriorityEscalated v1 {
+    aggregate ClinicQueue
+    fields {
+      queue_id: uuid
+      entry_id: uuid
+      patient_id: uuid
+      previous_priority: string
+      new_priority: string
+      reason: string
+      escalated_at: timestamp
+    }
+  }
+
+  event QueueEntryCalled v1 frozen {
+    aggregate ClinicQueue
+    fields {
+      queue_id: uuid
+      entry_id: uuid
+      patient_id: uuid
+      ticket_number: string
+      room_code: string
+      called_at: timestamp
+    }
+  }
+
+  event QueueEntryCalled v2 upcasts v1 {
+    aggregate ClinicQueue
+    fields {
+      queue_id: uuid
+      entry_id: uuid
+      patient_id: uuid
+      ticket_number: string
+      room_code: string
+      priority: string?
+      called_at: timestamp
+    }
+  }
+
+  event QueueEntryCancelled v1 frozen {
+    aggregate ClinicQueue
+    fields {
+      queue_id: uuid
+      entry_id: uuid
+      patient_id: uuid
+      ticket_number: string
+      reason: string
+      cancelled_at: timestamp
+    }
+  }
+
+  event QueueEntryMarkedNoShow v1 frozen {
+    aggregate ClinicQueue
+    fields {
+      queue_id: uuid
+      entry_id: uuid
+      patient_id: uuid
+      ticket_number: string
+      marked_at: timestamp
+    }
+  }
+
+  event QueueEntryCompleted v1 frozen {
+    aggregate ClinicQueue
+    fields {
+      queue_id: uuid
+      entry_id: uuid
+      patient_id: uuid
+      ticket_number: string
+      completed_at: timestamp
+    }
+  }
+
+  event QueueEntryCompleted v2 upcasts v1 {
+    aggregate ClinicQueue
+    fields {
+      queue_id: uuid
+      entry_id: uuid
+      patient_id: uuid
+      ticket_number: string
+      referral_requested: bool
+      referral_specialty: string?
+      completed_at: timestamp
+    }
+  }
+
+  event KioskCredentialIssued v1 frozen {
+    aggregate KioskCredential
+    fields {
+      credential_id: uuid
+      patient_id: uuid
+      verifier_hash: string
+      expires_at: timestamp
+      issued_at: timestamp
+    }
+  }
+
+  event KioskCredentialVerified v1 frozen {
+    aggregate KioskCredential
+    fields {
+      credential_id: uuid
+      patient_id: uuid
+      verified_at: timestamp
+    }
+  }
+
+  event KioskCredentialVerificationFailed v1 frozen {
+    aggregate KioskCredential
+    fields {
+      credential_id: uuid
+      patient_id: uuid
+      failed_attempts: int64
+      failed_at: timestamp
+    }
+  }
+
+  event KioskCredentialRevoked v1 frozen {
+    aggregate KioskCredential
+    fields {
+      credential_id: uuid
+      patient_id: uuid
+      reason: string
+      revoked_at: timestamp
+    }
+  }
+
+  command RegisterPatient {
+    aggregate Patient
+    rejects "invalid patient details", "duplicate patient email"
+    emits PatientRegistered
+  }
+
+  command ErasePatient {
+    aggregate Patient
+    rejects "patient not found"
+    emits PatientErased
+  }
+
+  command CheckInPatient {
+    aggregate ClinicQueue
+    rejects "invalid check-in request", "kiosk priority not allowed", "patient not active", "patient already checked in"
+    emits QueueEntryCheckedIn
+  }
+
+  command EscalateQueueEntryPriority {
+    aggregate ClinicQueue
+    rejects "entry not found", "entry not waiting", "invalid priority escalation", "invalid escalation reason"
+    emits QueueEntryPriorityEscalated
+  }
+
+  command CallNextPatient {
+    aggregate ClinicQueue
+    rejects "no waiting patients", "invalid room code"
+    emits QueueEntryCalled
+  }
+
+  command CancelQueueEntry {
+    aggregate ClinicQueue
+    rejects "entry not found", "entry cannot be cancelled"
+    emits QueueEntryCancelled
+  }
+
+  command RecordNoShow {
+    aggregate ClinicQueue
+    rejects "entry not found", "entry not called"
+    emits QueueEntryMarkedNoShow
+  }
+
+  command CompleteQueueEntry {
+    aggregate ClinicQueue
+    rejects "entry not found", "entry not called"
+    emits QueueEntryCompleted
+  }
+
+  command IssueKioskCredential {
+    aggregate KioskCredential
+    rejects "patient not active", "invalid credential request"
+    emits KioskCredentialIssued
+  }
+
+  command VerifyKioskCredential {
+    aggregate KioskCredential
+    rejects "credential not found", "credential revoked", "credential expired"
+    emits KioskCredentialVerified, KioskCredentialVerificationFailed
+  }
+
+  command RevokeKioskCredential {
+    aggregate KioskCredential
+    rejects "credential not found"
+    emits KioskCredentialRevoked
+  }
+
+  actor Receptionist {
+    dispatches RegisterPatient, CheckInPatient, EscalateQueueEntryPriority, CallNextPatient, CancelQueueEntry, RecordNoShow, IssueKioskCredential, RevokeKioskCredential
+  }
+
+  actor Kiosk {
+    dispatches VerifyKioskCredential, CheckInPatient, CancelQueueEntry
+  }
+
+  actor Clinician {
+    dispatches EscalateQueueEntryPriority, CallNextPatient, RecordNoShow
+  }
+
+  actor PrivacyOfficer {
+    dispatches ErasePatient
+  }
+
+  on PatientRegistered {
+    publishes reception.integration.patient_registered.v1 via "PatientRegistered Outbound ACL"
+  }
+
+  on PatientErased {
+    publishes reception.integration.patient_erased.v1 via "PatientErased Outbound ACL"
+  }
+
+  on QueueEntryCalled {
+    publishes reception.integration.queue_entry_called.v2 via "QueueEntryCalled Outbound ACL"
+  }
+
+  on QueueEntryCancelled {
+    publishes reception.integration.queue_entry_closed.v1 via "QueueEntryClosed Outbound ACL"
+  }
+
+  on QueueEntryMarkedNoShow {
+    publishes reception.integration.queue_entry_closed.v1 via "QueueEntryClosed Outbound ACL"
+  }
+
+  policy KioskCredentialErasurePolicy {
+    on PatientErased when "patient has active kiosk credentials" {
+      dispatches RevokeKioskCredential
+    }
+  }
+
+  policy KioskCredentialLockoutPolicy {
+    on KioskCredentialVerificationFailed when "failed attempts reach lockout threshold" {
+      dispatches RevokeKioskCredential
+    }
+  }
+
+  policy ConsultationCompletedInboundPolicy {
+    on contract consultations.integration.consultation_completed.v2 via "ConsultationCompleted Inbound ACL" {
+      dispatches CompleteQueueEntry
+    }
+  }
+}

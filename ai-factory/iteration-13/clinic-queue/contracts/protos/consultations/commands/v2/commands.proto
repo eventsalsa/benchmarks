@@ -1,0 +1,15 @@
+syntax = "proto3";
+
+package consultations.commands.v2;
+
+import "google/protobuf/timestamp.proto";
+
+option go_package = "github.com/example/clinic-queue/services/backend/internal/component/consultations/public/commands/v2;commandsv2";
+
+message CompleteConsultation {
+  string consultation_id = 1;
+  optional string outcome_code = 2;
+  google.protobuf.Timestamp completed_at = 3;
+  optional string referral_specialty = 4;
+  optional string referral_notes = 5;
+}
