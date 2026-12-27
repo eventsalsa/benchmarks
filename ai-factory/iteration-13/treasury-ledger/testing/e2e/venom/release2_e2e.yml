@@ -1,0 +1,424 @@
+name: "Treasury Ledger Release 2 E2E suite (dual-control, reversals, RBAC, filters, DLQ)"
+vars:
+  repo_root: "../../.."
+  base_url: "http://127.0.0.1:19211"
+  mock_ext_url: "http://127.0.0.1:19214"
+  nats_url: "nats://127.0.0.1:19212"
+  compose_project: "iter13-treasury-ledger-e2e"
+  operator_jwt: ""
+  approver_jwt: ""
+  same_sub_approver_jwt: ""
+  viewer_jwt: ""
+  webhook_secret: ""
+
+testcases:
+  - name: release2_rbac_matrix
+    steps:
+      - name: approver_cannot_create_transfer
+        type: http
+        method: POST
+        url: "{{.base_url}}/v1/transfers"
+        headers:
+          Authorization: "Bearer {{.approver_jwt}}"
+          Content-Type: "application/json"
+        body: '{}'
+        assertions:
+          - result.statuscode ShouldEqual 403
+
+      - name: approver_cannot_cancel_transfer
+        type: http
+        method: POST
+        url: "{{.base_url}}/v1/transfers/00000000-0000-0000-0000-000000000001/cancel"
+        headers:
+          Authorization: "Bearer {{.approver_jwt}}"
+          Content-Type: "application/json"
+        body: '{"reason":"blocked"}'
+        assertions:
+          - result.statuscode ShouldEqual 403
+
+      - name: approver_cannot_open_freeze_close_account
+        type: exec
+        script: |
+          python3 - "{{.base_url}}" "{{.approver_jwt}}" <<'PY'
+          import sys, urllib.request, urllib.error
+          base, tok = sys.argv[1], sys.argv[2]
+          for path in [
+              "/v1/accounts",
+              "/v1/accounts/00000000-0000-0000-0000-000000000001/freeze",
+              "/v1/accounts/00000000-0000-0000-0000-000000000001/close",
+          ]:
+              req = urllib.request.Request(
+                  base + path,
+                  data=b"{}",
+                  headers={"Authorization": f"Bearer {tok}", "Content-Type": "application/json"},
+                  method="POST",
+              )
+              try:
+                  urllib.request.urlopen(req)
+                  raise AssertionError(f"expected 403 for {path}")
+              except urllib.error.HTTPError as e:
+                  assert e.code == 403, f"{path} got {e.code}"
+          print("approver-writes-blocked-ok")
+          PY
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "approver-writes-blocked-ok"
+
+      - name: operator_and_viewer_cannot_approve_reject_reverse
+        type: exec
+        script: |
+          python3 - "{{.base_url}}" "{{.operator_jwt}}" "{{.viewer_jwt}}" <<'PY'
+          import sys, urllib.request, urllib.error
+          base, op_tok, vw_tok = sys.argv[1], sys.argv[2], sys.argv[3]
+          tx = "00000000-0000-0000-0000-000000000001"
+          for name, tok in [("operator", op_tok), ("viewer", vw_tok)]:
+              for action in ["approve", "reject", "reverse"]:
+                  req = urllib.request.Request(
+                      f"{base}/v1/transfers/{tx}/{action}",
+                      data=b'{"reason":"test"}',
+                      headers={"Authorization": f"Bearer {tok}", "Content-Type": "application/json"},
+                      method="POST",
+                  )
+                  try:
+                      urllib.request.urlopen(req)
+                      raise AssertionError(f"expected 403 for {name} {action}")
+                  except urllib.error.HTTPError as e:
+                      assert e.code == 403, f"{name} {action} got {e.code}"
+          print("op-viewer-approver-endpoints-blocked-ok")
+          PY
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "op-viewer-approver-endpoints-blocked-ok"
+
+      - name: approver_can_read_all_endpoints
+        type: exec
+        script: |
+          python3 - "{{.base_url}}" "{{.approver_jwt}}" <<'PY'
+          import sys, urllib.request
+          base, tok = sys.argv[1], sys.argv[2]
+          for path in ["/v1/transfers", "/v1/accounts", "/v1/ledger/entries"]:
+              req = urllib.request.Request(base + path, headers={"Authorization": f"Bearer {tok}"})
+              with urllib.request.urlopen(req) as resp:
+                  assert resp.status == 200, f"{path} got {resp.status}"
+          print("approver-reads-ok")
+          PY
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "approver-reads-ok"
+
+  - name: high_value_dual_control_reversal_and_filters
+    steps:
+      - name: open_r2_source_account
+        type: http
+        method: POST
+        url: "{{.base_url}}/v1/accounts"
+        headers:
+          Authorization: "Bearer {{.operator_jwt}}"
+          Content-Type: "application/json"
+        body: '{"owner_name":"R2 Source","account_number":"R2CANARYSRC11223344","routing_number":"R2CANARYRSRC021000","account_type":"treasury","currency":"USD"}'
+        assertions:
+          - result.statuscode ShouldEqual 201
+        vars:
+          r2_src:
+            from: result.bodyjson.account_id
+
+      - name: open_r2_dest_account
+        type: http
+        method: POST
+        url: "{{.base_url}}/v1/accounts"
+        headers:
+          Authorization: "Bearer {{.operator_jwt}}"
+          Content-Type: "application/json"
+        body: '{"owner_name":"R2 Dest","account_number":"R2CANARYDST55667788","routing_number":"R2CANARYRDST021001","account_type":"clearing","currency":"USD"}'
+        assertions:
+          - result.statuscode ShouldEqual 201
+        vars:
+          r2_dst:
+            from: result.bodyjson.account_id
+
+      - name: create_high_value_transfer_for_approval
+        type: http
+        method: POST
+        url: "{{.base_url}}/v1/transfers"
+        headers:
+          Authorization: "Bearer {{.operator_jwt}}"
+          Content-Type: "application/json"
+        body: '{"source_account_id":"{{.r2_src}}","destination_account_id":"{{.r2_dst}}","beneficiary_name":"R2 HV Corp","beneficiary_account_number":"R2CANARYBEN99881122","beneficiary_routing_number":"R2CANARYRBEN021088","amount_minor":1500000,"currency":"USD","idempotency_key":"r2-hv-approve-1"}'
+        assertions:
+          - result.statuscode ShouldEqual 201
+          - result.bodyjson.status ShouldEqual "pending_approval"
+          - result.bodyjson.requires_approval ShouldBeTrue
+        vars:
+          hv_tx:
+            from: result.bodyjson.transfer_id
+
+      - name: self_approval_and_self_rejection_forbidden
+        type: exec
+        script: |
+          python3 - "{{.base_url}}" "{{.same_sub_approver_jwt}}" "{{.hv_tx}}" <<'PY'
+          import sys, urllib.request, urllib.error, json
+          base, tok, tx = sys.argv[1], sys.argv[2], sys.argv[3]
+          for action in ["approve", "reject"]:
+              req = urllib.request.Request(
+                  f"{base}/v1/transfers/{tx}/{action}",
+                  data=b'{"reason":"self"}',
+                  headers={"Authorization": f"Bearer {tok}", "Content-Type": "application/json"},
+                  method="POST",
+              )
+              try:
+                  urllib.request.urlopen(req)
+                  raise AssertionError(f"self-{action} should fail with 403")
+              except urllib.error.HTTPError as e:
+                  body = json.loads(e.read().decode())
+                  assert e.code == 403 and body.get("error") == "self-approval forbidden", (e.code, body)
+          print("self-approval-blocked-ok")
+          PY
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "self-approval-blocked-ok"
+
+      - name: approve_high_value_transfer
+        type: http
+        method: POST
+        url: "{{.base_url}}/v1/transfers/{{.hv_tx}}/approve"
+        headers:
+          Authorization: "Bearer {{.approver_jwt}}"
+          Content-Type: "application/json"
+        body: '{"reason":"dual control approved"}'
+        assertions:
+          - result.statuscode ShouldEqual 200
+          - result.bodyjson.status ShouldEqual "pending"
+          - result.bodyjson.approved_by ShouldEqual "e2e-approver"
+
+      - name: wait_approved_transfer_submitted
+        type: http
+        method: GET
+        url: "{{.base_url}}/v1/transfers/{{.hv_tx}}"
+        headers:
+          Authorization: "Bearer {{.approver_jwt}}"
+        retry: 30
+        delay: 1
+        assertions:
+          - result.statuscode ShouldEqual 200
+          - result.bodyjson.status ShouldEqual "submitted"
+        vars:
+          hv_prov_ref:
+            from: result.bodyjson.provider_ref
+
+      - name: settle_approved_transfer
+        type: exec
+        script: |
+          python3 - "{{.base_url}}" "{{.webhook_secret}}" "{{.hv_tx}}" "{{.hv_prov_ref}}" <<'PY'
+          import hashlib, hmac, json, sys, time, urllib.request
+          base, secret, tx, ref = sys.argv[1], sys.argv[2].encode(), sys.argv[3], sys.argv[4]
+          body = json.dumps({"transfer_id": tx, "status": "settled", "amount_minor": 1500000, "currency": "USD", "provider_ref": ref}).encode()
+          ts = str(int(time.time()))
+          sig = hmac.new(secret, ts.encode() + b"." + body, hashlib.sha256).hexdigest()
+          req = urllib.request.Request(base + "/v1/webhooks/payment-provider/settlement", data=body, headers={"Content-Type": "application/json", "X-Signature-Timestamp": ts, "X-Signature-SHA256": sig}, method="POST")
+          with urllib.request.urlopen(req) as resp:
+              assert resp.status == 202
+          print("hv-settled-ok")
+          PY
+        assertions:
+          - result.code ShouldEqual 0
+
+      - name: wait_hv_settlement_posted
+        type: http
+        method: GET
+        url: "{{.base_url}}/v1/ledger/entries?transfer_id={{.hv_tx}}&entry_type=settlement"
+        headers:
+          Authorization: "Bearer {{.viewer_jwt}}"
+        retry: 30
+        delay: 1
+        assertions:
+          - result.statuscode ShouldEqual 200
+          - result.bodyjson.total ShouldEqual 2
+
+      - name: reverse_settled_transfer_twice_idempotent
+        type: http
+        method: POST
+        url: "{{.base_url}}/v1/transfers/{{.hv_tx}}/reverse"
+        headers:
+          Authorization: "Bearer {{.approver_jwt}}"
+          Content-Type: "application/json"
+        body: '{"reason":"customer recall"}'
+        assertions:
+          - result.statuscode ShouldEqual 202
+          - result.bodyjson.status ShouldEqual "reversed"
+          - result.bodyjson.reversal_reason ShouldEqual "customer recall"
+
+      - name: duplicate_reverse_returns_202_idempotent
+        type: http
+        method: POST
+        url: "{{.base_url}}/v1/transfers/{{.hv_tx}}/reverse"
+        headers:
+          Authorization: "Bearer {{.approver_jwt}}"
+          Content-Type: "application/json"
+        body: '{"reason":"duplicate retry"}'
+        assertions:
+          - result.statuscode ShouldEqual 202
+          - result.bodyjson.status ShouldEqual "reversed"
+
+      - name: wait_reversal_posted_and_verify_swapped_legs_and_zero_net_balance
+        type: exec
+        script: |
+          python3 - "{{.base_url}}" "{{.viewer_jwt}}" "{{.hv_tx}}" "{{.r2_src}}" "{{.r2_dst}}" <<'PY'
+          import json, sys, time, urllib.request
+          base, tok, tx, src, dst = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4], sys.argv[5]
+          hdr = {"Authorization": f"Bearer {tok}"}
+          def get(path):
+              req = urllib.request.Request(base + path, headers=hdr)
+              with urllib.request.urlopen(req) as r:
+                  return json.loads(r.read().decode())
+          for _ in range(30):
+              data = get(f"/v1/ledger/entries?transfer_id={tx}")
+              if data["total"] == 4:
+                  break
+              time.sleep(1)
+          else:
+              raise AssertionError("timed out waiting for 4 entries")
+          rev = get(f"/v1/ledger/entries?transfer_id={tx}&entry_type=reversal&currency=USD")
+          assert rev["total"] == 2, rev
+          legs = {(e["account_id"], e["direction"]): e for e in rev["entries"]}
+          assert (dst, "debit") in legs and (src, "credit") in legs, legs
+          assert legs[(dst, "debit")]["reversal_reason"] == "customer recall"
+          assert get(f"/v1/accounts/{src}/balance")["posted_minor"] == 0
+          assert get(f"/v1/accounts/{dst}/balance")["posted_minor"] == 0
+          print("reversal-verified-ok")
+          PY
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "reversal-verified-ok"
+
+      - name: cancel_reversed_transfer_returns_409
+        type: http
+        method: POST
+        url: "{{.base_url}}/v1/transfers/{{.hv_tx}}/cancel"
+        headers:
+          Authorization: "Bearer {{.operator_jwt}}"
+          Content-Type: "application/json"
+        body: '{"reason":"too late"}'
+        assertions:
+          - result.statuscode ShouldEqual 409
+
+      - name: create_and_reject_high_value_transfer
+        type: http
+        method: POST
+        url: "{{.base_url}}/v1/transfers"
+        headers:
+          Authorization: "Bearer {{.operator_jwt}}"
+          Content-Type: "application/json"
+        body: '{"source_account_id":"{{.r2_src}}","destination_account_id":"{{.r2_dst}}","beneficiary_name":"R2 Reject Corp","beneficiary_account_number":"1122334455667788","beneficiary_routing_number":"021000021","amount_minor":2000000,"currency":"USD","idempotency_key":"r2-hv-reject-1"}'
+        assertions:
+          - result.statuscode ShouldEqual 201
+          - result.bodyjson.status ShouldEqual "pending_approval"
+        vars:
+          rej_tx:
+            from: result.bodyjson.transfer_id
+
+      - name: reject_high_value_transfer
+        type: http
+        method: POST
+        url: "{{.base_url}}/v1/transfers/{{.rej_tx}}/reject"
+        headers:
+          Authorization: "Bearer {{.approver_jwt}}"
+          Content-Type: "application/json"
+        body: '{"reason":"compliance hold"}'
+        assertions:
+          - result.statuscode ShouldEqual 200
+          - result.bodyjson.status ShouldEqual "rejected"
+
+      - name: verify_rejected_guards_and_zero_ledger_or_notification
+        type: exec
+        script: |
+          python3 - "{{.base_url}}" "{{.mock_ext_url}}" "{{.operator_jwt}}" "{{.approver_jwt}}" "{{.webhook_secret}}" "{{.rej_tx}}" <<'PY'
+          import hashlib, hmac, json, sys, time, urllib.request, urllib.error
+          base, mock_url, op_tok, app_tok, secret, tx = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4], sys.argv[5].encode(), sys.argv[6]
+          for tok, action, body in [
+              (app_tok, "approve", b"{}"),
+              (op_tok, "cancel", b'{"reason":"x"}'),
+              (app_tok, "reverse", b'{"reason":"x"}'),
+          ]:
+              req = urllib.request.Request(f"{base}/v1/transfers/{tx}/{action}", data=body, headers={"Authorization": f"Bearer {tok}", "Content-Type": "application/json"}, method="POST")
+              try:
+                  urllib.request.urlopen(req)
+                  raise AssertionError(f"{action} on rejected should return 409")
+              except urllib.error.HTTPError as e:
+                  assert e.code == 409, (action, e.code)
+          # Late settlement webhook MUST be rejected / never settle rejected transfer.
+          wh_body = json.dumps({"transfer_id": tx, "status": "settled", "amount_minor": 2000000, "currency": "USD", "provider_ref": "late-ref"}).encode()
+          ts = str(int(time.time()))
+          sig = hmac.new(secret, ts.encode() + b"." + wh_body, hashlib.sha256).hexdigest()
+          req = urllib.request.Request(base + "/v1/webhooks/payment-provider/settlement", data=wh_body, headers={"Content-Type": "application/json", "X-Signature-Timestamp": ts, "X-Signature-SHA256": sig}, method="POST")
+          try:
+              urllib.request.urlopen(req)
+              raise AssertionError("settle webhook on rejected should fail")
+          except urllib.error.HTTPError as e:
+              assert e.code == 409, e.code
+          # Verify zero ledger entries & zero notifications.
+          req = urllib.request.Request(f"{base}/v1/ledger/entries?transfer_id={tx}", headers={"Authorization": f"Bearer {app_tok}"})
+          with urllib.request.urlopen(req) as r:
+              assert json.loads(r.read().decode())["total"] == 0
+          with urllib.request.urlopen(mock_url + "/v1/notifications") as r:
+              assert tx not in r.read().decode()
+          print("rejected-guards-ok")
+          PY
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "rejected-guards-ok"
+
+      - name: ledger_entry_filter_validation_and_from_gt_to
+        type: exec
+        script: |
+          python3 - "{{.base_url}}" "{{.viewer_jwt}}" <<'PY'
+          import sys, urllib.request, urllib.error, urllib.parse
+          base, tok = sys.argv[1], sys.argv[2]
+          hdr = {"Authorization": f"Bearer {tok}"}
+          bad_queries = [
+              "from=2027-01-01T00:00:00Z&to=2026-01-01T00:00:00Z",
+              "entry_type=bogus",
+              "currency=usd",
+              "from=not-a-timestamp",
+          ]
+          for q in bad_queries:
+              req = urllib.request.Request(f"{base}/v1/ledger/entries?{q}", headers=hdr)
+              try:
+                  urllib.request.urlopen(req)
+                  raise AssertionError(f"expected 400 for {q}")
+              except urllib.error.HTTPError as e:
+                  assert e.code == 400, (q, e.code)
+          print("filter-validation-ok")
+          PY
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "filter-validation-ok"
+
+      - name: raw_non_json_on_transfer_reversed_dlq_durability
+        type: exec
+        script: |
+          set -eu
+          COMPOSE="docker compose -p {{.compose_project}} -f {{.repo_root}}/infra/local/compose.yaml -f {{.repo_root}}/infra/e2e/compose.override.yaml"
+          python3 - "{{.nats_url}}" <<'PY'
+          import socket, sys
+          host, port = sys.argv[1].replace("nats://", "").split(":")
+          raw_bad = (chr(123) * 2 + "not-json-reversal").encode()
+          with socket.create_connection((host, int(port)), timeout=5) as s:
+              s.recv(4096)
+              s.sendall(b'CONNECT {"verbose":false,"pedantic":false}\r\n')
+              s.sendall(f"PUB transfers.integration.transfer_reversed.v1 {len(raw_bad)}\r\n".encode() + raw_bad + b"\r\n")
+              s.sendall(b"PING\r\n")
+              s.recv(4096)
+          PY
+          for _ in $(seq 1 15); do
+            raw_n=$($COMPOSE exec -T postgres psql -U postgres -d treasury -tAc "SELECT COUNT(*) FROM ledger.dlq_entries WHERE queue = 'ReversalLedgerPolicy' AND encode(payload,'escape') = chr(123) || chr(123) || 'not-json-reversal';")
+            if [ "$(echo "$raw_n" | tr -d '[:space:]')" -ge 1 ]; then
+              echo "reversal-dlq-ok"
+              exit 0
+            fi
+            sleep 1
+          done
+          echo "reversal dlq probe timed out"
+          exit 1
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "reversal-dlq-ok"

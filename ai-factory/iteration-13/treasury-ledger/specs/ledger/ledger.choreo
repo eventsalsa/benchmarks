@@ -1,0 +1,154 @@
+context ledger {
+  aggregate Account {
+    snapshot every 20
+  }
+
+  aggregate JournalEntry {
+    snapshot every 10
+  }
+
+  projection account_summaries {
+    delivery inline
+    on AccountOpened, AccountFrozen, AccountClosed
+  }
+
+  projection account_balances {
+    delivery inline
+    on AccountOpened, JournalEntryPosted, ReversalJournalEntryPosted
+  }
+
+  projection ledger_entries {
+    delivery inline
+    on JournalEntryPosted, ReversalJournalEntryPosted
+  }
+
+  contract ledger.integration.journal_entry_posted.v1
+
+  contract ledger.integration.journal_entry_reversed.v1
+
+  event AccountOpened v1 frozen {
+    aggregate Account
+    fields {
+      account_id: uuid
+      owner_name: string
+      account_number: string @encrypt(rotatable)
+      routing_number: string @encrypt(rotatable)
+      account_type: string
+      currency: string
+      allow_overdraft: bool
+      opened_at: timestamp
+    }
+  }
+
+  event AccountFrozen v1 frozen {
+    aggregate Account
+    fields {
+      account_id: uuid
+      reason: string
+      frozen_at: timestamp
+    }
+  }
+
+  event AccountClosed v1 frozen {
+    aggregate Account
+    fields {
+      account_id: uuid
+      closed_at: timestamp
+    }
+  }
+
+  event JournalEntryPosted v1 frozen {
+    aggregate JournalEntry
+    fields {
+      journal_entry_id: uuid
+      transfer_id: uuid
+      debit_account_id: uuid
+      credit_account_id: uuid
+      amount_minor: int64
+      currency: string
+      provider_ref: string
+      posted_at: timestamp
+    }
+  }
+
+  event ReversalJournalEntryPosted v1 {
+    aggregate JournalEntry
+    fields {
+      journal_entry_id: uuid
+      transfer_id: uuid
+      debit_account_id: uuid
+      credit_account_id: uuid
+      amount_minor: int64
+      currency: string
+      provider_ref: string
+      reversed_by: string
+      reason: string
+      posted_at: timestamp
+    }
+  }
+
+  command OpenAccount {
+    aggregate Account
+    rejects "invalid account request", "duplicate account"
+    emits AccountOpened
+  }
+
+  command FreezeAccount {
+    aggregate Account
+    rejects "account not active"
+    emits AccountFrozen
+  }
+
+  command CloseAccount {
+    aggregate Account
+    rejects "account has non-zero balance"
+    emits AccountClosed
+  }
+
+  command PostJournalEntry {
+    aggregate JournalEntry
+    rejects "unbalanced journal entry", "currency mismatch", "account not found or inactive"
+    emits JournalEntryPosted
+  }
+
+  command PostReversalJournalEntry {
+    aggregate JournalEntry
+    rejects "unbalanced journal entry", "currency mismatch", "account not found or inactive"
+    emits ReversalJournalEntryPosted
+  }
+
+  actor TreasuryOperator {
+    dispatches OpenAccount, FreezeAccount, CloseAccount
+  }
+
+  external NotificationService
+
+  on JournalEntryPosted {
+    publishes ledger.integration.journal_entry_posted.v1 via "JournalEntryPosted Outbound ACL"
+  }
+
+  on ReversalJournalEntryPosted {
+    publishes ledger.integration.journal_entry_reversed.v1 via "JournalEntryReversed Outbound ACL"
+  }
+
+  policy SettlementLedgerPolicy {
+    on contract transfers.integration.transfer_settled.v1 via "Ledger Settlement Inbound ACL" {
+      dispatches PostJournalEntry
+    }
+  }
+
+  policy ReversalLedgerPolicy {
+    on contract transfers.integration.transfer_reversed.v1 via "Ledger Reversal Inbound ACL" {
+      dispatches PostReversalJournalEntry
+    }
+  }
+
+  policy CustomerNotificationPolicy {
+    on JournalEntryPosted {
+      calls NotificationService via "Customer Notification Outbound ACL"
+    }
+    on ReversalJournalEntryPosted {
+      calls NotificationService via "Customer Notification Outbound ACL"
+    }
+  }
+}

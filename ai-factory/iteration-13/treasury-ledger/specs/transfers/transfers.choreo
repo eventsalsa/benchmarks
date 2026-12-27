@@ -1,0 +1,208 @@
+context transfers {
+  aggregate Transfer {
+    snapshot every 10
+  }
+
+  projection transfer_summaries {
+    delivery inline
+    on TransferCreated, TransferApproved, TransferRejected, TransferSubmitted, TransferSettled, TransferReversed, TransferFailed, TransferCancelled
+  }
+
+  contract transfers.integration.transfer_settled.v1
+
+  contract transfers.integration.transfer_reversed.v1
+
+  event TransferCreated v1 frozen {
+    aggregate Transfer
+    fields {
+      transfer_id: uuid
+      source_account_id: uuid
+      destination_account_id: uuid
+      beneficiary_name: string
+      beneficiary_account_number: string @encrypt(rotatable)
+      beneficiary_routing_number: string @encrypt(rotatable)
+      amount_minor: int64
+      currency: string
+      reference: string?
+      idempotency_key: string
+      created_by: string
+      created_at: timestamp
+    }
+  }
+
+  event TransferCreated v2 upcasts v1 {
+    aggregate Transfer
+    fields {
+      transfer_id: uuid
+      source_account_id: uuid
+      destination_account_id: uuid
+      beneficiary_name: string
+      beneficiary_account_number: string @encrypt(rotatable)
+      beneficiary_routing_number: string @encrypt(rotatable)
+      amount_minor: int64
+      currency: string
+      reference: string?
+      idempotency_key: string
+      created_by: string
+      created_at: timestamp
+      requires_approval: bool
+    }
+  }
+
+  event TransferApproved v1 {
+    aggregate Transfer
+    fields {
+      transfer_id: uuid
+      approved_by: string
+      reason: string?
+      approved_at: timestamp
+    }
+  }
+
+  event TransferRejected v1 {
+    aggregate Transfer
+    fields {
+      transfer_id: uuid
+      rejected_by: string
+      reason: string?
+      rejected_at: timestamp
+    }
+  }
+
+  event TransferSubmitted v1 frozen {
+    aggregate Transfer
+    fields {
+      transfer_id: uuid
+      provider_ref: string
+      submitted_at: timestamp
+    }
+  }
+
+  event TransferSettled v1 frozen {
+    aggregate Transfer
+    fields {
+      transfer_id: uuid
+      source_account_id: uuid
+      destination_account_id: uuid
+      amount_minor: int64
+      currency: string
+      provider_ref: string
+      settled_at: timestamp
+    }
+  }
+
+  event TransferReversed v1 {
+    aggregate Transfer
+    fields {
+      transfer_id: uuid
+      source_account_id: uuid
+      destination_account_id: uuid
+      amount_minor: int64
+      currency: string
+      provider_ref: string
+      reversed_by: string
+      reason: string
+      reversed_at: timestamp
+    }
+  }
+
+  event TransferFailed v1 frozen {
+    aggregate Transfer
+    fields {
+      transfer_id: uuid
+      reason: string
+      failed_at: timestamp
+    }
+  }
+
+  event TransferCancelled v1 frozen {
+    aggregate Transfer
+    fields {
+      transfer_id: uuid
+      reason: string
+      cancelled_at: timestamp
+    }
+  }
+
+  command CreateTransfer {
+    aggregate Transfer
+    rejects "invalid transfer request", "duplicate idempotency key"
+    emits TransferCreated
+  }
+
+  command ApproveTransfer {
+    aggregate Transfer
+    rejects "transfer not pending approval", "self-approval forbidden"
+    emits TransferApproved
+  }
+
+  command RejectTransfer {
+    aggregate Transfer
+    rejects "transfer not pending approval", "self-approval forbidden"
+    emits TransferRejected
+  }
+
+  command SubmitTransfer {
+    aggregate Transfer
+    rejects "transfer not pending"
+    emits TransferSubmitted
+  }
+
+  command SettleTransfer {
+    aggregate Transfer
+    rejects "transfer not settleable", "amount or currency mismatch"
+    emits TransferSettled
+  }
+
+  command ReverseTransfer {
+    aggregate Transfer
+    rejects "invalid reversal request", "transfer not reversible"
+    emits TransferReversed
+  }
+
+  command FailTransfer {
+    aggregate Transfer
+    rejects "transfer already finalized"
+    emits TransferFailed
+  }
+
+  command CancelTransfer {
+    aggregate Transfer
+    rejects "transfer not cancellable"
+    emits TransferCancelled
+  }
+
+  actor TreasuryOperator {
+    dispatches CreateTransfer, CancelTransfer
+  }
+
+  actor TreasuryApprover {
+    dispatches ApproveTransfer, RejectTransfer, ReverseTransfer
+  }
+
+  external PaymentProvider {
+    dispatches SettleTransfer via "PaymentProvider Inbound ACL"
+    dispatches FailTransfer via "PaymentProvider Inbound ACL"
+  }
+
+  external PaymentProviderGateway
+
+  on TransferSettled {
+    publishes transfers.integration.transfer_settled.v1 via "TransferSettled Outbound ACL"
+  }
+
+  on TransferReversed {
+    publishes transfers.integration.transfer_reversed.v1 via "TransferReversed Outbound ACL"
+  }
+
+  policy ProviderDispatchPolicy {
+    on TransferCreated when "within approval threshold" {
+      calls PaymentProviderGateway via "PaymentProvider Outbound ACL"
+      dispatches SubmitTransfer
+    }
+    on TransferApproved {
+      calls PaymentProviderGateway via "PaymentProvider Outbound ACL"
+      dispatches SubmitTransfer
+    }
+  }
+}

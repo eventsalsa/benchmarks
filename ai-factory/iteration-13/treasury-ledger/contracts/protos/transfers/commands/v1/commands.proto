@@ -1,0 +1,63 @@
+syntax = "proto3";
+
+package transfers.commands.v1;
+
+option go_package = "github.com/example/treasury-ledger/services/backend/internal/component/transfers/public/commands/v1;transferscommandsv1";
+
+import "google/protobuf/timestamp.proto";
+
+message CreateTransfer {
+  string transfer_id = 1;
+  string source_account_id = 2;
+  string destination_account_id = 3;
+  string beneficiary_name = 4;
+  string beneficiary_account_number = 5;
+  string beneficiary_routing_number = 6;
+  int64 amount_minor = 7;
+  string currency = 8;
+  optional string reference = 9;
+  string idempotency_key = 10;
+  string created_by = 11;
+  google.protobuf.Timestamp created_at = 12;
+}
+
+message CancelTransfer {
+  string transfer_id = 1;
+  string reason = 2;
+  google.protobuf.Timestamp cancelled_at = 3;
+}
+
+message SettleTransfer {
+  string transfer_id = 1;
+  int64 amount_minor = 2;
+  string currency = 3;
+  string provider_ref = 4;
+  google.protobuf.Timestamp settled_at = 5;
+}
+
+message FailTransfer {
+  string transfer_id = 1;
+  string reason = 2;
+  google.protobuf.Timestamp failed_at = 3;
+}
+
+message ApproveTransfer {
+  string transfer_id = 1;
+  string approved_by = 2;
+  optional string reason = 3;
+  google.protobuf.Timestamp approved_at = 4;
+}
+
+message RejectTransfer {
+  string transfer_id = 1;
+  string rejected_by = 2;
+  optional string reason = 3;
+  google.protobuf.Timestamp rejected_at = 4;
+}
+
+message ReverseTransfer {
+  string transfer_id = 1;
+  string reversed_by = 2;
+  string reason = 3;
+  google.protobuf.Timestamp reversed_at = 4;
+}

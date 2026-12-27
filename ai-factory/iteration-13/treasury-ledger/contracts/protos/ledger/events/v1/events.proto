@@ -1,0 +1,21 @@
+syntax = "proto3";
+
+package ledger.events.v1;
+
+option go_package = "github.com/example/treasury-ledger/services/backend/internal/component/ledger/public/events/v1;ledgereventsv1";
+
+import "google/protobuf/timestamp.proto";
+
+// JournalEntryPosted is the cross-context integration contract
+// ledger.integration.journal_entry_posted.v1. It intentionally omits all
+// sensitive banking numbers.
+message JournalEntryPosted {
+  string journal_entry_id = 1;
+  string transfer_id = 2;
+  string debit_account_id = 3;
+  string credit_account_id = 4;
+  int64 amount_minor = 5;
+  string currency = 6;
+  string provider_ref = 7;
+  google.protobuf.Timestamp posted_at = 8;
+}

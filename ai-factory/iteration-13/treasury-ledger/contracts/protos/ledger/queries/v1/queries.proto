@@ -1,0 +1,80 @@
+syntax = "proto3";
+
+package ledger.queries.v1;
+
+option go_package = "github.com/example/treasury-ledger/services/backend/internal/component/ledger/public/queries/v1;ledgerqueriesv1";
+
+import "google/protobuf/timestamp.proto";
+
+message GetAccount {
+  string account_id = 1;
+}
+
+message ListAccounts {
+  string status = 1;
+  int32 limit = 2;
+  int32 offset = 3;
+}
+
+message AccountSummary {
+  string account_id = 1;
+  string owner_name = 2;
+  string account_number_last4 = 3;
+  string routing_number_last4 = 4;
+  string account_type = 5;
+  string currency = 6;
+  bool allow_overdraft = 7;
+  string status = 8;
+  string freeze_reason = 9;
+  int64 version = 10;
+  google.protobuf.Timestamp opened_at = 11;
+  google.protobuf.Timestamp updated_at = 12;
+}
+
+message ListAccountsResult {
+  repeated AccountSummary accounts = 1;
+  int64 total = 2;
+}
+
+message GetAccountBalance {
+  string account_id = 1;
+}
+
+message AccountBalance {
+  string account_id = 1;
+  string currency = 2;
+  int64 available_minor = 3;
+  int64 posted_minor = 4;
+  int64 version = 5;
+  google.protobuf.Timestamp updated_at = 6;
+}
+
+message ListLedgerEntries {
+  string account_id = 1;
+  string transfer_id = 2;
+  int32 limit = 3;
+  int32 offset = 4;
+  string currency = 5;
+  string entry_type = 6;
+  string from = 7;
+  string to = 8;
+}
+
+message LedgerEntry {
+  string entry_id = 1;
+  string journal_entry_id = 2;
+  string transfer_id = 3;
+  string account_id = 4;
+  string direction = 5;
+  int64 amount_minor = 6;
+  string currency = 7;
+  string provider_ref = 8;
+  google.protobuf.Timestamp posted_at = 9;
+  string entry_type = 10;
+  optional string reversal_reason = 11;
+}
+
+message ListLedgerEntriesResult {
+  repeated LedgerEntry entries = 1;
+  int64 total = 2;
+}

@@ -1,0 +1,324 @@
+name: "Treasury Ledger full-stack settlement E2E suite"
+vars:
+  repo_root: "../../.."
+  base_url: "http://127.0.0.1:19211"
+  mock_ext_url: "http://127.0.0.1:19214"
+  nats_url: "nats://127.0.0.1:19212"
+  compose_project: "iter13-treasury-ledger-e2e"
+  operator_jwt: ""
+  viewer_jwt: ""
+  webhook_secret: ""
+
+testcases:
+  - name: auth_and_rbac_opaque_errors
+    steps:
+      - name: unauthenticated_returns_401
+        type: http
+        method: GET
+        url: "{{.base_url}}/v1/transfers"
+        assertions:
+          - result.statuscode ShouldEqual 401
+          - result.bodyjson.error ShouldEqual "unauthorized"
+
+      - name: viewer_cannot_open_account_returns_403
+        type: http
+        method: POST
+        url: "{{.base_url}}/v1/accounts"
+        headers:
+          Authorization: "Bearer {{.viewer_jwt}}"
+          Content-Type: "application/json"
+        body: '{"owner_name":"Blocked","account_number":"1111","routing_number":"2222","account_type":"asset","currency":"USD"}'
+        assertions:
+          - result.statuscode ShouldEqual 403
+          - result.bodyjson.error ShouldEqual "forbidden"
+
+      - name: webhook_missing_signature_returns_401
+        type: http
+        method: POST
+        url: "{{.base_url}}/v1/webhooks/payment-provider/settlement"
+        headers:
+          Content-Type: "application/json"
+        body: '{bad-json'
+        assertions:
+          - result.statuscode ShouldEqual 401
+          - result.bodyjson.error ShouldEqual "unauthorized"
+
+      - name: webhook_get_returns_405_json
+        type: http
+        method: GET
+        url: "{{.base_url}}/v1/webhooks/payment-provider/settlement"
+        assertions:
+          - result.statuscode ShouldEqual 405
+          - result.bodyjson.error ShouldEqual "method not allowed"
+
+      - name: webhook_expired_signature_returns_401
+        type: exec
+        script: |
+          python3 - "{{.base_url}}" "{{.webhook_secret}}" <<'PY'
+          import hashlib, hmac, json, sys, time, urllib.request, urllib.error
+          base_url, secret = sys.argv[1], sys.argv[2].encode()
+          body = b'{"transfer_id":"00000000-0000-0000-0000-000000000001","status":"settled","amount_minor":100,"currency":"USD","provider_ref":"p1"}'
+          ts = str(int(time.time()) - 600)
+          sig = hmac.new(secret, ts.encode() + b"." + body, hashlib.sha256).hexdigest()
+          req = urllib.request.Request(
+              base_url + "/v1/webhooks/payment-provider/settlement",
+              data=body,
+              headers={"Content-Type": "application/json", "X-Signature-Timestamp": ts, "X-Signature-SHA256": sig},
+              method="POST",
+          )
+          try:
+              urllib.request.urlopen(req)
+              sys.exit(1)
+          except urllib.error.HTTPError as e:
+              print(e.code, e.read().decode())
+              assert e.code == 401
+          PY
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "401"
+
+  - name: full_settlement_idempotency_and_canary_secrecy
+    steps:
+      - name: open_source_account
+        type: http
+        method: POST
+        url: "{{.base_url}}/v1/accounts"
+        headers:
+          Authorization: "Bearer {{.operator_jwt}}"
+          Content-Type: "application/json"
+        body: '{"owner_name":"E2E Source","account_number":"E2ECANARYSRC11223344","routing_number":"E2ECANARYRSRC021000","account_type":"treasury","currency":"USD"}'
+        assertions:
+          - result.statuscode ShouldEqual 201
+          - result.bodyjson.account_number_last4 ShouldEqual "3344"
+          - result.bodyjson.routing_number_last4 ShouldEqual "1000"
+        vars:
+          src_account_id:
+            from: result.bodyjson.account_id
+
+      - name: open_dest_account
+        type: http
+        method: POST
+        url: "{{.base_url}}/v1/accounts"
+        headers:
+          Authorization: "Bearer {{.operator_jwt}}"
+          Content-Type: "application/json"
+        body: '{"owner_name":"E2E Dest","account_number":"E2ECANARYDST55667788","routing_number":"E2ECANARYRDST021001","account_type":"clearing","currency":"USD"}'
+        assertions:
+          - result.statuscode ShouldEqual 201
+        vars:
+          dst_account_id:
+            from: result.bodyjson.account_id
+
+      - name: create_transfer
+        type: http
+        method: POST
+        url: "{{.base_url}}/v1/transfers"
+        headers:
+          Authorization: "Bearer {{.operator_jwt}}"
+          Content-Type: "application/json"
+        body: '{"source_account_id":"{{.src_account_id}}","destination_account_id":"{{.dst_account_id}}","beneficiary_name":"E2E Beneficiary","beneficiary_account_number":"E2ECANARYBEN99887766","beneficiary_routing_number":"E2ECANARYRBEN021099","amount_minor":12500,"currency":"USD","idempotency_key":"e2e-idem-1"}'
+        assertions:
+          - result.statuscode ShouldEqual 201
+          - result.bodyjson.beneficiary_account_last4 ShouldEqual "7766"
+          - result.bodyjson.beneficiary_routing_last4 ShouldEqual "1099"
+        vars:
+          transfer_id:
+            from: result.bodyjson.transfer_id
+
+      - name: wait_transfer_submitted
+        type: http
+        method: GET
+        url: "{{.base_url}}/v1/transfers/{{.transfer_id}}"
+        headers:
+          Authorization: "Bearer {{.viewer_jwt}}"
+        retry: 30
+        delay: 1
+        assertions:
+          - result.statuscode ShouldEqual 200
+          - result.bodyjson.status ShouldEqual "submitted"
+        vars:
+          provider_ref:
+            from: result.bodyjson.provider_ref
+
+      - name: send_signed_settlement_webhook_twice
+        type: exec
+        script: |
+          python3 - "{{.base_url}}" "{{.webhook_secret}}" "{{.transfer_id}}" "{{.provider_ref}}" <<'PY'
+          import hashlib, hmac, json, sys, time, urllib.request
+          base_url, secret, tx_id, prov_ref = sys.argv[1], sys.argv[2].encode(), sys.argv[3], sys.argv[4]
+          body = json.dumps({
+              "transfer_id": tx_id,
+              "status": "settled",
+              "amount_minor": 12500,
+              "currency": "USD",
+              "provider_ref": prov_ref,
+          }).encode()
+          for _ in range(2):
+              ts = str(int(time.time()))
+              sig = hmac.new(secret, ts.encode() + b"." + body, hashlib.sha256).hexdigest()
+              req = urllib.request.Request(
+                  base_url + "/v1/webhooks/payment-provider/settlement",
+                  data=body,
+                  headers={"Content-Type": "application/json", "X-Signature-Timestamp": ts, "X-Signature-SHA256": sig},
+                  method="POST",
+              )
+              with urllib.request.urlopen(req) as resp:
+                  assert resp.status == 202, resp.status
+          print("ok")
+          PY
+        assertions:
+          - result.code ShouldEqual 0
+
+      - name: wait_ledger_entries_and_verify_single_posting
+        type: http
+        method: GET
+        url: "{{.base_url}}/v1/ledger/entries?transfer_id={{.transfer_id}}"
+        headers:
+          Authorization: "Bearer {{.viewer_jwt}}"
+        retry: 30
+        delay: 1
+        assertions:
+          - result.statuscode ShouldEqual 200
+          - result.bodyjson.total ShouldEqual 2
+
+      - name: verify_source_and_dest_balances
+        type: http
+        method: GET
+        url: "{{.base_url}}/v1/accounts/{{.src_account_id}}/balance"
+        headers:
+          Authorization: "Bearer {{.viewer_jwt}}"
+        assertions:
+          - result.statuscode ShouldEqual 200
+          - result.bodyjson.posted_minor ShouldEqual -12500
+
+      - name: verify_dest_balance
+        type: http
+        method: GET
+        url: "{{.base_url}}/v1/accounts/{{.dst_account_id}}/balance"
+        headers:
+          Authorization: "Bearer {{.viewer_jwt}}"
+        assertions:
+          - result.statuscode ShouldEqual 200
+          - result.bodyjson.posted_minor ShouldEqual 12500
+
+      - name: verify_notification_delivered
+        type: http
+        method: GET
+        url: "{{.mock_ext_url}}/v1/notifications"
+        retry: 20
+        delay: 1
+        assertions:
+          - result.statuscode ShouldEqual 200
+          - result.body ShouldContainSubstring "{{.transfer_id}}"
+
+      - name: verify_canary_absent_from_all_db_tables_and_logs
+        type: exec
+        script: |
+          set -eu
+          COMPOSE="docker compose -p {{.compose_project}} -f {{.repo_root}}/infra/local/compose.yaml -f {{.repo_root}}/infra/e2e/compose.override.yaml"
+          CANARIES="E2ECANARYSRC11223344 E2ECANARYRSRC021000 E2ECANARYDST55667788 E2ECANARYRDST021001 E2ECANARYBEN99887766 E2ECANARYRBEN021099"
+          for c in $CANARIES; do
+            n=$($COMPOSE exec -T postgres psql -U postgres -d treasury -tAc "
+              SELECT (SELECT COUNT(*) FROM transfers.events WHERE encode(payload,'escape') LIKE '%${c}%')
+                   + (SELECT COUNT(*) FROM transfers.snapshots WHERE encode(payload,'escape') LIKE '%${c}%')
+                   + (SELECT COUNT(*) FROM transfers.transfer_summaries WHERE beneficiary_account_last4 LIKE '%${c}%' OR beneficiary_routing_last4 LIKE '%${c}%')
+                   + (SELECT COUNT(*) FROM transfers.dlq_entries WHERE COALESCE(encode(payload,'escape'),'') LIKE '%${c}%')
+                   + (SELECT COUNT(*) FROM ledger.events WHERE encode(payload,'escape') LIKE '%${c}%')
+                   + (SELECT COUNT(*) FROM ledger.snapshots WHERE encode(payload,'escape') LIKE '%${c}%')
+                   + (SELECT COUNT(*) FROM ledger.account_summaries WHERE account_number_last4 LIKE '%${c}%' OR routing_number_last4 LIKE '%${c}%' OR COALESCE(account_number_bidx,'') LIKE '%${c}%')
+                   + (SELECT COUNT(*) FROM ledger.dlq_entries WHERE COALESCE(encode(payload,'escape'),'') LIKE '%${c}%');
+            ")
+            test "$(echo "$n" | tr -d '[:space:]')" = "0" || { echo "LEAK in DB: $c ($n)"; exit 1; }
+            if $COMPOSE logs --no-color api worker | grep -q "$c"; then
+              echo "LEAK in logs: $c"
+              exit 1
+            fi
+          done
+          echo "zero-canary-leaks"
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "zero-canary-leaks"
+
+      - name: create_failed_transfer_never_posts_ledger
+        type: http
+        method: POST
+        url: "{{.base_url}}/v1/transfers"
+        headers:
+          Authorization: "Bearer {{.operator_jwt}}"
+          Content-Type: "application/json"
+        body: '{"source_account_id":"{{.src_account_id}}","destination_account_id":"{{.dst_account_id}}","beneficiary_name":"E2E Fail","beneficiary_account_number":"1111222233339999","beneficiary_routing_number":"021000021","amount_minor":500,"currency":"USD","idempotency_key":"e2e-fail-1"}'
+        assertions:
+          - result.statuscode ShouldEqual 201
+        vars:
+          fail_transfer_id:
+            from: result.bodyjson.transfer_id
+
+      - name: send_signed_failure_webhook
+        type: exec
+        script: |
+          python3 - "{{.base_url}}" "{{.webhook_secret}}" "{{.fail_transfer_id}}" <<'PY'
+          import hashlib, hmac, json, sys, time, urllib.request
+          base_url, secret, tx_id = sys.argv[1], sys.argv[2].encode(), sys.argv[3]
+          body = json.dumps({"transfer_id": tx_id, "status": "failed", "reason": "declined"}).encode()
+          ts = str(int(time.time()))
+          sig = hmac.new(secret, ts.encode() + b"." + body, hashlib.sha256).hexdigest()
+          req = urllib.request.Request(
+              base_url + "/v1/webhooks/payment-provider/settlement",
+              data=body,
+              headers={"Content-Type": "application/json", "X-Signature-Timestamp": ts, "X-Signature-SHA256": sig},
+              method="POST",
+          )
+          with urllib.request.urlopen(req) as resp:
+              assert resp.status == 202
+          print("failed-accepted")
+          PY
+        assertions:
+          - result.code ShouldEqual 0
+
+      - name: verify_failed_transfer_has_zero_ledger_entries
+        type: http
+        method: GET
+        url: "{{.base_url}}/v1/ledger/entries?transfer_id={{.fail_transfer_id}}"
+        headers:
+          Authorization: "Bearer {{.viewer_jwt}}"
+        assertions:
+          - result.statuscode ShouldEqual 200
+          - result.bodyjson.total ShouldEqual 0
+
+      - name: dlq_durability_probe_via_raw_nats_publish
+        type: exec
+        script: |
+          set -eu
+          COMPOSE="docker compose -p {{.compose_project}} -f {{.repo_root}}/infra/local/compose.yaml -f {{.repo_root}}/infra/e2e/compose.override.yaml"
+          # Probe 1: valid JSON envelope with invalid protobuf payload.
+          # Probe 2: raw non-JSON bytes (two opening braces + "not-json-at-all") preserved verbatim in ledger.dlq_entries.
+          python3 - "{{.nats_url}}" <<'PY'
+          import json, socket, sys, uuid
+          url = sys.argv[1].replace("nats://", "")
+          host, port = url.split(":")
+          poison_id = str(uuid.uuid4())
+          env = json.dumps({"uuid": poison_id, "payload": "bm90LXZhbGlkLXByb3Rv", "metadata": {}}).encode()
+          raw_bad = (chr(123) * 2 + "not-json-at-all").encode()
+          with socket.create_connection((host, int(port)), timeout=5) as s:
+              s.recv(4096) # INFO
+              s.sendall(b'CONNECT {"verbose":false,"pedantic":false}\r\n')
+              s.sendall(f"PUB transfers.integration.transfer_settled.v1 {len(env)}\r\n".encode() + env + b"\r\n")
+              s.sendall(f"PUB transfers.integration.transfer_settled.v1 {len(raw_bad)}\r\n".encode() + raw_bad + b"\r\n")
+              s.sendall(b"PING\r\n")
+              s.recv(4096)
+          print(poison_id)
+          PY
+          for _ in $(seq 1 15); do
+            n=$($COMPOSE exec -T postgres psql -U postgres -d treasury -tAc "SELECT COUNT(*) FROM ledger.dlq_entries WHERE queue = 'SettlementLedgerPolicy';")
+            raw_n=$($COMPOSE exec -T postgres psql -U postgres -d treasury -tAc "SELECT COUNT(*) FROM ledger.dlq_entries WHERE queue = 'SettlementLedgerPolicy' AND encode(payload,'escape') = chr(123) || chr(123) || 'not-json-at-all';")
+            if [ "$(echo "$n" | tr -d '[:space:]')" -ge 2 ] && [ "$(echo "$raw_n" | tr -d '[:space:]')" -ge 1 ]; then
+              echo "dlq-durable-ok"
+              exit 0
+            fi
+            sleep 1
+          done
+          echo "dlq probe timed out"
+          exit 1
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "dlq-durable-ok"

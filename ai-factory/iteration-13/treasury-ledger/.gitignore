@@ -1,0 +1,22 @@
+# Binaries & build artifacts
+/bin/
+/dist/
+services/backend/server
+services/backend/worker
+services/backend/dlq
+
+# Local env files & secrets
+.env
+.env.*
+!.env.example
+
+# Ephemeral test / choreo trace artifacts
+*.out
+*.prof
+coverage.txt
+choreo-trace*.json
+choreo-diff*.json
+choreo-diff*.md
+choreo-diff*.html
+choreo-diff*.png
+venom.log

@@ -1,0 +1,120 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+env:
+  GOTOOLCHAIN: local
+  BACKEND_DIR: services/backend
+
+jobs:
+  backend:
+    name: Backend Checks
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Setup Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: services/backend/go.mod
+          cache-dependency-path: services/backend/go.sum
+
+      - name: Check formatting
+        run: |
+          test -z "$(gofmt -l "${BACKEND_DIR}")" || (gofmt -l "${BACKEND_DIR}" && exit 1)
+
+      - name: Go vet, build, and unit tests
+        working-directory: services/backend
+        run: |
+          go vet ./...
+          go build ./...
+          go test -race -count=1 ./...
+
+      - name: Check go generate idempotency
+        working-directory: services/backend
+        run: |
+          go generate ./...
+          git diff --exit-code
+          test -z "$(git ls-files --others --exclude-standard)"
+
+      - name: Install host verification CLIs
+        run: |
+          go install github.com/fe3dback/go-arch-lint/v2@latest
+          go install github.com/securego/gosec/v2/cmd/gosec@latest
+          go install golang.org/x/vuln/cmd/govulncheck@latest
+
+      - name: Architecture boundary check
+        run: go-arch-lint check --project-path "${BACKEND_DIR}"
+
+      - name: Security scans (gosec & govulncheck)
+        working-directory: services/backend
+        run: |
+          gosec -exclude-generated ./...
+          govulncheck ./...
+
+      - name: golangci-lint
+        uses: golangci/golangci-lint-action@7ea8a6a1a5d2fe712d3dd4b2c555144a110eb5b6 # v10.0.0
+        with:
+          working-directory: services/backend
+          version: latest
+
+      - name: Buf lint & breaking check
+        run: |
+          if find contracts/protos -name '*.proto' | grep -q .; then
+            (cd "${BACKEND_DIR}" && go tool buf lint ../../contracts/protos)
+            if [ "${{ github.event_name }}" = "pull_request" ]; then
+              (cd "${BACKEND_DIR}" && go tool buf breaking ../../contracts/protos --against "../../.git#ref=origin/${{ github.base_ref }},subdir=contracts/protos")
+            fi
+          fi
+
+  specs:
+    name: Specs, Events & Choreography
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Setup Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: services/backend/go.mod
+          cache-dependency-path: services/backend/go.sum
+
+      - name: Verify specs and choreography
+        run: |
+          if [ -d specs ]; then
+            go install eventsalsa.dev/cmd/eventsalsa@latest
+            eventsalsa check-specs -dir .
+            if [ "${{ github.event_name }}" = "pull_request" ]; then
+              eventsalsa check-events -dir . -against "origin/${{ github.base_ref }}"
+            fi
+          else
+            echo "specs/ absent; skipping spec and choreography gates"
+          fi
+
+  e2e:
+    name: Containerized E2E (Venom)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install Venom
+        run: |
+          curl -fsSL https://github.com/ovh/venom/releases/latest/download/venom.linux-amd64 -o /tmp/venom
+          chmod +x /tmp/venom
+          sudo mv /tmp/venom /usr/local/bin/venom
+
+      - name: Run containerized E2E suite
+        run: make e2e
