@@ -1,0 +1,136 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+env:
+  GOTOOLCHAIN: local
+  BACKEND_DIR: services/backend
+  BUILD_TAGS: integration
+
+jobs:
+  backend:
+    name: Backend checks
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Setup Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: services/backend/go.mod
+          cache-dependency-path: services/backend/go.sum
+
+      - name: Check formatting
+        run: |
+          unformatted="$(gofmt -l "${BACKEND_DIR}")"
+          if [ -n "${unformatted}" ]; then
+            echo "Unformatted files:"
+            echo "${unformatted}"
+            exit 1
+          fi
+
+      - name: Run go vet
+        working-directory: services/backend
+        run: go vet -tags="${BUILD_TAGS}" ./...
+
+      - name: Run golangci-lint
+        uses: golangci/golangci-lint-action@7ea8a6a1a5d2fe712d3dd4b2c555144a110eb5b6 # v10.0.0
+        with:
+          version: v2.14.0
+          working-directory: services/backend
+          args: --config=../../.golangci.yml ./...
+
+      - name: Install verification CLIs
+        run: |
+          go install github.com/fe3dback/go-arch-lint@v1.19.3
+          go install github.com/securego/gosec/v2/cmd/gosec@v2.30.0
+          go install golang.org/x/vuln/cmd/govulncheck@v1.7.0
+
+      - name: Run go-arch-lint
+        run: go-arch-lint check --project-path "${BACKEND_DIR}"
+
+      - name: Check Buf contracts
+        working-directory: services/backend
+        run: |
+          if find ../../contracts/protos -name '*.proto' | grep -q .; then
+            go tool buf lint ../../contracts/protos
+            if [ "${{ github.event_name }}" = "pull_request" ]; then
+              go tool buf breaking ../../contracts/protos --against "../../.git#branch=${{ github.base_ref }},subdir=contracts/protos"
+            fi
+          else
+            echo "No .proto files yet; skipping buf checks"
+          fi
+
+      - name: Check specs, events & choreography
+        run: |
+          if [ -d specs ]; then
+            go install eventsalsa.dev/kit/cmd/eventsalsa@v0.0.31
+            eventsalsa check-specs -dir .
+            if [ "${{ github.event_name }}" = "pull_request" ]; then
+              eventsalsa check-events -dir "${BACKEND_DIR}" -against "origin/${{ github.base_ref }}"
+            fi
+            if find specs -name '*.choreo' | grep -q .; then
+              go install eventsalsa.dev/choreo/cmd/choreo@v0.0.27
+              choreo lint -strict -spec specs
+            fi
+          else
+            echo "No specs/ directory yet; skipping spec/event/choreo checks"
+          fi
+
+      - name: Verify deterministic codegen
+        working-directory: services/backend
+        run: |
+          go generate ./...
+          git diff --exit-code -- .
+          untracked="$(git ls-files --others --exclude-standard -- .)"
+          if [ -n "${untracked}" ]; then
+            echo "Untracked generated files:"
+            echo "${untracked}"
+            exit 1
+          fi
+
+      - name: Run unit tests
+        working-directory: services/backend
+        run: go test -race -count=1 ./...
+
+      - name: Run integration tests
+        working-directory: services/backend
+        run: go test -race -count=1 -tags="${BUILD_TAGS}" ./...
+
+      - name: Run gosec
+        working-directory: services/backend
+        run: gosec -exclude-generated ./...
+
+      - name: Run govulncheck
+        working-directory: services/backend
+        run: govulncheck ./...
+
+      - name: Build binaries
+        working-directory: services/backend
+        run: go build ./...
+
+  e2e:
+    name: Containerized E2E (Venom)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install Venom
+        run: |
+          curl -fsSL https://github.com/ovh/venom/releases/download/v1.3.0/venom.linux-amd64 -o /usr/local/bin/venom
+          chmod +x /usr/local/bin/venom
+          venom version
+
+      - name: Run isolated E2E suite
+        run: ./testing/e2e/run.sh

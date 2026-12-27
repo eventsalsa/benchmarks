@@ -1,0 +1,119 @@
+version: 3
+allow:
+  depOnAnyVendor: false
+excludeFiles:
+  - _test\.go$
+
+components:
+  transfers/domain:
+    in: internal/component/transfers/domain/**
+  transfers/public:
+    in: internal/component/transfers/public/**
+  transfers/migrations:
+    in: internal/component/transfers/infra/migrations/**
+  transfers/infra:
+    in:
+      - internal/component/transfers/infra/persistence/**
+      - internal/component/transfers/infra/projections/**
+      - internal/component/transfers/infra/cqrs/**
+      - internal/component/transfers/infra/gateways/**
+      - internal/component/transfers/infra/reactors/**
+      - internal/component/transfers/infra/subscribers/**
+  ledger/domain:
+    in: internal/component/ledger/domain/**
+  ledger/public:
+    in: internal/component/ledger/public/**
+  ledger/migrations:
+    in: internal/component/ledger/infra/migrations/**
+  ledger/infra:
+    in:
+      - internal/component/ledger/infra/persistence/**
+      - internal/component/ledger/infra/projections/**
+      - internal/component/ledger/infra/cqrs/**
+      - internal/component/ledger/infra/reactors/**
+      - internal/component/ledger/infra/subscribers/**
+  shared:
+    in: internal/shared
+  infrautil:
+    in:
+      - internal/shared/pgerr/**
+      - internal/shared/schemaiso/**
+      - internal/shared/timestamps/**
+      - internal/shared/broker/**
+  config:
+    in: internal/config/**
+  delivery:
+    in: internal/delivery/**
+  bootstrap:
+    in: internal/bootstrap/**
+  entrypoints:
+    in: cmd/**
+
+deps:
+  # Zero-dependency stdlib components (shared, config, transfers/migrations, ledger/migrations)
+  # are omitted from deps: because go-arch-lint v3 rejects empty mayDependOn: [] entries.
+  transfers/domain:
+    mayDependOn:
+      - transfers/domain
+      - shared
+  ledger/domain:
+    mayDependOn:
+      - ledger/domain
+      - shared
+  transfers/public:
+    anyVendorDeps: true
+  ledger/public:
+    anyVendorDeps: true
+  infrautil:
+    anyVendorDeps: true
+  transfers/infra:
+    mayDependOn:
+      - transfers/infra
+      - transfers/domain
+      - transfers/public
+      - ledger/public
+      - shared
+      - infrautil
+    anyVendorDeps: true
+  ledger/infra:
+    mayDependOn:
+      - ledger/infra
+      - ledger/domain
+      - ledger/public
+      - transfers/public
+      - shared
+      - infrautil
+    anyVendorDeps: true
+  delivery:
+    mayDependOn:
+      - delivery
+      - shared
+      - transfers/public
+      - ledger/public
+    anyVendorDeps: true
+  bootstrap:
+    mayDependOn:
+      - config
+      - delivery
+      - shared
+      - infrautil
+      - transfers/domain
+      - transfers/public
+      - transfers/infra
+      - ledger/domain
+      - ledger/public
+      - ledger/infra
+    anyVendorDeps: true
+  entrypoints:
+    mayDependOn:
+      - bootstrap
+      - config
+      - delivery
+      - infrautil
+      - transfers/migrations
+      - ledger/migrations
+      - transfers/infra
+      - ledger/infra
+      - transfers/public
+      - ledger/public
+    anyVendorDeps: true

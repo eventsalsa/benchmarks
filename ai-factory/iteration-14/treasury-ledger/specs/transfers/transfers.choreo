@@ -1,0 +1,146 @@
+context transfers {
+  aggregate Transfer {
+    snapshot every 5
+  }
+
+  projection transfer_summaries {
+    delivery inline
+    on TransferInitiated, TransferSettled, TransferFailed, TransferCancelled, TransferPostingConfirmed, TransferBankDetailsErased
+  }
+
+  contract transfers.integration.transfer_settled.v1
+
+  contract transfers.integration.customer_notified.v1
+
+  event TransferInitiated v1 {
+    aggregate Transfer
+    fields {
+      transfer_id: uuid
+      source_account_id: uuid
+      destination_account_id: uuid
+      destination_account_number: string @encrypt(erasable)
+      destination_routing_number: string @encrypt(erasable)
+      destination_account_last4: string
+      amount_minor: int64
+      currency: string
+      idempotency_key: string
+      initiated_by: string
+      initiated_at: timestamp
+    }
+  }
+
+  event TransferSettled v1 {
+    aggregate Transfer
+    fields {
+      transfer_id: uuid
+      source_account_id: uuid
+      destination_account_id: uuid
+      amount_minor: int64
+      currency: string
+      provider_ref: string
+      settled_at: timestamp
+    }
+  }
+
+  event TransferFailed v1 {
+    aggregate Transfer
+    fields {
+      transfer_id: uuid
+      provider_ref: string
+      reason_code: string
+      failed_at: timestamp
+    }
+  }
+
+  event TransferCancelled v1 {
+    aggregate Transfer
+    fields {
+      transfer_id: uuid
+      cancelled_by: string
+      reason: string
+      cancelled_at: timestamp
+    }
+  }
+
+  event TransferPostingConfirmed v1 {
+    aggregate Transfer
+    fields {
+      transfer_id: uuid
+      journal_entry_id: uuid
+      amount_minor: int64
+      currency: string
+      confirmed_at: timestamp
+    }
+  }
+
+  event TransferBankDetailsErased v1 {
+    aggregate Transfer
+    fields {
+      transfer_id: uuid
+      erased_by: string
+      erased_at: timestamp
+    }
+  }
+
+  command InitiateTransfer {
+    aggregate Transfer
+    rejects "invalid transfer request", "duplicate idempotency key"
+    emits TransferInitiated
+  }
+
+  command RecordSettlementCallback {
+    aggregate Transfer
+    rejects "transfer not found", "settlement state conflict", "settlement amount or currency mismatch"
+    emits TransferSettled, TransferFailed
+  }
+
+  command CancelTransfer {
+    aggregate Transfer
+    rejects "transfer not found", "transfer already finalized"
+    emits TransferCancelled
+  }
+
+  command ConfirmLedgerPosting {
+    aggregate Transfer
+    rejects "transfer not found", "transfer not settled", "posting mismatch"
+    emits TransferPostingConfirmed
+  }
+
+  command EraseBankDetails {
+    aggregate Transfer
+    rejects "transfer not found"
+    emits TransferBankDetailsErased
+  }
+
+  actor TreasuryOperator {
+    dispatches InitiateTransfer, CancelTransfer
+  }
+
+  actor ComplianceOfficer {
+    dispatches EraseBankDetails
+  }
+
+  external PaymentProvider {
+    dispatches RecordSettlementCallback via "PaymentProvider Webhook ACL"
+  }
+
+  on TransferSettled {
+    publishes transfers.integration.transfer_settled.v1 via "TransferSettled Outbound ACL"
+  }
+
+  on TransferPostingConfirmed {
+    publishes transfers.integration.customer_notified.v1 via "CustomerNotified Outbound ACL"
+  }
+
+  policy PaymentSubmissionPolicy {
+    on TransferInitiated {
+      calls PaymentProvider via "PaymentProvider Outbound ACL"
+    }
+  }
+
+  policy LedgerConfirmationPolicy {
+    on contract ledger.integration.journal_entry_posted.v1 via "JournalEntryPosted Inbound ACL" when "linked to transfer" {
+      dispatches ConfirmLedgerPosting
+    }
+  }
+}

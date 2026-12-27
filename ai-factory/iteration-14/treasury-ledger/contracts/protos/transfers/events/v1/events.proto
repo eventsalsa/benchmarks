@@ -1,0 +1,30 @@
+syntax = "proto3";
+
+package transfers.events.v1;
+
+option go_package = "github.com/example/treasury-ledger/services/backend/internal/component/transfers/public/events/v1;eventsv1";
+
+import "google/protobuf/timestamp.proto";
+
+// TransferSettled is published on transfers.integration.transfer_settled.v1.
+// Carries zero sensitive bank account or routing numbers.
+message TransferSettled {
+  string transfer_id = 1;
+  string source_account_id = 2;
+  string destination_account_id = 3;
+  int64 amount_minor = 4;
+  string currency = 5;
+  string provider_ref = 6;
+  google.protobuf.Timestamp settled_at = 7;
+}
+
+// CustomerNotified is published on transfers.integration.customer_notified.v1.
+// Carries only non-sensitive notification fields after ledger posting commits.
+message CustomerNotified {
+  string transfer_id = 1;
+  string journal_entry_id = 2;
+  int64 amount_minor = 3;
+  string currency = 4;
+  string destination_account_last4 = 5;
+  google.protobuf.Timestamp confirmed_at = 6;
+}

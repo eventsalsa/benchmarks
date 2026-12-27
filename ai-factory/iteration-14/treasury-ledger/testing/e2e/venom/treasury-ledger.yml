@@ -1,0 +1,490 @@
+name: "Treasury Ledger full-stack black-box E2E suite"
+vars:
+  base_url: "http://127.0.0.1:19221"
+  nats_monitor_url: "http://127.0.0.1:19223"
+  nats_url: "nats://127.0.0.1:19222"
+  db_admin_dsn: ""
+  db_rw_dsn: ""
+  db_ro_dsn: ""
+  compose_project: "iter14-treasury-ledger-e2e"
+  operator_token: ""
+  viewer_token: ""
+  compliance_token: ""
+  webhook_secret: ""
+  canary_acct: "CANARY-ACCT"
+  canary_route: "CANARY-ROUTE"
+  canary_dlq: "CANARY-DLQ"
+  natspub_src: ""
+  repo_root: ""
+
+testcases:
+  - name: health_readiness_and_isolation_roles
+    steps:
+      - name: healthz_returns_200
+        type: http
+        method: GET
+        url: "{{.base_url}}/healthz"
+        retry: 10
+        delay: 1
+        assertions:
+          - result.statuscode ShouldEqual 200
+          - result.bodyjson.status ShouldEqual "ok"
+
+      - name: readyz_returns_200
+        type: http
+        method: GET
+        url: "{{.base_url}}/readyz"
+        retry: 10
+        delay: 1
+        assertions:
+          - result.statuscode ShouldEqual 200
+          - result.bodyjson.status ShouldEqual "ready"
+
+      - name: nats_jetstream_enabled
+        type: http
+        method: GET
+        url: "{{.nats_monitor_url}}/jsz"
+        assertions:
+          - result.statuscode ShouldEqual 200
+          - result.bodyjson.disabled ShouldBeFalse
+
+      - name: schema_isolation_roles_present
+        type: sql
+        driver: postgres
+        dsn: "{{.db_admin_dsn}}"
+        commands:
+          - "SELECT rolname FROM pg_roles WHERE rolname IN ('app_rw', 'app_ro') AND rolcanlogin = true AND rolinherit = false ORDER BY rolname;"
+          - "SELECT rolname FROM pg_roles WHERE rolname IN ('transfers_worker', 'ledger_worker') AND rolcanlogin = true AND rolinherit = true ORDER BY rolname;"
+          - "SELECT rolname FROM pg_roles WHERE rolname = 'app_migrator' AND rolcanlogin = true;"
+        assertions:
+          - result.queries.queries0.rows ShouldHaveLength 2
+          - result.queries.queries1.rows ShouldHaveLength 2
+          - result.queries.queries2.rows ShouldHaveLength 1
+
+      - name: worker_started_cleanly
+        type: exec
+        script: >-
+          docker compose -p "{{.compose_project}}"
+          -f "{{.repo_root}}/infra/local/compose.yaml"
+          -f "{{.repo_root}}/infra/e2e/compose.override.yaml"
+          logs --no-color worker
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "worker started"
+          - result.systemout ShouldNotContainSubstring "api server started"
+
+  - name: auth_rbac_and_webhook_hmac_security
+    steps:
+      - name: unauthenticated_returns_401
+        type: http
+        method: GET
+        url: "{{.base_url}}/v1/transfers"
+        assertions:
+          - result.statuscode ShouldEqual 401
+          - result.body ShouldNotContainSubstring "sqlstate"
+          - result.body ShouldNotContainSubstring "panic"
+          - result.body ShouldNotContainSubstring "goroutine"
+
+      - name: viewer_cannot_initiate_transfer_403
+        type: http
+        method: POST
+        url: "{{.base_url}}/v1/transfers"
+        headers:
+          Authorization: "Bearer {{.viewer_token}}"
+          Content-Type: "application/json"
+        body: >-
+          {"source_account_id":"11111111-1111-4111-8111-111111111111","destination_account_id":"22222222-2222-4222-8222-222222222222","destination_account_number":"123456","destination_routing_number":"021000021","amount_minor":100,"currency":"USD","idempotency_key":"unauth-1"}
+        assertions:
+          - result.statuscode ShouldEqual 403
+          - result.body ShouldNotContainSubstring "sqlstate"
+
+      - name: operator_cannot_erase_bank_details_403
+        type: http
+        method: POST
+        url: "{{.base_url}}/v1/transfers/11111111-1111-4111-8111-111111111111/erase-bank-details"
+        headers:
+          Authorization: "Bearer {{.operator_token}}"
+        assertions:
+          - result.statuscode ShouldEqual 403
+
+      - name: webhook_missing_signature_401
+        type: http
+        method: POST
+        url: "{{.base_url}}/v1/webhooks/payment-provider/settlement"
+        headers:
+          Content-Type: "application/json"
+        body: >-
+          {"transfer_id":"11111111-1111-4111-8111-111111111111","outcome":"settled","amount_minor":100,"currency":"USD","provider_ref":"ref-bad"}
+        assertions:
+          - result.statuscode ShouldEqual 401
+
+      - name: webhook_stale_timestamp_401
+        type: exec
+        script: |-
+          TS="$(($(date +%s) - 600))"
+          BODY='{"transfer_id":"11111111-1111-4111-8111-111111111111","outcome":"settled","amount_minor":100,"currency":"USD","provider_ref":"ref-stale"}'
+          SIG="sha256=$(printf '%s.%s' "$TS" "$BODY" | openssl dgst -sha256 -hmac '{{.webhook_secret}}' | awk '{print $NF}')"
+          curl -sS -o /dev/null -w '%{http_code}' -X POST '{{.base_url}}/v1/webhooks/payment-provider/settlement' \
+            -H 'Content-Type: application/json' \
+            -H "X-Signature-Timestamp: $TS" \
+            -H "X-Signature: $SIG" \
+            -d "$BODY"
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldEqual "401"
+
+      - name: webhook_bad_signature_401
+        type: http
+        method: POST
+        url: "{{.base_url}}/v1/webhooks/payment-provider/settlement"
+        headers:
+          Content-Type: "application/json"
+          X-Signature-Timestamp: "1798399600"
+          X-Signature: "sha256=0000000000000000000000000000000000000000000000000000000000000000"
+        body: >-
+          {"transfer_id":"11111111-1111-4111-8111-111111111111","outcome":"settled","amount_minor":100,"currency":"USD","provider_ref":"ref-tamper"}
+        assertions:
+          - result.statuscode ShouldEqual 401
+
+  - name: happy_path_idempotency_erasure_and_canary_secrecy
+    steps:
+      - name: open_source_account
+        type: http
+        method: POST
+        url: "{{.base_url}}/v1/ledger/accounts"
+        headers:
+          Authorization: "Bearer {{.operator_token}}"
+          Content-Type: "application/json"
+        body: >-
+          {"code":"E2E-SRC-101","name":"E2E Source Asset","account_type":"asset","currency":"USD"}
+        vars:
+          src_id:
+            from: result.bodyjson.account_id
+        assertions:
+          - result.statuscode ShouldEqual 201
+
+      - name: open_dest_account
+        type: http
+        method: POST
+        url: "{{.base_url}}/v1/ledger/accounts"
+        headers:
+          Authorization: "Bearer {{.operator_token}}"
+          Content-Type: "application/json"
+        body: >-
+          {"code":"E2E-DST-202","name":"E2E Dest Asset","account_type":"asset","currency":"USD"}
+        vars:
+          dst_id:
+            from: result.bodyjson.account_id
+        assertions:
+          - result.statuscode ShouldEqual 201
+
+      - name: initiate_transfer_with_canaries
+        type: http
+        method: POST
+        url: "{{.base_url}}/v1/transfers"
+        headers:
+          Authorization: "Bearer {{.operator_token}}"
+          Content-Type: "application/json"
+        body: >-
+          {"source_account_id":"{{.src_id}}","destination_account_id":"{{.dst_id}}","destination_account_number":"{{.canary_acct}}-9876","destination_routing_number":"{{.canary_route}}-0210","amount_minor":42500,"currency":"USD","idempotency_key":"e2e-happy-1"}
+        vars:
+          transfer_id:
+            from: result.bodyjson.transfer_id
+        assertions:
+          - result.statuscode ShouldEqual 202
+          - result.bodyjson.status ShouldEqual "pending_settlement"
+
+      - name: send_signed_settlement_webhook
+        type: exec
+        script: |-
+          TS="$(date +%s)"
+          BODY='{"transfer_id":"{{.transfer_id}}","outcome":"settled","amount_minor":42500,"currency":"USD","provider_ref":"e2e-prov-001"}'
+          SIG="sha256=$(printf '%s.%s' "$TS" "$BODY" | openssl dgst -sha256 -hmac '{{.webhook_secret}}' | awk '{print $NF}')"
+          curl -sS -o /dev/null -w '%{http_code}' -X POST '{{.base_url}}/v1/webhooks/payment-provider/settlement' \
+            -H 'Content-Type: application/json' \
+            -H "X-Signature-Timestamp: $TS" \
+            -H "X-Signature: $SIG" \
+            -d "$BODY"
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldEqual "202"
+
+      - name: poll_transfer_until_completed
+        type: http
+        method: GET
+        url: "{{.base_url}}/v1/transfers/{{.transfer_id}}"
+        headers:
+          Authorization: "Bearer {{.viewer_token}}"
+        retry: 20
+        delay: 1
+        vars:
+          journal_entry_id:
+            from: result.bodyjson.journal_entry_id
+        assertions:
+          - result.statuscode ShouldEqual 200
+          - result.bodyjson.status ShouldEqual "completed"
+          - result.bodyjson.destination_account_last4 ShouldEqual "9876"
+          - result.bodyjson.journal_entry_id ShouldNotBeEmpty
+          - result.body ShouldNotContainSubstring "{{.canary_acct}}"
+          - result.body ShouldNotContainSubstring "{{.canary_route}}"
+
+      - name: duplicate_webhook_is_idempotent
+        type: exec
+        script: |-
+          TS="$(date +%s)"
+          BODY='{"transfer_id":"{{.transfer_id}}","outcome":"settled","amount_minor":42500,"currency":"USD","provider_ref":"e2e-prov-001"}'
+          SIG="sha256=$(printf '%s.%s' "$TS" "$BODY" | openssl dgst -sha256 -hmac '{{.webhook_secret}}' | awk '{print $NF}')"
+          curl -sS -o /dev/null -w '%{http_code}' -X POST '{{.base_url}}/v1/webhooks/payment-provider/settlement' \
+            -H 'Content-Type: application/json' \
+            -H "X-Signature-Timestamp: $TS" \
+            -H "X-Signature: $SIG" \
+            -d "$BODY"
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldEqual "202"
+
+      - name: verify_balanced_ledger_and_exact_balances
+        type: http
+        method: GET
+        url: "{{.base_url}}/v1/ledger/accounts/{{.dst_id}}"
+        headers:
+          Authorization: "Bearer {{.viewer_token}}"
+        assertions:
+          - result.statuscode ShouldEqual 200
+          - result.bodyjson.balance_minor ShouldEqual 42500
+
+      - name: verify_source_balance_and_single_entry
+        type: sql
+        driver: postgres
+        dsn: "{{.db_admin_dsn}}"
+        commands:
+          - "SELECT balance_minor FROM ledger.account_balances WHERE account_id = '{{.src_id}}';"
+          - "SELECT COUNT(*) AS cnt FROM ledger.journal_entries WHERE source_transfer_id = '{{.transfer_id}}';"
+        assertions:
+          - result.queries.queries0.rows.rows0.balance_minor ShouldEqual -42500
+          - result.queries.queries1.rows.rows0.cnt ShouldEqual 1
+
+      - name: verify_customer_notified_event_on_jetstream
+        type: http
+        method: GET
+        url: "{{.nats_monitor_url}}/jsz?streams=true"
+        retry: 10
+        delay: 1
+        assertions:
+          - result.statuscode ShouldEqual 200
+          - result.body ShouldContainSubstring "TREASURY_EVENTS"
+          - result.body ShouldNotContainSubstring "{{.canary_acct}}"
+
+      - name: compliance_erases_bank_details
+        type: http
+        method: POST
+        url: "{{.base_url}}/v1/transfers/{{.transfer_id}}/erase-bank-details"
+        headers:
+          Authorization: "Bearer {{.compliance_token}}"
+        assertions:
+          - result.statuscode ShouldEqual 200
+          - result.bodyjson.status ShouldEqual "erased"
+
+      - name: verify_erasure_tombstone_and_flag
+        type: sql
+        driver: postgres
+        dsn: "{{.db_admin_dsn}}"
+        commands:
+          - "SELECT COUNT(*) AS cnt FROM transfers.encryption_keys_tombstones WHERE scope_id = '{{.transfer_id}}';"
+          - "SELECT COUNT(*) AS cnt FROM transfers.snapshots WHERE stream_id = '{{.transfer_id}}';"
+          - "SELECT bank_details_erased FROM transfers.transfer_summaries WHERE transfer_id = '{{.transfer_id}}';"
+        assertions:
+          - result.queries.queries0.rows.rows0.cnt ShouldEqual 1
+          - result.queries.queries1.rows.rows0.cnt ShouldEqual 0
+          - result.queries.queries2.rows.rows0.bank_details_erased ShouldBeTrue
+
+      - name: db_contains_no_plaintext_canaries
+        type: sql
+        driver: postgres
+        dsn: "{{.db_admin_dsn}}"
+        commands:
+          - "SELECT COUNT(*) AS cnt FROM transfers.events WHERE encode(payload, 'escape') LIKE '%{{.canary_acct}}%' OR encode(payload, 'escape') LIKE '%{{.canary_route}}%';"
+          - "SELECT COUNT(*) AS cnt FROM transfers.snapshots WHERE encode(payload, 'escape') LIKE '%{{.canary_acct}}%';"
+          - "SELECT COUNT(*) AS cnt FROM transfers.transfer_summaries WHERE row_to_json(transfer_summaries)::text LIKE '%{{.canary_acct}}%' OR row_to_json(transfer_summaries)::text LIKE '%{{.canary_route}}%';"
+          - "SELECT COUNT(*) AS cnt FROM ledger.journal_entries je WHERE row_to_json(je)::text LIKE '%{{.canary_acct}}%';"
+        assertions:
+          - result.queries.queries0.rows.rows0.cnt ShouldEqual 0
+          - result.queries.queries1.rows.rows0.cnt ShouldEqual 0
+          - result.queries.queries2.rows.rows0.cnt ShouldEqual 0
+          - result.queries.queries3.rows.rows0.cnt ShouldEqual 0
+
+      - name: container_logs_contain_no_plaintext_canaries
+        type: exec
+        script: >-
+          docker compose -p "{{.compose_project}}"
+          -f "{{.repo_root}}/infra/local/compose.yaml"
+          -f "{{.repo_root}}/infra/e2e/compose.override.yaml"
+          logs --no-color api worker payment-provider-stub
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldNotContainSubstring "{{.canary_acct}}"
+          - result.systemout ShouldNotContainSubstring "{{.canary_route}}"
+          - result.systemerr ShouldNotContainSubstring "{{.canary_acct}}"
+          - result.systemerr ShouldNotContainSubstring "{{.canary_route}}"
+
+  - name: cancel_before_settlement_and_conflict
+    steps:
+      - name: initiate_cancelable_transfer
+        type: http
+        method: POST
+        url: "{{.base_url}}/v1/transfers"
+        headers:
+          Authorization: "Bearer {{.operator_token}}"
+          Content-Type: "application/json"
+        body: >-
+          {"source_account_id":"11111111-1111-4111-8111-111111111111","destination_account_id":"22222222-2222-4222-8222-222222222222","destination_account_number":"555511112222","destination_routing_number":"021000021","amount_minor":1000,"currency":"USD","idempotency_key":"e2e-cancel-1"}
+        vars:
+          cancel_tid:
+            from: result.bodyjson.transfer_id
+        assertions:
+          - result.statuscode ShouldEqual 202
+
+      - name: cancel_transfer_succeeds
+        type: http
+        method: POST
+        url: "{{.base_url}}/v1/transfers/{{.cancel_tid}}/cancel"
+        headers:
+          Authorization: "Bearer {{.operator_token}}"
+          Content-Type: "application/json"
+        body: '{"reason":"e2e operator cancel"}'
+        assertions:
+          - result.statuscode ShouldEqual 200
+          - result.bodyjson.status ShouldEqual "cancelled"
+
+      - name: settled_callback_after_cancel_returns_409
+        type: exec
+        script: |-
+          TS="$(date +%s)"
+          BODY='{"transfer_id":"{{.cancel_tid}}","outcome":"settled","amount_minor":1000,"currency":"USD","provider_ref":"e2e-late-ref"}'
+          SIG="sha256=$(printf '%s.%s' "$TS" "$BODY" | openssl dgst -sha256 -hmac '{{.webhook_secret}}' | awk '{print $NF}')"
+          curl -sS -o /dev/null -w '%{http_code}' -X POST '{{.base_url}}/v1/webhooks/payment-provider/settlement' \
+            -H 'Content-Type: application/json' \
+            -H "X-Signature-Timestamp: $TS" \
+            -H "X-Signature: $SIG" \
+            -d "$BODY"
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldEqual "409"
+
+      - name: duplicate_transfer_id_different_key_returns_409
+        type: http
+        method: POST
+        url: "{{.base_url}}/v1/transfers"
+        headers:
+          Authorization: "Bearer {{.operator_token}}"
+          Content-Type: "application/json"
+        body: >-
+          {"transfer_id":"{{.cancel_tid}}","source_account_id":"11111111-1111-4111-8111-111111111111","destination_account_id":"22222222-2222-4222-8222-222222222222","destination_account_number":"555511112222","destination_routing_number":"021000021","amount_minor":1000,"currency":"USD","idempotency_key":"e2e-cancel-other-key"}
+        assertions:
+          - result.statuscode ShouldEqual 409
+
+  - name: journal_entry_idempotency_omitted_entry_id
+    steps:
+      - name: open_idem_account_a
+        type: http
+        method: POST
+        url: "{{.base_url}}/v1/ledger/accounts"
+        headers:
+          Authorization: "Bearer {{.operator_token}}"
+          Content-Type: "application/json"
+        body: >-
+          {"code":"E2E-IDEM-A","name":"Idem A","account_type":"asset","currency":"USD"}
+        vars:
+          idem_a:
+            from: result.bodyjson.account_id
+        assertions:
+          - result.statuscode ShouldEqual 201
+
+      - name: open_idem_account_b
+        type: http
+        method: POST
+        url: "{{.base_url}}/v1/ledger/accounts"
+        headers:
+          Authorization: "Bearer {{.operator_token}}"
+          Content-Type: "application/json"
+        body: >-
+          {"code":"E2E-IDEM-B","name":"Idem B","account_type":"asset","currency":"USD"}
+        vars:
+          idem_b:
+            from: result.bodyjson.account_id
+        assertions:
+          - result.statuscode ShouldEqual 201
+
+      - name: post_entry_without_entry_id
+        type: http
+        method: POST
+        url: "{{.base_url}}/v1/ledger/entries"
+        headers:
+          Authorization: "Bearer {{.operator_token}}"
+          Content-Type: "application/json"
+        body: >-
+          {"idempotency_key":"e2e-manual-idem-1","currency":"USD","description":"idem test","lines":[{"account_id":"{{.idem_a}}","direction":"debit","amount_minor":500,"currency":"USD"},{"account_id":"{{.idem_b}}","direction":"credit","amount_minor":500,"currency":"USD"}]}
+        vars:
+          first_entry_id:
+            from: result.bodyjson.entry_id
+        assertions:
+          - result.statuscode ShouldEqual 201
+          - result.bodyjson.entry_id ShouldNotBeEmpty
+
+      - name: retry_entry_without_entry_id_returns_same_id
+        type: http
+        method: POST
+        url: "{{.base_url}}/v1/ledger/entries"
+        headers:
+          Authorization: "Bearer {{.operator_token}}"
+          Content-Type: "application/json"
+        body: >-
+          {"idempotency_key":"e2e-manual-idem-1","currency":"USD","description":"idem test","lines":[{"account_id":"{{.idem_a}}","direction":"debit","amount_minor":500,"currency":"USD"},{"account_id":"{{.idem_b}}","direction":"credit","amount_minor":500,"currency":"USD"}]}
+        assertions:
+          - result.statuscode ShouldEqual 201
+          - result.bodyjson.entry_id ShouldEqual "{{.first_entry_id}}"
+
+      - name: retry_entry_with_different_amount_returns_409
+        type: http
+        method: POST
+        url: "{{.base_url}}/v1/ledger/entries"
+        headers:
+          Authorization: "Bearer {{.operator_token}}"
+          Content-Type: "application/json"
+        body: >-
+          {"idempotency_key":"e2e-manual-idem-1","currency":"USD","description":"idem test","lines":[{"account_id":"{{.idem_a}}","direction":"debit","amount_minor":750,"currency":"USD"},{"account_id":"{{.idem_b}}","direction":"credit","amount_minor":750,"currency":"USD"}]}
+        assertions:
+          - result.statuscode ShouldEqual 409
+
+      - name: verify_balance_updated_only_once
+        type: http
+        method: GET
+        url: "{{.base_url}}/v1/ledger/accounts/{{.idem_a}}"
+        headers:
+          Authorization: "Bearer {{.viewer_token}}"
+        assertions:
+          - result.statuscode ShouldEqual 200
+          - result.bodyjson.balance_minor ShouldEqual 500
+
+  - name: dlq_durability_probe
+    steps:
+      - name: publish_malformed_message_to_jetstream
+        type: exec
+        script: >-
+          go -C "{{.repo_root}}/services/backend" run "{{.natspub_src}}"
+          "{{.nats_url}}"
+          "transfers.integration.transfer_settled.v1"
+          '{"malformed":true,"poison":"{{.canary_dlq}}"}'
+        assertions:
+          - result.code ShouldEqual 0
+
+      - name: poll_ledger_dlq_entries_until_persisted
+        type: sql
+        driver: postgres
+        dsn: "{{.db_admin_dsn}}"
+        retry: 20
+        delay: 1
+        commands:
+          - "SELECT id FROM ledger.dlq_entries WHERE encode(payload, 'escape') LIKE '%{{.canary_dlq}}%' LIMIT 1;"
+        assertions:
+          - result.queries.queries0.rows ShouldHaveLength 1

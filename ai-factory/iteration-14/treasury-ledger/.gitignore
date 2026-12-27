@@ -1,0 +1,22 @@
+# Binaries & build artifacts
+bin/
+dist/
+*.test
+*.out
+
+# Local environment files (never commit secrets)
+.env
+.env.local
+infra/local/.env
+
+# Choreography live traces, E2E logs, and diff artifacts
+*.trace.json
+choreo-diff.*
+choreo-trace.*
+venom.log
+venom.*.log
+tmp/
+
+# OS / editor noise
+.DS_Store
+*.swp

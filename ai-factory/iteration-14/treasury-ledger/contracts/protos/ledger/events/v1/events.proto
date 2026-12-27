@@ -1,0 +1,16 @@
+syntax = "proto3";
+
+package ledger.events.v1;
+
+option go_package = "github.com/example/treasury-ledger/services/backend/internal/component/ledger/public/events/v1;eventsv1";
+
+import "google/protobuf/timestamp.proto";
+
+// JournalEntryPosted is published on ledger.integration.journal_entry_posted.v1.
+message JournalEntryPosted {
+  string entry_id = 1;
+  string source_transfer_id = 2;
+  string currency = 3;
+  int64 total_minor = 4;
+  google.protobuf.Timestamp posted_at = 5;
+}
