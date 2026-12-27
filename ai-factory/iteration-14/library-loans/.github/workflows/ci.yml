@@ -1,0 +1,146 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+env:
+  GOTOOLCHAIN: local
+  BACKEND_DIR: services/backend
+
+jobs:
+  verify:
+    name: Verify (fmt, vet, lint, arch, test, security)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Setup Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: services/backend/go.mod
+          cache-dependency-path: services/backend/go.sum
+
+      - name: Install verification CLIs
+        run: |
+          go install github.com/fe3dback/go-arch-lint@latest
+          go install github.com/securego/gosec/v2/cmd/gosec@latest
+          go install golang.org/x/vuln/cmd/govulncheck@latest
+
+      - name: Check formatting
+        run: |
+          unformatted="$(cd "$BACKEND_DIR" && gofmt -l .)"
+          if [ -n "$unformatted" ]; then
+            echo "Unformatted files:"
+            echo "$unformatted"
+            exit 1
+          fi
+
+      - name: Run go vet (including integration tag)
+        working-directory: services/backend
+        run: go vet -tags=integration ./...
+
+      - name: Run golangci-lint
+        uses: golangci/golangci-lint-action@7ea8a6a1a5d2fe712d3dd4b2c555144a110eb5b6 # v10.0.0
+        with:
+          working-directory: services/backend
+          version: v2.14.0
+
+      - name: Run go-arch-lint
+        run: go-arch-lint check --project-path "$BACKEND_DIR"
+
+      - name: Build and run unit tests
+        working-directory: services/backend
+        run: |
+          go build ./...
+          go test -race -count=1 ./...
+
+      - name: Check go generate cleanliness
+        working-directory: services/backend
+        run: |
+          go generate ./...
+          if [ -n "$(git status --porcelain)" ]; then
+            echo "go generate produced uncommitted changes:"
+            git status --short
+            exit 1
+          fi
+
+      - name: Run Buf lint and breaking checks (when protos exist)
+        run: |
+          if find contracts/protos -name '*.proto' | grep -q .; then
+            (cd "$BACKEND_DIR" && go tool buf lint ../../contracts/protos)
+            if [ "${{ github.event_name }}" = "pull_request" ]; then
+              (cd "$BACKEND_DIR" && go tool buf breaking ../../contracts/protos --against '../../.git#branch=main,subdir=contracts/protos')
+            fi
+          fi
+
+      - name: Run gosec and govulncheck
+        working-directory: services/backend
+        run: |
+          gosec -exclude-generated ./...
+          govulncheck ./...
+
+  specs-and-choreo:
+    name: Specs, Events & Choreography
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Setup Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: services/backend/go.mod
+          cache-dependency-path: services/backend/go.sum
+
+      - name: Run spec and event gates (when specs/ exists)
+        run: |
+          if [ -d specs ]; then
+            if command -v eventsalsa >/dev/null 2>&1; then
+              eventsalsa check-specs -dir .
+              if [ "${{ github.event_name }}" = "pull_request" ]; then
+                eventsalsa check-events -dir . -against origin/main
+              else
+                eventsalsa check-events -dir .
+              fi
+            else
+              echo "eventsalsa CLI not installed in CI runner"
+              exit 1
+            fi
+            if find specs -name '*.choreo' | grep -q .; then
+              if command -v choreo >/dev/null 2>&1; then
+                choreo lint -strict
+              else
+                echo "choreo CLI not installed in CI runner"
+                exit 1
+              fi
+            fi
+          else
+            echo "No specs/ directory yet; skipping spec/event/choreo gates."
+          fi
+
+  e2e:
+    name: Containerized E2E (Venom)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install Venom
+        run: |
+          VENOM_VERSION="v1.3.0"
+          curl -fsSL "https://github.com/ovh/venom/releases/download/${VENOM_VERSION}/venom.linux-amd64" -o /usr/local/bin/venom
+          chmod +x /usr/local/bin/venom
+
+      - name: Run containerized E2E suite
+        run: ./testing/e2e/run.sh

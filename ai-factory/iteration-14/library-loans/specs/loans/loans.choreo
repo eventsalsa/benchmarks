@@ -1,0 +1,116 @@
+context loans {
+  aggregate Loan
+
+  aggregate PatronEligibility
+
+  aggregate CopyAvailability
+
+  projection patron_loans {
+    delivery inline
+    on CopyCheckedOut, CopyReturned
+  }
+
+  contract loans.integration.copy_checked_out.v1
+
+  contract loans.integration.copy_returned.v1
+
+  event CopyCheckedOut v1 frozen {
+    aggregate Loan
+    fields {
+      loan_id: uuid
+      patron_id: uuid
+      copy_id: uuid
+      checked_out_at: timestamp
+      due_at: timestamp
+    }
+  }
+
+  event CopyReturned v1 frozen {
+    aggregate Loan
+    fields {
+      loan_id: uuid
+      patron_id: uuid
+      copy_id: uuid
+      due_at: timestamp
+      returned_at: timestamp
+      overdue_days: int64
+      damaged: bool
+    }
+  }
+
+  event PatronEligibilitySynced v1 frozen {
+    aggregate PatronEligibility
+    fields {
+      patron_id: uuid
+      status: string
+      updated_at: timestamp
+    }
+  }
+
+  event CopyAvailabilitySynced v1 frozen {
+    aggregate CopyAvailability
+    fields {
+      copy_id: uuid
+      status: string
+      updated_at: timestamp
+    }
+  }
+
+  command CheckoutCopy {
+    aggregate Loan
+    rejects "patron not eligible", "copy not available", "patron loan limit exceeded", "copy already checked out"
+    emits CopyCheckedOut
+  }
+
+  command ReturnCopy {
+    aggregate Loan
+    rejects "loan not found", "loan already returned"
+    emits CopyReturned
+  }
+
+  command SyncPatronEligibility {
+    aggregate PatronEligibility
+    emits PatronEligibilitySynced
+  }
+
+  command SyncCopyAvailability {
+    aggregate CopyAvailability
+    emits CopyAvailabilitySynced
+  }
+
+  actor Librarian {
+    dispatches CheckoutCopy, ReturnCopy
+  }
+
+  policy PatronStatusSyncPolicy {
+    on contract patrons.integration.patron_registered.v1 via "PatronRegistered Loans Inbound ACL" {
+      dispatches SyncPatronEligibility
+    }
+    on contract patrons.integration.patron_suspended.v1 via "PatronSuspended Loans Inbound ACL" {
+      dispatches SyncPatronEligibility
+    }
+    on contract patrons.integration.patron_reinstated.v1 via "PatronReinstated Loans Inbound ACL" {
+      dispatches SyncPatronEligibility
+    }
+    on contract patrons.integration.patron_data_erased.v1 via "PatronDataErased Loans Inbound ACL" {
+      dispatches SyncPatronEligibility
+    }
+  }
+
+  policy CopyAvailabilitySyncPolicy {
+    on contract catalog.integration.copy_registered.v1 via "CopyRegistered Loans Inbound ACL" {
+      dispatches SyncCopyAvailability
+    }
+    on contract catalog.integration.copy_availability_changed.v1 via "CopyAvailability Loans Inbound ACL" {
+      dispatches SyncCopyAvailability
+    }
+  }
+
+  on CopyCheckedOut {
+    publishes loans.integration.copy_checked_out.v1 via "CopyCheckedOut Outbound ACL"
+  }
+
+  on CopyReturned {
+    publishes loans.integration.copy_returned.v1 via "CopyReturned Outbound ACL"
+  }
+}

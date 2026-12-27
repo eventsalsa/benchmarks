@@ -1,0 +1,18 @@
+scenario "catalog-copy-lifecycle" {
+  step catalog.RegisterCopy by Librarian {
+    loans.SyncCopyAvailability -> CopyAvailabilitySynced
+  }
+  step catalog.RetireCopy by Librarian {
+    loans.SyncCopyAvailability -> CopyAvailabilitySynced
+  }
+}
+
+scenario "catalog-release-quarantined-copy" {
+  step catalog.ReleaseCopyFromQuarantine by Librarian {
+    loans.SyncCopyAvailability -> CopyAvailabilitySynced
+  }
+}
+
+scenario "catalog-retire-checked-out-rejected" {
+  step catalog.RetireCopy by Librarian -> rejected
+}

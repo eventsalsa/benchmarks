@@ -1,0 +1,72 @@
+name: Malformed broker message lands durably in DLQ
+
+testcases:
+  - name: Publish malformed message to JetStream and verify durable DLQ capture
+    steps:
+      - type: exec
+        script: |
+          set -eu
+          cd "{{.backend_dir}}"
+          cat <<'EOF' > /tmp/e2e_poison.go
+          package main
+
+          import (
+              "fmt"
+              "os"
+              "time"
+              "github.com/nats-io/nats.go"
+          )
+
+          func main() {
+              nc, err := nats.Connect(os.Args[1], nats.Timeout(5*time.Second))
+              if err != nil { panic(err) }
+              defer nc.Close()
+              js, err := nc.JetStream()
+              if err != nil { panic(err) }
+              msg := nats.NewMsg("loans.integration.copy_returned.v1")
+              msg.Header.Set("_watermill_message_uuid", "poison-e2e-001")
+              msg.Data = []byte("NOT-VALID-PROTOBUF-GARBAGE-\xff\xfe")
+              if _, err := js.PublishMsg(msg); err != nil { panic(err) }
+              fmt.Println("published poison message")
+          }
+          EOF
+          go run /tmp/e2e_poison.go "{{.broker_url}}"
+          rm -f /tmp/e2e_poison.go
+        assertions:
+          - result.code ShouldEqual 0
+      - type: exec
+        retry: 20
+        delay: 1
+        script: |
+          set -eu
+          CNT="$(docker compose -p "{{.compose_project}}" exec -T postgres psql -U postgres -d library_loans -t -A -c "
+            SELECT COUNT(*) FROM audit.dlq_entries WHERE original_id = 'poison-e2e-001';
+          ")"
+          echo "audit dlq count=$CNT"
+          test "$CNT" -ge 1
+        assertions:
+          - result.code ShouldEqual 0
+      - type: exec
+        retry: 20
+        delay: 1
+        script: |
+          set -eu
+          CNT="$(docker compose -p "{{.compose_project}}" exec -T postgres psql -U postgres -d library_loans -t -A -c "
+            SELECT COUNT(*) FROM catalog.dlq_entries WHERE original_id = 'poison-e2e-001';
+          ")"
+          echo "catalog dlq count=$CNT"
+          test "$CNT" -ge 1
+        assertions:
+          - result.code ShouldEqual 0
+      - type: exec
+        retry: 20
+        delay: 1
+        script: |
+          set -eu
+          CNT="$(docker compose -p "{{.compose_project}}" exec -T postgres psql -U postgres -d library_loans -t -A -c "
+            SELECT COUNT(*) FROM fines.dlq_entries WHERE original_id = 'poison-e2e-001';
+          ")"
+          echo "fines dlq count=$CNT"
+          test "$CNT" -ge 1
+        assertions:
+          - result.code ShouldEqual 0

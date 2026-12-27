@@ -1,0 +1,32 @@
+syntax = "proto3";
+
+package audit.queries.v1;
+
+import "google/protobuf/timestamp.proto";
+
+option go_package = "github.com/example/library-loans/services/backend/internal/component/audit/public/queries/v1;queriesv1";
+
+message ListAuditRecords {
+  optional string patron_id = 1;
+  optional string copy_id = 2;
+  optional string loan_id = 3;
+  optional string action = 4;
+  int32 limit = 5;
+  int32 offset = 6;
+}
+
+message AuditRecordView {
+  string record_id = 1;
+  string action = 2;
+  string loan_id = 3;
+  string patron_id = 4;
+  string copy_id = 5;
+  bool damaged = 6;
+  int64 overdue_days = 7;
+  google.protobuf.Timestamp occurred_at = 8;
+}
+
+message ListAuditRecordsResponse {
+  repeated AuditRecordView records = 1;
+  int32 total = 2;
+}

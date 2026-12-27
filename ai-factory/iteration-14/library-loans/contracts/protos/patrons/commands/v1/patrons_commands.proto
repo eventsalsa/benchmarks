@@ -1,0 +1,48 @@
+syntax = "proto3";
+
+package patrons.commands.v1;
+
+import "google/protobuf/timestamp.proto";
+
+option go_package = "github.com/example/library-loans/services/backend/internal/component/patrons/public/commands/v1;commandsv1";
+
+message RegisterPatron {
+  string patron_id = 1;
+  string full_name = 2;
+  string email = 3;
+  optional string phone = 4;
+  optional string address = 5;
+  google.protobuf.Timestamp registered_at = 6;
+}
+
+message UpdatePatronContact {
+  string patron_id = 1;
+  string full_name = 2;
+  string email = 3;
+  optional string phone = 4;
+  optional string address = 5;
+  google.protobuf.Timestamp updated_at = 6;
+}
+
+message SuspendPatron {
+  string patron_id = 1;
+  string reason = 2;
+  google.protobuf.Timestamp suspended_at = 3;
+}
+
+message ReinstatePatron {
+  string patron_id = 1;
+  google.protobuf.Timestamp reinstated_at = 2;
+}
+
+message OverrideSuspension {
+  string patron_id = 1;
+  string reason = 2;
+  string overridden_by = 3;
+  google.protobuf.Timestamp overridden_at = 4;
+}
+
+message ErasePatronData {
+  string patron_id = 1;
+  google.protobuf.Timestamp erased_at = 2;
+}

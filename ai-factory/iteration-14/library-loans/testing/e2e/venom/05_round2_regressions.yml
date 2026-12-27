@@ -1,0 +1,118 @@
+name: Gate 3 Round 1 regressions (list patrons, 409 conflicts, uniform 403 opacity)
+
+vars:
+  reg_patron_id: "55555555-5555-4555-8555-555555555501"
+  reg_copy_id: "66666666-6666-4666-8666-666666666601"
+  missing_uuid: "99999999-9999-4999-8999-999999999999"
+
+testcases:
+  - name: List patrons succeeds on mixed active (full + minimal) and erased patrons
+    steps:
+      - type: http
+        method: POST
+        url: "{{.base_url}}/v1/patrons"
+        headers:
+          Authorization: "Bearer {{.librarian_token}}"
+          Content-Type: "application/json"
+        body: '{"patron_id":"{{.reg_patron_id}}","full_name":"Carol Full","email":"carol-reg@example.com","phone":"555-7777","address":"99 Library Rd"}'
+        assertions:
+          - result.statuscode ShouldEqual 201
+      - type: http
+        method: GET
+        url: "{{.base_url}}/v1/patrons?limit=100&offset=0"
+        headers:
+          Authorization: "Bearer {{.librarian_token}}"
+        assertions:
+          - result.statuscode ShouldEqual 200
+          - result.bodyjson.total ShouldBeGreaterThanOrEqualTo 3
+          - result.body ShouldContainSubstring carol-reg@example.com
+          - result.body ShouldContainSubstring 555-7777
+          - result.body ShouldContainSubstring bob-e2e@example.com
+          - result.body ShouldContainSubstring erased
+
+  - name: Duplicate patron_id, suspended patron contact update, and duplicate copy_id return 409
+    steps:
+      - type: http
+        method: POST
+        url: "{{.base_url}}/v1/patrons"
+        headers:
+          Authorization: "Bearer {{.librarian_token}}"
+          Content-Type: "application/json"
+        body: '{"patron_id":"{{.reg_patron_id}}","full_name":"Carol Dup","email":"carol-dup@example.com"}'
+        assertions:
+          - result.statuscode ShouldEqual 409
+          - result.bodyjson.error.code ShouldEqual conflict
+      - type: http
+        method: POST
+        url: "{{.base_url}}/v1/patrons/{{.reg_patron_id}}/suspend"
+        headers:
+          Authorization: "Bearer {{.librarian_token}}"
+          Content-Type: "application/json"
+        body: '{"reason":"overdue hold"}'
+        assertions:
+          - result.statuscode ShouldEqual 200
+          - result.bodyjson.status ShouldEqual suspended
+      - type: http
+        method: PATCH
+        url: "{{.base_url}}/v1/patrons/{{.reg_patron_id}}/contact"
+        headers:
+          Authorization: "Bearer {{.librarian_token}}"
+          Content-Type: "application/json"
+        body: '{"full_name":"Carol New","email":"carol-new@example.com"}'
+        assertions:
+          - result.statuscode ShouldEqual 409
+          - result.bodyjson.error.code ShouldEqual conflict
+      - type: http
+        method: POST
+        url: "{{.base_url}}/v1/copies"
+        headers:
+          Authorization: "Bearer {{.librarian_token}}"
+          Content-Type: "application/json"
+        body: '{"copy_id":"{{.reg_copy_id}}","isbn":"978-7777","title":"Reg Book","author":"Reg Auth","branch":"main"}'
+        assertions:
+          - result.statuscode ShouldEqual 201
+      - type: http
+        method: POST
+        url: "{{.base_url}}/v1/copies"
+        headers:
+          Authorization: "Bearer {{.librarian_token}}"
+          Content-Type: "application/json"
+        body: '{"copy_id":"{{.reg_copy_id}}","isbn":"978-7777","title":"Reg Book","author":"Reg Auth","branch":"main"}'
+        assertions:
+          - result.statuscode ShouldEqual 409
+          - result.bodyjson.error.code ShouldEqual conflict
+
+  - name: Patron receives uniform 403 for nonexistent loan and fine IDs
+    steps:
+      - type: http
+        method: GET
+        url: "{{.base_url}}/v1/loans/{{.missing_uuid}}"
+        headers:
+          Authorization: "Bearer {{.patron_a_token}}"
+        assertions:
+          - result.statuscode ShouldEqual 403
+          - result.bodyjson.error.code ShouldEqual forbidden
+      - type: http
+        method: GET
+        url: "{{.base_url}}/v1/fines/{{.missing_uuid}}"
+        headers:
+          Authorization: "Bearer {{.patron_a_token}}"
+        assertions:
+          - result.statuscode ShouldEqual 403
+          - result.bodyjson.error.code ShouldEqual forbidden
+      - type: http
+        method: GET
+        url: "{{.base_url}}/v1/loans/{{.missing_uuid}}"
+        headers:
+          Authorization: "Bearer {{.librarian_token}}"
+        assertions:
+          - result.statuscode ShouldEqual 404
+          - result.bodyjson.error.code ShouldEqual not_found
+      - type: http
+        method: GET
+        url: "{{.base_url}}/v1/fines/{{.missing_uuid}}"
+        headers:
+          Authorization: "Bearer {{.librarian_token}}"
+        assertions:
+          - result.statuscode ShouldEqual 404
+          - result.bodyjson.error.code ShouldEqual not_found

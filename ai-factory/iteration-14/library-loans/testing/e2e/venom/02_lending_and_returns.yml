@@ -1,0 +1,304 @@
+name: Full lending lifecycle including intact, damaged, overdue, and damaged+overdue
+
+vars:
+  copy_intact_ontime: "33333333-3333-4333-8333-333333333301"
+  copy_damaged_ontime: "33333333-3333-4333-8333-333333333302"
+  copy_intact_overdue: "33333333-3333-4333-8333-333333333303"
+  copy_damaged_overdue: "33333333-3333-4333-8333-333333333304"
+  loan_intact_ontime: "44444444-4444-4444-8444-444444444401"
+  loan_damaged_ontime: "44444444-4444-4444-8444-444444444402"
+  loan_intact_overdue: "44444444-4444-4444-8444-444444444403"
+  loan_damaged_overdue: "44444444-4444-4444-8444-444444444404"
+
+testcases:
+  - name: Register patrons and enforce cross-patron self-read scoping
+    steps:
+      - type: http
+        method: POST
+        url: "{{.base_url}}/v1/patrons"
+        headers:
+          Authorization: "Bearer {{.librarian_token}}"
+          Content-Type: "application/json"
+        body: |
+          {"patron_id":"{{.patron_a_id}}","full_name":"Alice Canary","email":"{{.canary_email}}","phone":"{{.canary_phone}}","address":"{{.canary_address}}"}
+        assertions:
+          - result.statuscode ShouldEqual 201
+          - result.bodyjson.status ShouldEqual active
+      - type: http
+        method: POST
+        url: "{{.base_url}}/v1/patrons"
+        headers:
+          Authorization: "Bearer {{.librarian_token}}"
+          Content-Type: "application/json"
+        body: |
+          {"patron_id":"{{.patron_b_id}}","full_name":"Bob Reader","email":"bob-e2e@example.com"}
+        assertions:
+          - result.statuscode ShouldEqual 201
+      - type: http
+        method: GET
+        url: "{{.base_url}}/v1/patrons/{{.patron_a_id}}"
+        headers:
+          Authorization: "Bearer {{.patron_a_token}}"
+        assertions:
+          - result.statuscode ShouldEqual 200
+          - result.bodyjson.phone ShouldEqual "{{.canary_phone}}"
+          - result.bodyjson.address ShouldEqual "{{.canary_address}}"
+      - type: http
+        method: GET
+        url: "{{.base_url}}/v1/patrons/{{.patron_a_id}}"
+        headers:
+          Authorization: "Bearer {{.patron_b_token}}"
+        assertions:
+          - result.statuscode ShouldEqual 403
+          - result.bodyjson.error.code ShouldEqual forbidden
+
+  - name: Register four catalog copies
+    steps:
+      - type: http
+        method: POST
+        url: "{{.base_url}}/v1/copies"
+        headers:
+          Authorization: "Bearer {{.librarian_token}}"
+          Content-Type: "application/json"
+        body: '{"copy_id":"{{.copy_intact_ontime}}","isbn":"978-0001","title":"Book 1","author":"Author 1","branch":"main"}'
+        assertions:
+          - result.statuscode ShouldEqual 201
+      - type: http
+        method: POST
+        url: "{{.base_url}}/v1/copies"
+        headers:
+          Authorization: "Bearer {{.librarian_token}}"
+          Content-Type: "application/json"
+        body: '{"copy_id":"{{.copy_damaged_ontime}}","isbn":"978-0002","title":"Book 2","author":"Author 2","branch":"main"}'
+        assertions:
+          - result.statuscode ShouldEqual 201
+      - type: http
+        method: POST
+        url: "{{.base_url}}/v1/copies"
+        headers:
+          Authorization: "Bearer {{.librarian_token}}"
+          Content-Type: "application/json"
+        body: '{"copy_id":"{{.copy_intact_overdue}}","isbn":"978-0003","title":"Book 3","author":"Author 3","branch":"main"}'
+        assertions:
+          - result.statuscode ShouldEqual 201
+      - type: http
+        method: POST
+        url: "{{.base_url}}/v1/copies"
+        headers:
+          Authorization: "Bearer {{.librarian_token}}"
+          Content-Type: "application/json"
+        body: '{"copy_id":"{{.copy_damaged_overdue}}","isbn":"978-0004","title":"Book 4","author":"Author 4","branch":"main"}'
+        assertions:
+          - result.statuscode ShouldEqual 201
+
+  - name: Check out all four copies after async eligibility and availability sync
+    steps:
+      - type: http
+        method: POST
+        url: "{{.base_url}}/v1/loans"
+        retry: 25
+        delay: 1
+        headers:
+          Authorization: "Bearer {{.librarian_token}}"
+          Content-Type: "application/json"
+        body: '{"loan_id":"{{.loan_intact_ontime}}","patron_id":"{{.patron_a_id}}","copy_id":"{{.copy_intact_ontime}}","checked_out_at":"2026-12-01T10:00:00Z"}'
+        assertions:
+          - result.statuscode ShouldEqual 201
+      - type: http
+        method: POST
+        url: "{{.base_url}}/v1/loans"
+        retry: 15
+        delay: 1
+        headers:
+          Authorization: "Bearer {{.librarian_token}}"
+          Content-Type: "application/json"
+        body: '{"loan_id":"{{.loan_damaged_ontime}}","patron_id":"{{.patron_a_id}}","copy_id":"{{.copy_damaged_ontime}}","checked_out_at":"2026-12-01T10:00:00Z"}'
+        assertions:
+          - result.statuscode ShouldEqual 201
+      - type: http
+        method: POST
+        url: "{{.base_url}}/v1/loans"
+        retry: 15
+        delay: 1
+        headers:
+          Authorization: "Bearer {{.librarian_token}}"
+          Content-Type: "application/json"
+        body: '{"loan_id":"{{.loan_intact_overdue}}","patron_id":"{{.patron_a_id}}","copy_id":"{{.copy_intact_overdue}}","checked_out_at":"2026-12-01T10:00:00Z"}'
+        assertions:
+          - result.statuscode ShouldEqual 201
+      - type: http
+        method: POST
+        url: "{{.base_url}}/v1/loans"
+        retry: 15
+        delay: 1
+        headers:
+          Authorization: "Bearer {{.librarian_token}}"
+          Content-Type: "application/json"
+        body: '{"loan_id":"{{.loan_damaged_overdue}}","patron_id":"{{.patron_a_id}}","copy_id":"{{.copy_damaged_overdue}}","checked_out_at":"2026-12-01T10:00:00Z"}'
+        assertions:
+          - result.statuscode ShouldEqual 201
+
+  - name: Return intact on-time restocks copy and records audit
+    steps:
+      - type: http
+        method: POST
+        url: "{{.base_url}}/v1/loans/{{.loan_intact_ontime}}/return"
+        headers:
+          Authorization: "Bearer {{.librarian_token}}"
+          Content-Type: "application/json"
+        body: '{"damaged":false,"returned_at":"2026-12-05T10:00:00Z"}'
+        assertions:
+          - result.statuscode ShouldEqual 200
+          - result.bodyjson.overdue_days ShouldEqual 0
+      - type: http
+        method: GET
+        url: "{{.base_url}}/v1/copies/{{.copy_intact_ontime}}"
+        retry: 20
+        delay: 1
+        headers:
+          Authorization: "Bearer {{.librarian_token}}"
+        assertions:
+          - result.statuscode ShouldEqual 200
+          - result.bodyjson.status ShouldEqual available
+      - type: http
+        method: GET
+        url: "{{.base_url}}/v1/audit-records?loan_id={{.loan_intact_ontime}}&action=copy_returned"
+        retry: 20
+        delay: 1
+        headers:
+          Authorization: "Bearer {{.librarian_token}}"
+        assertions:
+          - result.statuscode ShouldEqual 200
+          - result.bodyjson.total ShouldEqual 1
+
+  - name: Return damaged on-time quarantines copy and records audit
+    steps:
+      - type: http
+        method: POST
+        url: "{{.base_url}}/v1/loans/{{.loan_damaged_ontime}}/return"
+        headers:
+          Authorization: "Bearer {{.librarian_token}}"
+          Content-Type: "application/json"
+        body: '{"damaged":true,"returned_at":"2026-12-05T10:00:00Z"}'
+        assertions:
+          - result.statuscode ShouldEqual 200
+      - type: http
+        method: GET
+        url: "{{.base_url}}/v1/copies/{{.copy_damaged_ontime}}"
+        retry: 20
+        delay: 1
+        headers:
+          Authorization: "Bearer {{.librarian_token}}"
+        assertions:
+          - result.statuscode ShouldEqual 200
+          - result.bodyjson.status ShouldEqual quarantined
+
+  - name: Return intact overdue restocks copy, assesses late fee, and allows paying
+    steps:
+      - type: http
+        method: POST
+        url: "{{.base_url}}/v1/loans/{{.loan_intact_overdue}}/return"
+        headers:
+          Authorization: "Bearer {{.librarian_token}}"
+          Content-Type: "application/json"
+        body: '{"damaged":false,"returned_at":"2026-12-18T10:00:00Z"}'
+        assertions:
+          - result.statuscode ShouldEqual 200
+          - result.bodyjson.overdue_days ShouldEqual 3
+      - type: http
+        method: GET
+        url: "{{.base_url}}/v1/copies/{{.copy_intact_overdue}}"
+        retry: 20
+        delay: 1
+        headers:
+          Authorization: "Bearer {{.librarian_token}}"
+        assertions:
+          - result.statuscode ShouldEqual 200
+          - result.bodyjson.status ShouldEqual available
+      - type: http
+        method: GET
+        url: "{{.base_url}}/v1/patrons/{{.patron_a_id}}/fines?status=open"
+        retry: 20
+        delay: 1
+        headers:
+          Authorization: "Bearer {{.patron_a_token}}"
+        assertions:
+          - result.statuscode ShouldEqual 200
+          - result.bodyjson.total ShouldEqual 1
+          - result.bodyjson.fines.fines0.amount_cents ShouldEqual 300
+        vars:
+          overdue_fine_id:
+            from: result.bodyjson.fines.fines0.fine_id
+      - type: http
+        method: GET
+        url: "{{.base_url}}/v1/patrons/{{.patron_a_id}}/fines"
+        headers:
+          Authorization: "Bearer {{.patron_b_token}}"
+        assertions:
+          - result.statuscode ShouldEqual 403
+      - type: http
+        method: POST
+        url: "{{.base_url}}/v1/fines/{{.overdue_fine_id}}/pay"
+        headers:
+          Authorization: "Bearer {{.librarian_token}}"
+        assertions:
+          - result.statuscode ShouldEqual 200
+          - result.bodyjson.status ShouldEqual paid
+
+  - name: Return damaged AND overdue settles all three outcomes independently (audit, quarantine, fine)
+    steps:
+      - type: http
+        method: POST
+        url: "{{.base_url}}/v1/loans/{{.loan_damaged_overdue}}/return"
+        headers:
+          Authorization: "Bearer {{.librarian_token}}"
+          Content-Type: "application/json"
+        body: '{"damaged":true,"returned_at":"2026-12-20T10:00:00Z"}'
+        assertions:
+          - result.statuscode ShouldEqual 200
+          - result.bodyjson.overdue_days ShouldEqual 5
+          - result.bodyjson.damaged ShouldBeTrue
+      - type: http
+        method: GET
+        url: "{{.base_url}}/v1/copies/{{.copy_damaged_overdue}}"
+        retry: 20
+        delay: 1
+        headers:
+          Authorization: "Bearer {{.librarian_token}}"
+        assertions:
+          - result.statuscode ShouldEqual 200
+          - result.bodyjson.status ShouldEqual quarantined
+      - type: http
+        method: GET
+        url: "{{.base_url}}/v1/audit-records?loan_id={{.loan_damaged_overdue}}&action=copy_returned"
+        retry: 20
+        delay: 1
+        headers:
+          Authorization: "Bearer {{.librarian_token}}"
+        assertions:
+          - result.statuscode ShouldEqual 200
+          - result.bodyjson.total ShouldEqual 1
+      - type: http
+        method: GET
+        url: "{{.base_url}}/v1/patrons/{{.patron_a_id}}/fines?status=open"
+        retry: 20
+        delay: 1
+        headers:
+          Authorization: "Bearer {{.librarian_token}}"
+        assertions:
+          - result.statuscode ShouldEqual 200
+          - result.bodyjson.total ShouldEqual 1
+          - result.bodyjson.fines.fines0.amount_cents ShouldEqual 500
+        vars:
+          both_fine_id:
+            from: result.bodyjson.fines.fines0.fine_id
+      - type: http
+        method: POST
+        url: "{{.base_url}}/v1/fines/{{.both_fine_id}}/waive"
+        headers:
+          Authorization: "Bearer {{.manager_token}}"
+          Content-Type: "application/json"
+        body: '{"reason":"first offense courtesy"}'
+        assertions:
+          - result.statuscode ShouldEqual 200
+          - result.bodyjson.status ShouldEqual waived

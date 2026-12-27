@@ -1,0 +1,148 @@
+context catalog {
+  aggregate Copy
+
+  projection catalog_copies {
+    delivery inline
+    on CopyRegistered, CopyCheckedOut, CopyRestocked, CopyQuarantined, CopyReleasedFromQuarantine, CopyRetired
+  }
+
+  contract catalog.integration.copy_registered.v1
+
+  contract catalog.integration.copy_availability_changed.v1
+
+  event CopyRegistered v1 frozen {
+    aggregate Copy
+    fields {
+      copy_id: uuid
+      isbn: string
+      title: string
+      author: string
+      branch: string
+      registered_at: timestamp
+    }
+  }
+
+  event CopyCheckedOut v1 frozen {
+    aggregate Copy
+    fields {
+      copy_id: uuid
+      loan_id: uuid
+      occurred_at: timestamp
+    }
+  }
+
+  event CopyRestocked v1 frozen {
+    aggregate Copy
+    fields {
+      copy_id: uuid
+      loan_id: uuid
+      occurred_at: timestamp
+    }
+  }
+
+  event CopyQuarantined v1 frozen {
+    aggregate Copy
+    fields {
+      copy_id: uuid
+      loan_id: uuid?
+      reason: string
+      occurred_at: timestamp
+    }
+  }
+
+  event CopyReleasedFromQuarantine v1 frozen {
+    aggregate Copy
+    fields {
+      copy_id: uuid
+      occurred_at: timestamp
+    }
+  }
+
+  event CopyRetired v1 frozen {
+    aggregate Copy
+    fields {
+      copy_id: uuid
+      reason: string
+      occurred_at: timestamp
+    }
+  }
+
+  command RegisterCopy {
+    aggregate Copy
+    rejects "invalid copy details"
+    emits CopyRegistered
+  }
+
+  command MarkCopyCheckedOut {
+    aggregate Copy
+    rejects "copy not found", "copy not available"
+    emits CopyCheckedOut
+  }
+
+  command RestockCopy {
+    aggregate Copy
+    rejects "copy not found", "copy retired"
+    emits CopyRestocked
+  }
+
+  command QuarantineCopy {
+    aggregate Copy
+    rejects "copy not found", "copy retired"
+    emits CopyQuarantined
+  }
+
+  command ReleaseCopyFromQuarantine {
+    aggregate Copy
+    rejects "copy not found", "copy not quarantined"
+    emits CopyReleasedFromQuarantine
+  }
+
+  command RetireCopy {
+    aggregate Copy
+    rejects "copy not found", "copy checked out", "copy already retired"
+    emits CopyRetired
+  }
+
+  actor Librarian {
+    dispatches RegisterCopy, ReleaseCopyFromQuarantine, RetireCopy
+  }
+
+  policy CheckoutStatusPolicy {
+    on contract loans.integration.copy_checked_out.v1 via "CopyCheckedOut Inbound ACL" {
+      dispatches MarkCopyCheckedOut
+    }
+  }
+
+  policy ReturnDispositionPolicy {
+    on contract loans.integration.copy_returned.v1 via "CopyReturned Catalog Inbound ACL" when "returned intact" {
+      dispatches RestockCopy
+    }
+    on contract loans.integration.copy_returned.v1 via "CopyReturned Catalog Inbound ACL" when "returned damaged" {
+      dispatches QuarantineCopy
+    }
+  }
+
+  on CopyRegistered {
+    publishes catalog.integration.copy_registered.v1 via "CopyRegistered Outbound ACL"
+  }
+
+  on CopyCheckedOut {
+    publishes catalog.integration.copy_availability_changed.v1 via "CopyAvailability Outbound ACL"
+  }
+
+  on CopyRestocked {
+    publishes catalog.integration.copy_availability_changed.v1 via "CopyAvailability Outbound ACL"
+  }
+
+  on CopyQuarantined {
+    publishes catalog.integration.copy_availability_changed.v1 via "CopyAvailability Outbound ACL"
+  }
+
+  on CopyReleasedFromQuarantine {
+    publishes catalog.integration.copy_availability_changed.v1 via "CopyAvailability Outbound ACL"
+  }
+
+  on CopyRetired {
+    publishes catalog.integration.copy_availability_changed.v1 via "CopyAvailability Outbound ACL"
+  }
+}

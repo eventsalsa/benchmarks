@@ -1,0 +1,59 @@
+scenario "return-intact-on-time" {
+  step loans.ReturnCopy by Librarian {
+    catalog.ReturnDispositionPolicy when "returned intact"
+    audit.RecordAuditEntry -> AuditEntryRecorded
+    catalog.RestockCopy -> CopyRestocked
+  }
+}
+
+scenario "return-damaged-on-time" {
+  step loans.ReturnCopy by Librarian {
+    catalog.ReturnDispositionPolicy when "returned damaged"
+    audit.RecordAuditEntry -> AuditEntryRecorded
+    catalog.QuarantineCopy -> CopyQuarantined
+  }
+}
+
+scenario "return-intact-overdue" {
+  step loans.ReturnCopy by Librarian {
+    catalog.ReturnDispositionPolicy when "returned intact"
+    fines.LateFeePolicy when "returned overdue"
+    audit.RecordAuditEntry -> AuditEntryRecorded
+    catalog.RestockCopy -> CopyRestocked
+    fines.AssessLateFee -> LateFeeAssessed
+  }
+}
+
+scenario "return-damaged-and-overdue" {
+  step loans.ReturnCopy by Librarian {
+    catalog.ReturnDispositionPolicy when "returned damaged"
+    fines.LateFeePolicy when "returned overdue"
+    audit.RecordAuditEntry -> AuditEntryRecorded
+    catalog.QuarantineCopy -> CopyQuarantined
+    fines.AssessLateFee -> LateFeeAssessed
+  }
+}
+
+scenario "checkout-copy-happy-path" {
+  step loans.CheckoutCopy by Librarian {
+    audit.RecordAuditEntry -> AuditEntryRecorded
+    catalog.MarkCopyCheckedOut -> CopyCheckedOut
+  }
+}
+
+scenario "checkout-rejected-ineligible-or-unavailable" {
+  step loans.CheckoutCopy by Librarian -> rejected
+}
+
+scenario "return-triggers-unpaid-fine-auto-suspension" {
+  step loans.ReturnCopy by Librarian {
+    catalog.ReturnDispositionPolicy when "returned intact"
+    fines.LateFeePolicy when "returned overdue"
+    patrons.UnpaidFinesSuspensionPolicy when "unpaid fines threshold reached"
+    audit.RecordAuditEntry -> AuditEntryRecorded
+    catalog.RestockCopy -> CopyRestocked
+    fines.AssessLateFee -> LateFeeAssessed
+    patrons.SuspendPatronForUnpaidFines -> PatronSuspended
+    loans.SyncPatronEligibility -> PatronEligibilitySynced
+  }
+}

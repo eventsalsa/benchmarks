@@ -1,0 +1,1175 @@
+openapi: 3.0.3
+info:
+  title: Library Loans API
+  version: 1.0.0
+  description: REST API for managing patrons, catalog copies, loans, fines, and audit records.
+paths:
+  /healthz:
+    get:
+      operationId: getHealthz
+      summary: Liveness probe
+      responses:
+        "200":
+          description: Service is alive
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StatusResponse"
+
+  /readyz:
+    get:
+      operationId: getReadyz
+      summary: Readiness probe
+      responses:
+        "200":
+          description: Service is ready
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StatusResponse"
+        "503":
+          description: Service is not ready
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /v1/patrons:
+    post:
+      operationId: registerPatron
+      summary: Register a new patron
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RegisterPatronRequest"
+      responses:
+        "201":
+          description: Patron registered
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PatronResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        default:
+          $ref: "#/components/responses/InternalError"
+    get:
+      operationId: listPatrons
+      summary: List patron profiles
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Offset"
+      responses:
+        "200":
+          description: Patron profiles list
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ListPatronsResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        default:
+          $ref: "#/components/responses/InternalError"
+
+  /v1/patrons/{patron_id}:
+    get:
+      operationId: getPatron
+      summary: Get a patron profile by ID
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/PatronID"
+      responses:
+        "200":
+          description: Patron profile
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PatronResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        default:
+          $ref: "#/components/responses/InternalError"
+
+  /v1/patrons/{patron_id}/contact:
+    patch:
+      operationId: updatePatronContact
+      summary: Update a patron's contact details
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/PatronID"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdatePatronContactRequest"
+      responses:
+        "200":
+          description: Patron contact updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PatronResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        default:
+          $ref: "#/components/responses/InternalError"
+
+  /v1/patrons/{patron_id}/suspend:
+    post:
+      operationId: suspendPatron
+      summary: Suspend a patron
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/PatronID"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SuspendPatronRequest"
+      responses:
+        "200":
+          description: Patron suspended
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PatronResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        default:
+          $ref: "#/components/responses/InternalError"
+
+  /v1/patrons/{patron_id}/reinstate:
+    post:
+      operationId: reinstatePatron
+      summary: Reinstate a suspended patron (manager only)
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/PatronID"
+      responses:
+        "200":
+          description: Patron reinstated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PatronResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        default:
+          $ref: "#/components/responses/InternalError"
+
+  /v1/patrons/{patron_id}/override-suspension:
+    post:
+      operationId: overrideSuspension
+      summary: Override a patron's suspension (manager only)
+      description: Requires a non-empty reason. Records overridden_by from the authenticated manager JWT sub claim (never supplied in the request body).
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/PatronID"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/OverrideSuspensionRequest"
+      responses:
+        "200":
+          description: Patron suspension overridden and status restored to active
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PatronResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        default:
+          $ref: "#/components/responses/InternalError"
+
+  /v1/patrons/{patron_id}/data:
+    delete:
+      operationId: erasePatronData
+      summary: Erase a patron's personal data (crypto-shred DEK)
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/PatronID"
+      responses:
+        "200":
+          description: Patron data erased
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PatronResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        default:
+          $ref: "#/components/responses/InternalError"
+
+  /v1/copies:
+    post:
+      operationId: registerCopy
+      summary: Register a new catalog copy
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RegisterCopyRequest"
+      responses:
+        "201":
+          description: Copy registered
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CopyResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        default:
+          $ref: "#/components/responses/InternalError"
+    get:
+      operationId: listCopies
+      summary: List catalog copies
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: status
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [available, checked_out, quarantined, retired]
+        - name: isbn
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: branch
+          in: query
+          required: false
+          schema:
+            type: string
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Offset"
+      responses:
+        "200":
+          description: Catalog copies list
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ListCopiesResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        default:
+          $ref: "#/components/responses/InternalError"
+
+  /v1/copies/{copy_id}:
+    get:
+      operationId: getCopy
+      summary: Get a catalog copy by ID
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/CopyID"
+      responses:
+        "200":
+          description: Catalog copy
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CopyResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        default:
+          $ref: "#/components/responses/InternalError"
+
+  /v1/copies/{copy_id}/release-quarantine:
+    post:
+      operationId: releaseCopyFromQuarantine
+      summary: Release a quarantined copy back to available
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/CopyID"
+      responses:
+        "200":
+          description: Copy released from quarantine
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CopyResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        default:
+          $ref: "#/components/responses/InternalError"
+
+  /v1/copies/{copy_id}/retire:
+    post:
+      operationId: retireCopy
+      summary: Retire a catalog copy
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/CopyID"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RetireCopyRequest"
+      responses:
+        "200":
+          description: Copy retired
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CopyResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        default:
+          $ref: "#/components/responses/InternalError"
+
+  /v1/loans:
+    post:
+      operationId: checkoutCopy
+      summary: Check out a catalog copy to a patron
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CheckoutCopyRequest"
+      responses:
+        "201":
+          description: Copy checked out
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LoanResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        default:
+          $ref: "#/components/responses/InternalError"
+
+  /v1/loans/{loan_id}:
+    get:
+      operationId: getLoan
+      summary: Get a loan by ID
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/LoanID"
+      responses:
+        "200":
+          description: Loan details
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LoanResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        default:
+          $ref: "#/components/responses/InternalError"
+
+  /v1/loans/{loan_id}/return:
+    post:
+      operationId: returnCopy
+      summary: Return a checked-out copy
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/LoanID"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ReturnCopyRequest"
+      responses:
+        "200":
+          description: Copy returned
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LoanResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        default:
+          $ref: "#/components/responses/InternalError"
+
+  /v1/patrons/{patron_id}/loans:
+    get:
+      operationId: listPatronLoans
+      summary: List loans for a patron
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/PatronID"
+        - name: status
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [active, returned]
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Offset"
+      responses:
+        "200":
+          description: Patron loans list
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ListLoansResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        default:
+          $ref: "#/components/responses/InternalError"
+
+  /v1/fines/{fine_id}:
+    get:
+      operationId: getFine
+      summary: Get a fine by ID
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/FineID"
+      responses:
+        "200":
+          description: Fine details
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FineResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        default:
+          $ref: "#/components/responses/InternalError"
+
+  /v1/patrons/{patron_id}/fines:
+    get:
+      operationId: listPatronFines
+      summary: List fines for a patron
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/PatronID"
+        - name: status
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [open, paid, waived]
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Offset"
+      responses:
+        "200":
+          description: Patron fines list
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ListFinesResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        default:
+          $ref: "#/components/responses/InternalError"
+
+  /v1/fines/{fine_id}/pay:
+    post:
+      operationId: payFine
+      summary: Mark an open fine as paid
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/FineID"
+      responses:
+        "200":
+          description: Fine paid
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FineResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        default:
+          $ref: "#/components/responses/InternalError"
+
+  /v1/fines/{fine_id}/waive:
+    post:
+      operationId: waiveFine
+      summary: Waive an open fine (manager only)
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/FineID"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/WaiveFineRequest"
+      responses:
+        "200":
+          description: Fine waived
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FineResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        default:
+          $ref: "#/components/responses/InternalError"
+
+  /v1/audit-records:
+    get:
+      operationId: listAuditRecords
+      summary: List immutable audit records
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: patron_id
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+        - name: copy_id
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+        - name: loan_id
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+        - name: action
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [copy_checked_out, copy_returned]
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Offset"
+      responses:
+        "200":
+          description: Audit records list
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ListAuditRecordsResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        default:
+          $ref: "#/components/responses/InternalError"
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: >
+        HS256 signed JWT carrying `sub` (caller identifier) and `role` (`patron`, `librarian`, or `manager`).
+        `patron`: self-scoped reads (`sub == patron_id`) plus catalog reads.
+        `librarian`: routine patron, catalog, loan, fine-payment operations, and reads (denied on reinstate, override-suspension, and waive-fine).
+        `manager`: all `librarian` permissions plus exclusive authority over `ReinstatePatron`, `OverrideSuspension`, and `WaiveFine`.
+
+  parameters:
+    PatronID:
+      name: patron_id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    CopyID:
+      name: copy_id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    LoanID:
+      name: loan_id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    FineID:
+      name: fine_id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    Limit:
+      name: limit
+      in: query
+      required: false
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 50
+    Offset:
+      name: offset
+      in: query
+      required: false
+      schema:
+        type: integer
+        minimum: 0
+        default: 0
+
+  responses:
+    BadRequest:
+      description: Invalid request
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+    Unauthorized:
+      description: Authentication required
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+    Forbidden:
+      description: Insufficient permissions
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+    NotFound:
+      description: Resource not found
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+    Conflict:
+      description: Conflict with current resource state
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+    InternalError:
+      description: Unexpected server error
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+
+  schemas:
+    StatusResponse:
+      type: object
+      required: [status]
+      properties:
+        status:
+          type: string
+
+    ErrorDetail:
+      type: object
+      required: [code, message]
+      properties:
+        code:
+          type: string
+        message:
+          type: string
+
+    ErrorResponse:
+      type: object
+      required: [error]
+      properties:
+        error:
+          $ref: "#/components/schemas/ErrorDetail"
+
+    RegisterPatronRequest:
+      type: object
+      required: [full_name, email]
+      properties:
+        patron_id:
+          type: string
+          format: uuid
+        full_name:
+          type: string
+        email:
+          type: string
+        phone:
+          type: string
+        address:
+          type: string
+
+    UpdatePatronContactRequest:
+      type: object
+      required: [full_name, email]
+      properties:
+        full_name:
+          type: string
+        email:
+          type: string
+        phone:
+          type: string
+        address:
+          type: string
+
+    SuspendPatronRequest:
+      type: object
+      required: [reason]
+      properties:
+        reason:
+          type: string
+
+    OverrideSuspensionRequest:
+      type: object
+      required: [reason]
+      properties:
+        reason:
+          type: string
+
+    PatronResponse:
+      type: object
+      required: [patron_id, full_name, status, email, registered_at, updated_at, version]
+      properties:
+        patron_id:
+          type: string
+          format: uuid
+        full_name:
+          type: string
+        status:
+          type: string
+          enum: [active, suspended, erased]
+        email:
+          type: string
+        phone:
+          type: string
+          nullable: true
+        address:
+          type: string
+          nullable: true
+        suspension_reason:
+          type: string
+        last_override_reason:
+          type: string
+          nullable: true
+        last_overridden_by:
+          type: string
+          nullable: true
+        last_overridden_at:
+          type: string
+          format: date-time
+          nullable: true
+        registered_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+        version:
+          type: integer
+          format: int64
+
+    ListPatronsResponse:
+      type: object
+      required: [patrons, total]
+      properties:
+        patrons:
+          type: array
+          items:
+            $ref: "#/components/schemas/PatronResponse"
+        total:
+          type: integer
+
+    RegisterCopyRequest:
+      type: object
+      required: [isbn, title, author, branch]
+      properties:
+        copy_id:
+          type: string
+          format: uuid
+        isbn:
+          type: string
+        title:
+          type: string
+        author:
+          type: string
+        branch:
+          type: string
+
+    RetireCopyRequest:
+      type: object
+      required: [reason]
+      properties:
+        reason:
+          type: string
+
+    CopyResponse:
+      type: object
+      required: [copy_id, isbn, title, author, branch, status, registered_at, updated_at, version]
+      properties:
+        copy_id:
+          type: string
+          format: uuid
+        isbn:
+          type: string
+        title:
+          type: string
+        author:
+          type: string
+        branch:
+          type: string
+        status:
+          type: string
+          enum: [available, checked_out, quarantined, retired]
+        current_loan_id:
+          type: string
+          format: uuid
+          nullable: true
+        reason:
+          type: string
+          nullable: true
+        registered_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+        version:
+          type: integer
+          format: int64
+
+    ListCopiesResponse:
+      type: object
+      required: [copies, total]
+      properties:
+        copies:
+          type: array
+          items:
+            $ref: "#/components/schemas/CopyResponse"
+        total:
+          type: integer
+
+    CheckoutCopyRequest:
+      type: object
+      required: [patron_id, copy_id]
+      properties:
+        loan_id:
+          type: string
+          format: uuid
+        patron_id:
+          type: string
+          format: uuid
+        copy_id:
+          type: string
+          format: uuid
+        checked_out_at:
+          type: string
+          format: date-time
+
+    ReturnCopyRequest:
+      type: object
+      required: [damaged]
+      properties:
+        damaged:
+          type: boolean
+        returned_at:
+          type: string
+          format: date-time
+
+    LoanResponse:
+      type: object
+      required: [loan_id, patron_id, copy_id, status, checked_out_at, due_at, overdue_days, damaged, version]
+      properties:
+        loan_id:
+          type: string
+          format: uuid
+        patron_id:
+          type: string
+          format: uuid
+        copy_id:
+          type: string
+          format: uuid
+        status:
+          type: string
+          enum: [active, returned]
+        checked_out_at:
+          type: string
+          format: date-time
+        due_at:
+          type: string
+          format: date-time
+        returned_at:
+          type: string
+          format: date-time
+          nullable: true
+        overdue_days:
+          type: integer
+          format: int64
+        damaged:
+          type: boolean
+        version:
+          type: integer
+          format: int64
+
+    ListLoansResponse:
+      type: object
+      required: [loans, total]
+      properties:
+        loans:
+          type: array
+          items:
+            $ref: "#/components/schemas/LoanResponse"
+        total:
+          type: integer
+
+    WaiveFineRequest:
+      type: object
+      required: [reason]
+      properties:
+        reason:
+          type: string
+
+    FineResponse:
+      type: object
+      required: [fine_id, loan_id, patron_id, copy_id, overdue_days, amount_cents, currency, status, assessed_at, version]
+      properties:
+        fine_id:
+          type: string
+          format: uuid
+        loan_id:
+          type: string
+          format: uuid
+        patron_id:
+          type: string
+          format: uuid
+        copy_id:
+          type: string
+          format: uuid
+        overdue_days:
+          type: integer
+          format: int64
+        amount_cents:
+          type: integer
+          format: int64
+        currency:
+          type: string
+        status:
+          type: string
+          enum: [open, paid, waived]
+        waive_reason:
+          type: string
+          nullable: true
+        assessed_at:
+          type: string
+          format: date-time
+        settled_at:
+          type: string
+          format: date-time
+          nullable: true
+        version:
+          type: integer
+          format: int64
+
+    ListFinesResponse:
+      type: object
+      required: [fines, total]
+      properties:
+        fines:
+          type: array
+          items:
+            $ref: "#/components/schemas/FineResponse"
+        total:
+          type: integer
+
+    AuditRecordResponse:
+      type: object
+      required: [record_id, action, loan_id, patron_id, copy_id, damaged, overdue_days, occurred_at]
+      properties:
+        record_id:
+          type: string
+          format: uuid
+        action:
+          type: string
+        loan_id:
+          type: string
+          format: uuid
+        patron_id:
+          type: string
+          format: uuid
+        copy_id:
+          type: string
+          format: uuid
+        damaged:
+          type: boolean
+        overdue_days:
+          type: integer
+          format: int64
+        occurred_at:
+          type: string
+          format: date-time
+
+    ListAuditRecordsResponse:
+      type: object
+      required: [records, total]
+      properties:
+        records:
+          type: array
+          items:
+            $ref: "#/components/schemas/AuditRecordResponse"
+        total:
+          type: integer

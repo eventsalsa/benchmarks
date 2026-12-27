@@ -1,0 +1,194 @@
+version: 3
+allow:
+  depOnAnyVendor: false
+excludeFiles:
+  - _test\.go$
+
+components:
+  config:
+    in: internal/config/**
+  shared:
+    in: internal/shared/**
+  delivery:
+    in: internal/delivery/**
+  bootstrap:
+    in: internal/bootstrap/**
+  entrypoints:
+    in: cmd/**
+
+  patrons/domain:
+    in: internal/component/patrons/domain/**
+  patrons/public:
+    in: internal/component/patrons/public/**
+  patrons/infra:
+    in: internal/component/patrons/infra/**
+  patrons/migrations:
+    in: internal/component/patrons/infra/migrations/**
+
+  catalog/domain:
+    in: internal/component/catalog/domain/**
+  catalog/public:
+    in: internal/component/catalog/public/**
+  catalog/infra:
+    in: internal/component/catalog/infra/**
+  catalog/migrations:
+    in: internal/component/catalog/infra/migrations/**
+
+  loans/domain:
+    in: internal/component/loans/domain/**
+  loans/public:
+    in: internal/component/loans/public/**
+  loans/infra:
+    in: internal/component/loans/infra/**
+  loans/migrations:
+    in: internal/component/loans/infra/migrations/**
+
+  fines/domain:
+    in: internal/component/fines/domain/**
+  fines/public:
+    in: internal/component/fines/public/**
+  fines/infra:
+    in: internal/component/fines/infra/**
+  fines/migrations:
+    in: internal/component/fines/infra/migrations/**
+
+  audit/domain:
+    in: internal/component/audit/domain/**
+  audit/public:
+    in: internal/component/audit/public/**
+  audit/infra:
+    in: internal/component/audit/infra/**
+  audit/migrations:
+    in: internal/component/audit/infra/migrations/**
+
+deps:
+  # Zero-dep stdlib components (config, */migrations) are omitted from deps:
+  # because go-arch-lint v3 rejects empty mayDependOn: [] entries.
+
+  shared:
+    anyVendorDeps: true
+
+  patrons/domain:
+    mayDependOn:
+      - patrons/domain
+  patrons/public:
+    mayDependOn:
+      - patrons/public
+    anyVendorDeps: true
+  patrons/infra:
+    mayDependOn:
+      - patrons/infra
+      - patrons/domain
+      - patrons/public
+      - fines/public
+      - shared
+    anyVendorDeps: true
+
+  catalog/domain:
+    mayDependOn:
+      - catalog/domain
+  catalog/public:
+    mayDependOn:
+      - catalog/public
+    anyVendorDeps: true
+  catalog/infra:
+    mayDependOn:
+      - catalog/infra
+      - catalog/domain
+      - catalog/public
+      - loans/public
+      - shared
+    anyVendorDeps: true
+
+  loans/domain:
+    mayDependOn:
+      - loans/domain
+  loans/public:
+    mayDependOn:
+      - loans/public
+    anyVendorDeps: true
+  loans/infra:
+    mayDependOn:
+      - loans/infra
+      - loans/domain
+      - loans/public
+      - patrons/public
+      - catalog/public
+      - shared
+    anyVendorDeps: true
+
+  fines/domain:
+    mayDependOn:
+      - fines/domain
+  fines/public:
+    mayDependOn:
+      - fines/public
+    anyVendorDeps: true
+  fines/infra:
+    mayDependOn:
+      - fines/infra
+      - fines/domain
+      - fines/public
+      - loans/public
+      - shared
+    anyVendorDeps: true
+
+  audit/domain:
+    mayDependOn:
+      - audit/domain
+  audit/public:
+    mayDependOn:
+      - audit/public
+    anyVendorDeps: true
+  audit/infra:
+    mayDependOn:
+      - audit/infra
+      - audit/domain
+      - audit/public
+      - loans/public
+      - shared
+    anyVendorDeps: true
+
+  delivery:
+    mayDependOn:
+      - delivery
+      - patrons/public
+      - catalog/public
+      - loans/public
+      - fines/public
+      - audit/public
+    anyVendorDeps: true
+
+  bootstrap:
+    mayDependOn:
+      - config
+      - shared
+      - patrons/domain
+      - patrons/public
+      - patrons/infra
+      - catalog/domain
+      - catalog/public
+      - catalog/infra
+      - loans/domain
+      - loans/public
+      - loans/infra
+      - fines/domain
+      - fines/public
+      - fines/infra
+      - audit/domain
+      - audit/public
+      - audit/infra
+    anyVendorDeps: true
+
+  entrypoints:
+    mayDependOn:
+      - config
+      - shared
+      - bootstrap
+      - delivery
+      - patrons/public
+      - catalog/public
+      - loans/public
+      - fines/public
+      - audit/public
+    anyVendorDeps: true
