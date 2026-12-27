@@ -61,6 +61,9 @@ func (h *ListTransfersHandler) Handle(ctx context.Context, q *queriesv1.ListTran
 			"destination_account_last4", "amount_minor", "currency",
 			"idempotency_key", "status", "provider_ref", "failure_reason_code",
 			"journal_entry_id", "initiated_by", "bank_details_erased",
+			"requires_approval", "approved_by", "approval_reason", "approved_at",
+			"rejected_by", "rejection_reason", "rejected_at",
+			"reversed_by", "reversal_reason", "reversed_at", "reversal_journal_entry_id",
 			"version", "created_at", "updated_at",
 		).
 		From("transfers.transfer_summaries").
@@ -100,17 +103,30 @@ func (h *ListTransfersHandler) Handle(ctx context.Context, q *queriesv1.ListTran
 		for rows.Next() {
 			var item queriesv1.TransferSummary
 			var createdAt, updatedAt time.Time
+			var approvedAt, rejectedAt, reversedAt *time.Time
 			if sErr := rows.Scan(
 				&item.TransferId, &item.SourceAccountId, &item.DestinationAccountId,
 				&item.DestinationAccountLast4, &item.AmountMinor, &item.Currency,
 				&item.IdempotencyKey, &item.Status, &item.ProviderRef, &item.FailureReasonCode,
 				&item.JournalEntryId, &item.InitiatedBy, &item.BankDetailsErased,
+				&item.RequiresApproval, &item.ApprovedBy, &item.ApprovalReason, &approvedAt,
+				&item.RejectedBy, &item.RejectionReason, &rejectedAt,
+				&item.ReversedBy, &item.ReversalReason, &reversedAt, &item.ReversalJournalEntryId,
 				&item.Version, &createdAt, &updatedAt,
 			); sErr != nil {
 				return sErr
 			}
 			item.CreatedAt = timestamps.FromTime(createdAt)
 			item.UpdatedAt = timestamps.FromTime(updatedAt)
+			if approvedAt != nil {
+				item.ApprovedAt = timestamps.FromTime(*approvedAt)
+			}
+			if rejectedAt != nil {
+				item.RejectedAt = timestamps.FromTime(*rejectedAt)
+			}
+			if reversedAt != nil {
+				item.ReversedAt = timestamps.FromTime(*reversedAt)
+			}
 			resp.Items = append(resp.Items, &item)
 		}
 		return rows.Err()

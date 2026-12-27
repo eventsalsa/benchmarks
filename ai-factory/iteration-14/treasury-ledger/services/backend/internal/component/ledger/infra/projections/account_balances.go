@@ -13,19 +13,39 @@ import (
 
 	"github.com/example/treasury-ledger/services/backend/internal/component/ledger/domain"
 	eventsv1 "github.com/example/treasury-ledger/services/backend/internal/component/ledger/domain/events/v1"
+	eventsv2 "github.com/example/treasury-ledger/services/backend/internal/component/ledger/domain/events/v2"
 	"github.com/example/treasury-ledger/services/backend/internal/component/ledger/infra/persistence"
 )
 
 // AccountBalancesProjection updates ledger.account_balances inline inside the write transaction.
-type AccountBalancesProjection struct{}
+type AccountBalancesProjection struct {
+	decoder *persistence.Decoder
+}
 
 var _ cqrspostgres.Projection = (*AccountBalancesProjection)(nil)
 
-// Handle applies AccountOpened, AccountClosed, and JournalEntryPosted idempotently.
+// NewAccountBalancesProjection constructs an AccountBalancesProjection using the generated upcasting decoder.
+func NewAccountBalancesProjection() (*AccountBalancesProjection, error) {
+	dec, err := persistence.NewEventDecoder()
+	if err != nil {
+		return nil, err
+	}
+	return &AccountBalancesProjection{decoder: dec}, nil
+}
+
+// Handle applies AccountOpened, AccountClosed, and JournalEntryPosted (v1 upcasted or v2) idempotently.
 //
 //nolint:gocritic // hugeParam: matches cqrspostgres.Projection interface.
 func (p *AccountBalancesProjection) Handle(ctx context.Context, tx pgx.Tx, pe store.PersistedEvent) error {
-	ev, err := persistence.FromESEvent(pe)
+	dec := p.decoder
+	if dec == nil {
+		var err error
+		dec, err = persistence.NewEventDecoder()
+		if err != nil {
+			return err
+		}
+	}
+	ev, err := dec.Decode(pe)
 	if err != nil {
 		return fmt.Errorf("decode ledger event %s: %w", pe.EventType, err)
 	}
@@ -55,9 +75,9 @@ func (p *AccountBalancesProjection) Handle(ctx context.Context, tx pgx.Tx, pe st
 		`, e.AccountID, domain.AccountStatusClosed, pe.StreamVersion, e.ClosedAt.UTC())
 		return err
 
-	case eventsv1.JournalEntryPosted:
+	case eventsv2.JournalEntryPosted:
 		ordered := slices.Clone(e.Lines)
-		slices.SortFunc(ordered, func(a, b eventsv1.JournalLine) int {
+		slices.SortFunc(ordered, func(a, b eventsv2.JournalLine) int {
 			return strings.Compare(a.AccountID, b.AccountID)
 		})
 		for _, line := range ordered {

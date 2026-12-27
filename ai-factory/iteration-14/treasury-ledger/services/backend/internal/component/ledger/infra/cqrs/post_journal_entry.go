@@ -61,6 +61,31 @@ func (h *PostJournalEntryHandler) Handle(ctx context.Context, pb *cmdsv1.PostJou
 		Lines:            lines,
 	}
 
+	canonicalEntryID, err := h.post(ctx, cmd)
+	if err == nil && canonicalEntryID != "" {
+		pb.EntryId = canonicalEntryID
+	}
+	return err
+}
+
+// PostDomainJournalEntryHandler handles internal policy-only domain.PostJournalEntry commands
+// (e.g., ReversalPostingPolicy setting entry_type="reversal" and reverses_entry_id).
+type PostDomainJournalEntryHandler struct {
+	inner *PostJournalEntryHandler
+}
+
+// NewPostDomainJournalEntryHandler constructs a PostDomainJournalEntryHandler.
+func NewPostDomainJournalEntryHandler(rt *LedgerRuntime) *PostDomainJournalEntryHandler {
+	return &PostDomainJournalEntryHandler{inner: NewPostJournalEntryHandler(rt)}
+}
+
+// Handle executes domain.PostJournalEntry using the exact same transactional invariants.
+func (h *PostDomainJournalEntryHandler) Handle(ctx context.Context, cmd domain.PostJournalEntry) error {
+	_, err := h.inner.post(ctx, cmd)
+	return err
+}
+
+func (h *PostJournalEntryHandler) post(ctx context.Context, cmd domain.PostJournalEntry) (string, error) {
 	var canonicalEntryID string
 	err := cqrspostgres.InTx(ctx, h.rt.RWDB, func(txCtx context.Context, tx pgx.Tx) error {
 		// Rule 7: if idempotency_key already exists (even under a different caller entry_id),
@@ -153,13 +178,10 @@ func (h *PostJournalEntryHandler) Handle(ctx context.Context, pb *cmdsv1.PostJou
 		}
 		return nil
 	})
-	if err == nil && canonicalEntryID != "" {
-		pb.EntryId = canonicalEntryID
-	}
 	if pgerr.IsUniqueViolation(err) {
-		return domain.ErrJournalEntryConflict
+		return "", domain.ErrJournalEntryConflict
 	}
-	return err
+	return canonicalEntryID, err
 }
 
 func mapProtoDirection(d cmdsv1.LineDirection) (string, bool) {

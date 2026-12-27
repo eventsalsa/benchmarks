@@ -22,6 +22,22 @@ type InitiateTransfer struct {
 	InitiatedAt              time.Time
 }
 
+// ApproveTransfer approves a pending_approval high-value transfer.
+type ApproveTransfer struct {
+	TransferID string
+	ApprovedBy string
+	Reason     string
+	ApprovedAt time.Time
+}
+
+// RejectTransfer terminally rejects a pending_approval high-value transfer.
+type RejectTransfer struct {
+	TransferID string
+	RejectedBy string
+	Reason     string
+	RejectedAt time.Time
+}
+
 // RecordSettlementCallback applies a verified payment-provider webhook outcome.
 type RecordSettlementCallback struct {
 	TransferID  string
@@ -48,6 +64,23 @@ type ConfirmLedgerPosting struct {
 	AmountMinor    int64
 	Currency       string
 	ConfirmedAt    time.Time
+}
+
+// ReverseTransfer initiates reversal of a completed settled transfer.
+type ReverseTransfer struct {
+	TransferID string
+	ReversedBy string
+	Reason     string
+	ReversedAt time.Time
+}
+
+// ConfirmTransferReversal confirms that ledger committed the reversing counter-entry.
+type ConfirmTransferReversal struct {
+	TransferID             string
+	ReversalJournalEntryID string
+	AmountMinor            int64
+	Currency               string
+	ConfirmedAt            time.Time
 }
 
 // EraseBankDetails requests crypto-shredding of a transfer's erasable bank details.

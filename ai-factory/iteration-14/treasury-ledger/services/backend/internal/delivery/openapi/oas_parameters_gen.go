@@ -5,6 +5,7 @@ package openapi
 import (
 	"net/http"
 	"net/url"
+	"time"
 	"uuid"
 
 	"github.com/go-faster/errors"
@@ -14,6 +15,71 @@ import (
 	"github.com/ogen-go/ogen/uri"
 	"github.com/ogen-go/ogen/validate"
 )
+
+// ApproveTransferParams is parameters of approveTransfer operation.
+type ApproveTransferParams struct {
+	TransferId uuid.UUID
+}
+
+func unpackApproveTransferParams(packed middleware.Parameters) (params ApproveTransferParams) {
+	{
+		key := middleware.ParameterKey{
+			Name: "transferId",
+			In:   "path",
+		}
+		params.TransferId = packed[key].(uuid.UUID)
+	}
+	return params
+}
+
+func decodeApproveTransferParams(args [1]string, argsEscaped bool, r *http.Request) (params ApproveTransferParams, _ error) {
+	// Decode path: transferId.
+	if err := func() error {
+		param := args[0]
+		if argsEscaped {
+			unescaped, err := url.PathUnescape(args[0])
+			if err != nil {
+				return errors.Wrap(err, "unescape path")
+			}
+			param = unescaped
+		}
+		if len(param) > 0 {
+			d := uri.NewPathDecoder(uri.PathDecoderConfig{
+				Param:   "transferId",
+				Value:   param,
+				Style:   uri.PathStyleSimple,
+				Explode: false,
+			})
+
+			if err := func() error {
+				val, err := d.DecodeValue()
+				if err != nil {
+					return err
+				}
+
+				c, err := conv.ToUUIDOf[uuid.UUID](val)
+				if err != nil {
+					return err
+				}
+
+				params.TransferId = c
+				return nil
+			}(); err != nil {
+				return err
+			}
+		} else {
+			return validate.ErrFieldRequired
+		}
+		return nil
+	}(); err != nil {
+		return params, &ogenerrors.DecodeParamError{
+			Name: "transferId",
+			In:   "path",
+			Err:  err,
+		}
+	}
+	return params, nil
+}
 
 // CancelTransferParams is parameters of cancelTransfer operation.
 type CancelTransferParams struct {
@@ -735,13 +801,26 @@ func decodeListAccountsParams(args [0]string, argsEscaped bool, r *http.Request)
 
 // ListLedgerEntriesParams is parameters of listLedgerEntries operation.
 type ListLedgerEntriesParams struct {
-	SourceTransferID OptUUID   `json:",omitempty,omitzero"`
-	Currency         OptString `json:",omitempty,omitzero"`
-	Limit            OptInt    `json:",omitempty,omitzero"`
-	Offset           OptInt    `json:",omitempty,omitzero"`
+	AccountID        OptUUID      `json:",omitempty,omitzero"`
+	SourceTransferID OptUUID      `json:",omitempty,omitzero"`
+	Currency         OptString    `json:",omitempty,omitzero"`
+	EntryType        OptEntryType `json:",omitempty,omitzero"`
+	From             OptDateTime  `json:",omitempty,omitzero"`
+	To               OptDateTime  `json:",omitempty,omitzero"`
+	Limit            OptInt       `json:",omitempty,omitzero"`
+	Offset           OptInt       `json:",omitempty,omitzero"`
 }
 
 func unpackListLedgerEntriesParams(packed middleware.Parameters) (params ListLedgerEntriesParams) {
+	{
+		key := middleware.ParameterKey{
+			Name: "account_id",
+			In:   "query",
+		}
+		if v, ok := packed[key]; ok {
+			params.AccountID = v.(OptUUID)
+		}
+	}
 	{
 		key := middleware.ParameterKey{
 			Name: "source_transfer_id",
@@ -758,6 +837,33 @@ func unpackListLedgerEntriesParams(packed middleware.Parameters) (params ListLed
 		}
 		if v, ok := packed[key]; ok {
 			params.Currency = v.(OptString)
+		}
+	}
+	{
+		key := middleware.ParameterKey{
+			Name: "entry_type",
+			In:   "query",
+		}
+		if v, ok := packed[key]; ok {
+			params.EntryType = v.(OptEntryType)
+		}
+	}
+	{
+		key := middleware.ParameterKey{
+			Name: "from",
+			In:   "query",
+		}
+		if v, ok := packed[key]; ok {
+			params.From = v.(OptDateTime)
+		}
+	}
+	{
+		key := middleware.ParameterKey{
+			Name: "to",
+			In:   "query",
+		}
+		if v, ok := packed[key]; ok {
+			params.To = v.(OptDateTime)
 		}
 	}
 	{
@@ -783,6 +889,47 @@ func unpackListLedgerEntriesParams(packed middleware.Parameters) (params ListLed
 
 func decodeListLedgerEntriesParams(args [0]string, argsEscaped bool, r *http.Request) (params ListLedgerEntriesParams, _ error) {
 	q := uri.NewQueryDecoder(r.URL.Query())
+	// Decode query: account_id.
+	if err := func() error {
+		cfg := uri.QueryParameterDecodingConfig{
+			Name:    "account_id",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.HasParam(cfg); err == nil {
+			if err := q.DecodeParam(cfg, func(d uri.Decoder) error {
+				var paramsDotAccountIDVal uuid.UUID
+				if err := func() error {
+					val, err := d.DecodeValue()
+					if err != nil {
+						return err
+					}
+
+					c, err := conv.ToUUIDOf[uuid.UUID](val)
+					if err != nil {
+						return err
+					}
+
+					paramsDotAccountIDVal = c
+					return nil
+				}(); err != nil {
+					return err
+				}
+				params.AccountID.SetTo(paramsDotAccountIDVal)
+				return nil
+			}); err != nil {
+				return err
+			}
+		}
+		return nil
+	}(); err != nil {
+		return params, &ogenerrors.DecodeParamError{
+			Name: "account_id",
+			In:   "query",
+			Err:  err,
+		}
+	}
 	// Decode query: source_transfer_id.
 	if err := func() error {
 		cfg := uri.QueryParameterDecodingConfig{
@@ -861,6 +1008,144 @@ func decodeListLedgerEntriesParams(args [0]string, argsEscaped bool, r *http.Req
 	}(); err != nil {
 		return params, &ogenerrors.DecodeParamError{
 			Name: "currency",
+			In:   "query",
+			Err:  err,
+		}
+	}
+	// Decode query: entry_type.
+	if err := func() error {
+		cfg := uri.QueryParameterDecodingConfig{
+			Name:    "entry_type",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.HasParam(cfg); err == nil {
+			if err := q.DecodeParam(cfg, func(d uri.Decoder) error {
+				var paramsDotEntryTypeVal EntryType
+				if err := func() error {
+					val, err := d.DecodeValue()
+					if err != nil {
+						return err
+					}
+
+					c, err := conv.ToString(val)
+					if err != nil {
+						return err
+					}
+
+					paramsDotEntryTypeVal = EntryType(c)
+					return nil
+				}(); err != nil {
+					return err
+				}
+				params.EntryType.SetTo(paramsDotEntryTypeVal)
+				return nil
+			}); err != nil {
+				return err
+			}
+			if err := func() error {
+				if value, ok := params.EntryType.Get(); ok {
+					if err := func() error {
+						if err := value.Validate(); err != nil {
+							return err
+						}
+						return nil
+					}(); err != nil {
+						return err
+					}
+				}
+				return nil
+			}(); err != nil {
+				return err
+			}
+		}
+		return nil
+	}(); err != nil {
+		return params, &ogenerrors.DecodeParamError{
+			Name: "entry_type",
+			In:   "query",
+			Err:  err,
+		}
+	}
+	// Decode query: from.
+	if err := func() error {
+		cfg := uri.QueryParameterDecodingConfig{
+			Name:    "from",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.HasParam(cfg); err == nil {
+			if err := q.DecodeParam(cfg, func(d uri.Decoder) error {
+				var paramsDotFromVal time.Time
+				if err := func() error {
+					val, err := d.DecodeValue()
+					if err != nil {
+						return err
+					}
+
+					c, err := conv.ToDateTime(val)
+					if err != nil {
+						return err
+					}
+
+					paramsDotFromVal = c
+					return nil
+				}(); err != nil {
+					return err
+				}
+				params.From.SetTo(paramsDotFromVal)
+				return nil
+			}); err != nil {
+				return err
+			}
+		}
+		return nil
+	}(); err != nil {
+		return params, &ogenerrors.DecodeParamError{
+			Name: "from",
+			In:   "query",
+			Err:  err,
+		}
+	}
+	// Decode query: to.
+	if err := func() error {
+		cfg := uri.QueryParameterDecodingConfig{
+			Name:    "to",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.HasParam(cfg); err == nil {
+			if err := q.DecodeParam(cfg, func(d uri.Decoder) error {
+				var paramsDotToVal time.Time
+				if err := func() error {
+					val, err := d.DecodeValue()
+					if err != nil {
+						return err
+					}
+
+					c, err := conv.ToDateTime(val)
+					if err != nil {
+						return err
+					}
+
+					paramsDotToVal = c
+					return nil
+				}(); err != nil {
+					return err
+				}
+				params.To.SetTo(paramsDotToVal)
+				return nil
+			}); err != nil {
+				return err
+			}
+		}
+		return nil
+	}(); err != nil {
+		return params, &ogenerrors.DecodeParamError{
+			Name: "to",
 			In:   "query",
 			Err:  err,
 		}
@@ -1281,6 +1566,136 @@ func decodeListTransfersParams(args [0]string, argsEscaped bool, r *http.Request
 		return params, &ogenerrors.DecodeParamError{
 			Name: "offset",
 			In:   "query",
+			Err:  err,
+		}
+	}
+	return params, nil
+}
+
+// RejectTransferParams is parameters of rejectTransfer operation.
+type RejectTransferParams struct {
+	TransferId uuid.UUID
+}
+
+func unpackRejectTransferParams(packed middleware.Parameters) (params RejectTransferParams) {
+	{
+		key := middleware.ParameterKey{
+			Name: "transferId",
+			In:   "path",
+		}
+		params.TransferId = packed[key].(uuid.UUID)
+	}
+	return params
+}
+
+func decodeRejectTransferParams(args [1]string, argsEscaped bool, r *http.Request) (params RejectTransferParams, _ error) {
+	// Decode path: transferId.
+	if err := func() error {
+		param := args[0]
+		if argsEscaped {
+			unescaped, err := url.PathUnescape(args[0])
+			if err != nil {
+				return errors.Wrap(err, "unescape path")
+			}
+			param = unescaped
+		}
+		if len(param) > 0 {
+			d := uri.NewPathDecoder(uri.PathDecoderConfig{
+				Param:   "transferId",
+				Value:   param,
+				Style:   uri.PathStyleSimple,
+				Explode: false,
+			})
+
+			if err := func() error {
+				val, err := d.DecodeValue()
+				if err != nil {
+					return err
+				}
+
+				c, err := conv.ToUUIDOf[uuid.UUID](val)
+				if err != nil {
+					return err
+				}
+
+				params.TransferId = c
+				return nil
+			}(); err != nil {
+				return err
+			}
+		} else {
+			return validate.ErrFieldRequired
+		}
+		return nil
+	}(); err != nil {
+		return params, &ogenerrors.DecodeParamError{
+			Name: "transferId",
+			In:   "path",
+			Err:  err,
+		}
+	}
+	return params, nil
+}
+
+// ReverseTransferParams is parameters of reverseTransfer operation.
+type ReverseTransferParams struct {
+	TransferId uuid.UUID
+}
+
+func unpackReverseTransferParams(packed middleware.Parameters) (params ReverseTransferParams) {
+	{
+		key := middleware.ParameterKey{
+			Name: "transferId",
+			In:   "path",
+		}
+		params.TransferId = packed[key].(uuid.UUID)
+	}
+	return params
+}
+
+func decodeReverseTransferParams(args [1]string, argsEscaped bool, r *http.Request) (params ReverseTransferParams, _ error) {
+	// Decode path: transferId.
+	if err := func() error {
+		param := args[0]
+		if argsEscaped {
+			unescaped, err := url.PathUnescape(args[0])
+			if err != nil {
+				return errors.Wrap(err, "unescape path")
+			}
+			param = unescaped
+		}
+		if len(param) > 0 {
+			d := uri.NewPathDecoder(uri.PathDecoderConfig{
+				Param:   "transferId",
+				Value:   param,
+				Style:   uri.PathStyleSimple,
+				Explode: false,
+			})
+
+			if err := func() error {
+				val, err := d.DecodeValue()
+				if err != nil {
+					return err
+				}
+
+				c, err := conv.ToUUIDOf[uuid.UUID](val)
+				if err != nil {
+					return err
+				}
+
+				params.TransferId = c
+				return nil
+			}(); err != nil {
+				return err
+			}
+		} else {
+			return validate.ErrFieldRequired
+		}
+		return nil
+	}(); err != nil {
+		return params, &ogenerrors.DecodeParamError{
+			Name: "transferId",
+			In:   "path",
 			Err:  err,
 		}
 	}

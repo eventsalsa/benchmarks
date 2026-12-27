@@ -15,6 +15,7 @@ import (
 	"eventsalsa.dev/store"
 
 	v1 "github.com/example/treasury-ledger/services/backend/internal/component/transfers/domain/events/v1"
+	v2 "github.com/example/treasury-ledger/services/backend/internal/component/transfers/domain/events/v2"
 )
 
 // Option is a functional option for configuring event metadata.
@@ -71,6 +72,8 @@ type FieldCodec[D any, E any, V any] struct {
 type CustomCodecs[D any] struct {
 	TransferInitiatedV1DestinationAccountNumber FieldCodec[D, v1.TransferInitiated, string]
 	TransferInitiatedV1DestinationRoutingNumber FieldCodec[D, v1.TransferInitiated, string]
+	TransferInitiatedV2DestinationAccountNumber FieldCodec[D, v2.TransferInitiated, string]
+	TransferInitiatedV2DestinationRoutingNumber FieldCodec[D, v2.TransferInitiated, string]
 }
 
 // Validate verifies that all required custom field Encode and Decode callbacks are non-nil.
@@ -89,22 +92,53 @@ func (c CustomCodecs[D]) Validate() error {
 	if c.TransferInitiatedV1DestinationRoutingNumber.Decode == nil {
 		return fmt.Errorf("custom codec TransferInitiatedV1DestinationRoutingNumber: Decode callback must not be nil")
 	}
+	if c.TransferInitiatedV2DestinationAccountNumber.Encode == nil {
+		return fmt.Errorf("custom codec TransferInitiatedV2DestinationAccountNumber: Encode callback must not be nil")
+	}
+	if c.TransferInitiatedV2DestinationAccountNumber.Decode == nil {
+		return fmt.Errorf("custom codec TransferInitiatedV2DestinationAccountNumber: Decode callback must not be nil")
+	}
+	if c.TransferInitiatedV2DestinationRoutingNumber.Encode == nil {
+		return fmt.Errorf("custom codec TransferInitiatedV2DestinationRoutingNumber: Encode callback must not be nil")
+	}
+	if c.TransferInitiatedV2DestinationRoutingNumber.Decode == nil {
+		return fmt.Errorf("custom codec TransferInitiatedV2DestinationRoutingNumber: Decode callback must not be nil")
+	}
 	return nil
 }
 
-// Codec encodes and decodes domain events with configured custom field codecs.
-type Codec[D any] struct {
-	custom CustomCodecs[D]
+// Upcasters holds compile-time-typed version-to-version event upcast hooks.
+type Upcasters struct {
+	TransferInitiatedV1ToV2 func(v1.TransferInitiated) (v2.TransferInitiated, error)
 }
 
-// NewCodec validates custom and returns a configured Codec.
+// Validate verifies that all required upcast callbacks are non-nil.
 //
 //nolint:gocritic // hugeParam: matches value construction ergonomics
-func NewCodec[D any](custom CustomCodecs[D]) (*Codec[D], error) {
+func (u Upcasters) Validate() error {
+	if u.TransferInitiatedV1ToV2 == nil {
+		return fmt.Errorf("upcaster TransferInitiatedV1ToV2: callback must not be nil")
+	}
+	return nil
+}
+
+// Codec encodes and decodes domain events with configured custom field codecs and upcasters.
+type Codec[D any] struct {
+	custom    CustomCodecs[D]
+	upcasters Upcasters
+}
+
+// NewCodec validates custom and upcasters and returns a configured Codec.
+//
+//nolint:gocritic // hugeParam: matches value construction ergonomics
+func NewCodec[D any](custom CustomCodecs[D], upcasters Upcasters) (*Codec[D], error) {
 	if err := custom.Validate(); err != nil {
 		return nil, err
 	}
-	return &Codec[D]{custom: custom}, nil
+	if err := upcasters.Validate(); err != nil {
+		return nil, err
+	}
+	return &Codec[D]{custom: custom, upcasters: upcasters}, nil
 }
 
 type wireTransferInitiatedV1 struct {
@@ -186,6 +220,88 @@ func (c *Codec[D]) decodeTransferInitiatedV1(ctx context.Context, dep D, pe stor
 	return ev, nil
 }
 
+type wireTransferInitiatedV2 struct {
+	TransferID               string          `json:"transfer_id"`
+	SourceAccountID          string          `json:"source_account_id"`
+	DestinationAccountID     string          `json:"destination_account_id"`
+	DestinationAccountNumber json.RawMessage `json:"destination_account_number"`
+	DestinationRoutingNumber json.RawMessage `json:"destination_routing_number"`
+	DestinationAccountLast4  string          `json:"destination_account_last4"`
+	AmountMinor              int64           `json:"amount_minor"`
+	Currency                 string          `json:"currency"`
+	IdempotencyKey           string          `json:"idempotency_key"`
+	InitiatedBy              string          `json:"initiated_by"`
+	RequiresApproval         bool            `json:"requires_approval"`
+	InitiatedAt              time.Time       `json:"initiated_at"`
+}
+
+func (c *Codec[D]) encodeTransferInitiatedV2(ctx context.Context, dep D, streamType, streamID string, ev v2.TransferInitiated) ([]byte, error) {
+	var wire wireTransferInitiatedV2
+	wire.TransferID = ev.TransferID
+	wire.SourceAccountID = ev.SourceAccountID
+	wire.DestinationAccountID = ev.DestinationAccountID
+	if c.custom.TransferInitiatedV2DestinationAccountNumber.Encode == nil {
+		return nil, fmt.Errorf("custom codec TransferInitiatedV2DestinationAccountNumber: Encode callback must not be nil")
+	}
+	rawDestinationAccountNumber, err := c.custom.TransferInitiatedV2DestinationAccountNumber.Encode(ctx, dep, streamType, streamID, ev, ev.DestinationAccountNumber)
+	if err != nil {
+		return nil, fmt.Errorf("encode custom field DestinationAccountNumber: %w", err)
+	}
+	wire.DestinationAccountNumber = rawDestinationAccountNumber
+	if c.custom.TransferInitiatedV2DestinationRoutingNumber.Encode == nil {
+		return nil, fmt.Errorf("custom codec TransferInitiatedV2DestinationRoutingNumber: Encode callback must not be nil")
+	}
+	rawDestinationRoutingNumber, err := c.custom.TransferInitiatedV2DestinationRoutingNumber.Encode(ctx, dep, streamType, streamID, ev, ev.DestinationRoutingNumber)
+	if err != nil {
+		return nil, fmt.Errorf("encode custom field DestinationRoutingNumber: %w", err)
+	}
+	wire.DestinationRoutingNumber = rawDestinationRoutingNumber
+	wire.DestinationAccountLast4 = ev.DestinationAccountLast4
+	wire.AmountMinor = ev.AmountMinor
+	wire.Currency = ev.Currency
+	wire.IdempotencyKey = ev.IdempotencyKey
+	wire.InitiatedBy = ev.InitiatedBy
+	wire.RequiresApproval = ev.RequiresApproval
+	wire.InitiatedAt = ev.InitiatedAt
+	return json.Marshal(wire)
+}
+
+//nolint:gocritic // hugeParam: matches store.PersistedEvent value contract
+func (c *Codec[D]) decodeTransferInitiatedV2(ctx context.Context, dep D, pe store.PersistedEvent) (v2.TransferInitiated, error) {
+	var wire wireTransferInitiatedV2
+	if err := json.Unmarshal(pe.Payload, &wire); err != nil {
+		return v2.TransferInitiated{}, err
+	}
+	var ev v2.TransferInitiated
+	ev.TransferID = wire.TransferID
+	ev.SourceAccountID = wire.SourceAccountID
+	ev.DestinationAccountID = wire.DestinationAccountID
+	if c.custom.TransferInitiatedV2DestinationAccountNumber.Decode == nil {
+		return v2.TransferInitiated{}, fmt.Errorf("custom codec TransferInitiatedV2DestinationAccountNumber: Decode callback must not be nil")
+	}
+	valDestinationAccountNumber, err := c.custom.TransferInitiatedV2DestinationAccountNumber.Decode(ctx, dep, pe, wire.DestinationAccountNumber)
+	if err != nil {
+		return v2.TransferInitiated{}, fmt.Errorf("decode custom field DestinationAccountNumber: %w", err)
+	}
+	ev.DestinationAccountNumber = valDestinationAccountNumber
+	if c.custom.TransferInitiatedV2DestinationRoutingNumber.Decode == nil {
+		return v2.TransferInitiated{}, fmt.Errorf("custom codec TransferInitiatedV2DestinationRoutingNumber: Decode callback must not be nil")
+	}
+	valDestinationRoutingNumber, err := c.custom.TransferInitiatedV2DestinationRoutingNumber.Decode(ctx, dep, pe, wire.DestinationRoutingNumber)
+	if err != nil {
+		return v2.TransferInitiated{}, fmt.Errorf("decode custom field DestinationRoutingNumber: %w", err)
+	}
+	ev.DestinationRoutingNumber = valDestinationRoutingNumber
+	ev.DestinationAccountLast4 = wire.DestinationAccountLast4
+	ev.AmountMinor = wire.AmountMinor
+	ev.Currency = wire.Currency
+	ev.IdempotencyKey = wire.IdempotencyKey
+	ev.InitiatedBy = wire.InitiatedBy
+	ev.RequiresApproval = wire.RequiresApproval
+	ev.InitiatedAt = wire.InitiatedAt
+	return ev, nil
+}
+
 // Encode converts a domain event into a store.Event using custom field codecs when configured.
 func (c *Codec[D]) Encode(ctx context.Context, dep D, streamType, streamID string, event any, opts ...Option) (store.Event, error) {
 	if c == nil {
@@ -216,6 +332,14 @@ func (c *Codec[D]) Encode(ctx context.Context, dep D, streamType, streamID strin
 	)
 
 	switch ev := event.(type) {
+	case v1.TransferApproved:
+		eventType = "TransferApproved"
+		version = 1
+		payload, err = json.Marshal(ev)
+	case *v1.TransferApproved:
+		eventType = "TransferApproved"
+		version = 1
+		payload, err = json.Marshal(ev)
 	case v1.TransferBankDetailsErased:
 		eventType = "TransferBankDetailsErased"
 		version = 1
@@ -248,12 +372,44 @@ func (c *Codec[D]) Encode(ctx context.Context, dep D, streamType, streamID strin
 		eventType = "TransferInitiated"
 		version = 1
 		payload, err = c.encodeTransferInitiatedV1(ctx, dep, streamType, streamID, *ev)
+	case v2.TransferInitiated:
+		eventType = "TransferInitiated"
+		version = 2
+		payload, err = c.encodeTransferInitiatedV2(ctx, dep, streamType, streamID, ev)
+	case *v2.TransferInitiated:
+		eventType = "TransferInitiated"
+		version = 2
+		payload, err = c.encodeTransferInitiatedV2(ctx, dep, streamType, streamID, *ev)
 	case v1.TransferPostingConfirmed:
 		eventType = "TransferPostingConfirmed"
 		version = 1
 		payload, err = json.Marshal(ev)
 	case *v1.TransferPostingConfirmed:
 		eventType = "TransferPostingConfirmed"
+		version = 1
+		payload, err = json.Marshal(ev)
+	case v1.TransferRejected:
+		eventType = "TransferRejected"
+		version = 1
+		payload, err = json.Marshal(ev)
+	case *v1.TransferRejected:
+		eventType = "TransferRejected"
+		version = 1
+		payload, err = json.Marshal(ev)
+	case v1.TransferReversalConfirmed:
+		eventType = "TransferReversalConfirmed"
+		version = 1
+		payload, err = json.Marshal(ev)
+	case *v1.TransferReversalConfirmed:
+		eventType = "TransferReversalConfirmed"
+		version = 1
+		payload, err = json.Marshal(ev)
+	case v1.TransferReversed:
+		eventType = "TransferReversed"
+		version = 1
+		payload, err = json.Marshal(ev)
+	case *v1.TransferReversed:
+		eventType = "TransferReversed"
 		version = 1
 		payload, err = json.Marshal(ev)
 	case v1.TransferSettled:
@@ -294,6 +450,17 @@ func (c *Codec[D]) Decode(ctx context.Context, dep D, pe store.PersistedEvent) (
 	}
 
 	switch pe.EventType {
+	case "TransferApproved":
+		switch pe.EventVersion {
+		case 1:
+			var e v1.TransferApproved
+			if err := json.Unmarshal(pe.Payload, &e); err != nil {
+				return nil, fmt.Errorf("failed to unmarshal TransferApproved v1: %w", err)
+			}
+			return e, nil
+		default:
+			return nil, fmt.Errorf("%w: unknown version %d for event type TransferApproved", store.ErrUnknownEvent, pe.EventVersion)
+		}
 	case "TransferBankDetailsErased":
 		switch pe.EventVersion {
 		case 1:
@@ -334,6 +501,16 @@ func (c *Codec[D]) Decode(ctx context.Context, dep D, pe store.PersistedEvent) (
 			if err != nil {
 				return nil, fmt.Errorf("failed to decode TransferInitiated v1: %w", err)
 			}
+			u1, err := c.upcasters.TransferInitiatedV1ToV2(e)
+			if err != nil {
+				return nil, fmt.Errorf("failed to upcast TransferInitiated v1 -> v2: %w", err)
+			}
+			return u1, nil
+		case 2:
+			e, err := c.decodeTransferInitiatedV2(ctx, dep, pe)
+			if err != nil {
+				return nil, fmt.Errorf("failed to decode TransferInitiated v2: %w", err)
+			}
 			return e, nil
 		default:
 			return nil, fmt.Errorf("%w: unknown version %d for event type TransferInitiated", store.ErrUnknownEvent, pe.EventVersion)
@@ -348,6 +525,39 @@ func (c *Codec[D]) Decode(ctx context.Context, dep D, pe store.PersistedEvent) (
 			return e, nil
 		default:
 			return nil, fmt.Errorf("%w: unknown version %d for event type TransferPostingConfirmed", store.ErrUnknownEvent, pe.EventVersion)
+		}
+	case "TransferRejected":
+		switch pe.EventVersion {
+		case 1:
+			var e v1.TransferRejected
+			if err := json.Unmarshal(pe.Payload, &e); err != nil {
+				return nil, fmt.Errorf("failed to unmarshal TransferRejected v1: %w", err)
+			}
+			return e, nil
+		default:
+			return nil, fmt.Errorf("%w: unknown version %d for event type TransferRejected", store.ErrUnknownEvent, pe.EventVersion)
+		}
+	case "TransferReversalConfirmed":
+		switch pe.EventVersion {
+		case 1:
+			var e v1.TransferReversalConfirmed
+			if err := json.Unmarshal(pe.Payload, &e); err != nil {
+				return nil, fmt.Errorf("failed to unmarshal TransferReversalConfirmed v1: %w", err)
+			}
+			return e, nil
+		default:
+			return nil, fmt.Errorf("%w: unknown version %d for event type TransferReversalConfirmed", store.ErrUnknownEvent, pe.EventVersion)
+		}
+	case "TransferReversed":
+		switch pe.EventVersion {
+		case 1:
+			var e v1.TransferReversed
+			if err := json.Unmarshal(pe.Payload, &e); err != nil {
+				return nil, fmt.Errorf("failed to unmarshal TransferReversed v1: %w", err)
+			}
+			return e, nil
+		default:
+			return nil, fmt.Errorf("%w: unknown version %d for event type TransferReversed", store.ErrUnknownEvent, pe.EventVersion)
 		}
 	case "TransferSettled":
 		switch pe.EventVersion {
@@ -394,7 +604,7 @@ func hasCustomFields(eventType string, version int) bool {
 	switch eventType {
 	case "TransferInitiated":
 		switch version {
-		case 1:
+		case 1, 2:
 			return true
 		default:
 			return false
@@ -408,6 +618,8 @@ func hasCustomFields(eventType string, version int) bool {
 // The event type is the struct name without version information.
 func EventTypeOf(e any) (string, error) {
 	switch e.(type) {
+	case v1.TransferApproved, *v1.TransferApproved:
+		return "TransferApproved", nil
 	case v1.TransferBankDetailsErased, *v1.TransferBankDetailsErased:
 		return "TransferBankDetailsErased", nil
 	case v1.TransferCancelled, *v1.TransferCancelled:
@@ -416,8 +628,16 @@ func EventTypeOf(e any) (string, error) {
 		return "TransferFailed", nil
 	case v1.TransferInitiated, *v1.TransferInitiated:
 		return "TransferInitiated", nil
+	case v2.TransferInitiated, *v2.TransferInitiated:
+		return "TransferInitiated", nil
 	case v1.TransferPostingConfirmed, *v1.TransferPostingConfirmed:
 		return "TransferPostingConfirmed", nil
+	case v1.TransferRejected, *v1.TransferRejected:
+		return "TransferRejected", nil
+	case v1.TransferReversalConfirmed, *v1.TransferReversalConfirmed:
+		return "TransferReversalConfirmed", nil
+	case v1.TransferReversed, *v1.TransferReversed:
+		return "TransferReversed", nil
 	case v1.TransferSettled, *v1.TransferSettled:
 		return "TransferSettled", nil
 	default:
@@ -516,6 +736,8 @@ func ToESEvents[T any](streamType string, streamID string, events []T, opts ...O
 // getEventVersion returns the version for a given domain event.
 func getEventVersion(e any) (int, error) {
 	switch e.(type) {
+	case v1.TransferApproved, *v1.TransferApproved:
+		return 1, nil
 	case v1.TransferBankDetailsErased, *v1.TransferBankDetailsErased:
 		return 1, nil
 	case v1.TransferCancelled, *v1.TransferCancelled:
@@ -524,7 +746,15 @@ func getEventVersion(e any) (int, error) {
 		return 1, nil
 	case v1.TransferInitiated, *v1.TransferInitiated:
 		return 1, nil
+	case v2.TransferInitiated, *v2.TransferInitiated:
+		return 2, nil
 	case v1.TransferPostingConfirmed, *v1.TransferPostingConfirmed:
+		return 1, nil
+	case v1.TransferRejected, *v1.TransferRejected:
+		return 1, nil
+	case v1.TransferReversalConfirmed, *v1.TransferReversalConfirmed:
+		return 1, nil
+	case v1.TransferReversed, *v1.TransferReversed:
 		return 1, nil
 	case v1.TransferSettled, *v1.TransferSettled:
 		return 1, nil
@@ -561,6 +791,17 @@ func FromESEvents[T any](events []store.PersistedEvent) ([]T, error) {
 // This is useful for event handlers and projections that need to convert individual events.
 func FromESEvent(pe store.PersistedEvent) (any, error) {
 	switch pe.EventType {
+	case "TransferApproved":
+		switch pe.EventVersion {
+		case 1:
+			var e v1.TransferApproved
+			if err := json.Unmarshal(pe.Payload, &e); err != nil {
+				return nil, fmt.Errorf("failed to unmarshal TransferApproved v1: %w", err)
+			}
+			return e, nil
+		default:
+			return nil, fmt.Errorf("%w: unknown version %d for event type TransferApproved", store.ErrUnknownEvent, pe.EventVersion)
+		}
 	case "TransferBankDetailsErased":
 		switch pe.EventVersion {
 		case 1:
@@ -598,6 +839,8 @@ func FromESEvent(pe store.PersistedEvent) (any, error) {
 		switch pe.EventVersion {
 		case 1:
 			return nil, fmt.Errorf("event TransferInitiated v1 has custom-encoded fields; use Codec.Decode instead of FromESEvent")
+		case 2:
+			return nil, fmt.Errorf("event TransferInitiated v2 has custom-encoded fields; use Codec.Decode instead of FromESEvent")
 		default:
 			return nil, fmt.Errorf("%w: unknown version %d for event type TransferInitiated", store.ErrUnknownEvent, pe.EventVersion)
 		}
@@ -611,6 +854,39 @@ func FromESEvent(pe store.PersistedEvent) (any, error) {
 			return e, nil
 		default:
 			return nil, fmt.Errorf("%w: unknown version %d for event type TransferPostingConfirmed", store.ErrUnknownEvent, pe.EventVersion)
+		}
+	case "TransferRejected":
+		switch pe.EventVersion {
+		case 1:
+			var e v1.TransferRejected
+			if err := json.Unmarshal(pe.Payload, &e); err != nil {
+				return nil, fmt.Errorf("failed to unmarshal TransferRejected v1: %w", err)
+			}
+			return e, nil
+		default:
+			return nil, fmt.Errorf("%w: unknown version %d for event type TransferRejected", store.ErrUnknownEvent, pe.EventVersion)
+		}
+	case "TransferReversalConfirmed":
+		switch pe.EventVersion {
+		case 1:
+			var e v1.TransferReversalConfirmed
+			if err := json.Unmarshal(pe.Payload, &e); err != nil {
+				return nil, fmt.Errorf("failed to unmarshal TransferReversalConfirmed v1: %w", err)
+			}
+			return e, nil
+		default:
+			return nil, fmt.Errorf("%w: unknown version %d for event type TransferReversalConfirmed", store.ErrUnknownEvent, pe.EventVersion)
+		}
+	case "TransferReversed":
+		switch pe.EventVersion {
+		case 1:
+			var e v1.TransferReversed
+			if err := json.Unmarshal(pe.Payload, &e); err != nil {
+				return nil, fmt.Errorf("failed to unmarshal TransferReversed v1: %w", err)
+			}
+			return e, nil
+		default:
+			return nil, fmt.Errorf("%w: unknown version %d for event type TransferReversed", store.ErrUnknownEvent, pe.EventVersion)
 		}
 	case "TransferSettled":
 		switch pe.EventVersion {
@@ -648,6 +924,58 @@ func FromESEventAs[T any](pe store.PersistedEvent) (T, error) {
 	}
 
 	return typedEvent, nil
+}
+
+// ToTransferApprovedV1 converts a domain event to a store.Event.
+func ToTransferApprovedV1(streamType string, streamID string, e v1.TransferApproved, opts ...Option) (store.Event, error) {
+	options := &eventOptions{}
+	for _, opt := range opts {
+		opt(options)
+	}
+	if options.err != nil {
+		return store.Event{}, options.err
+	}
+
+	payload, err := json.Marshal(e)
+	if err != nil {
+		return store.Event{}, fmt.Errorf("failed to marshal TransferApproved: %w", err)
+	}
+
+	metadata := []byte("{}")
+	if len(options.metadata) > 0 {
+		metadata = bytes.Clone(options.metadata)
+	}
+
+	return store.Event{
+		StreamType:   streamType,
+		StreamID:     streamID,
+		EventType:    "TransferApproved",
+		EventVersion: 1,
+		EventID:      uuid.New(),
+		Payload:      payload,
+		Metadata:     metadata,
+		CausationID:  options.causationID,
+		TraceID:      options.traceID,
+		CreatedAt:    time.Now(),
+	}, nil
+}
+
+// FromTransferApprovedV1 converts a persisted event to a domain event.
+// Returns an error if the event type or version doesn't match.
+func FromTransferApprovedV1(pe store.PersistedEvent) (v1.TransferApproved, error) {
+	if pe.EventType != "TransferApproved" {
+		return v1.TransferApproved{}, fmt.Errorf("expected event type TransferApproved, got %s", pe.EventType)
+	}
+	if pe.EventVersion != 1 {
+		return v1.TransferApproved{}, fmt.Errorf("expected event version 1, got %d", pe.EventVersion)
+	}
+
+	var e v1.TransferApproved
+	if err := json.Unmarshal(pe.Payload, &e); err != nil {
+		return v1.TransferApproved{}, fmt.Errorf("failed to unmarshal TransferApproved v1: %w", err)
+	}
+
+	return e, nil
 }
 
 // ToTransferBankDetailsErasedV1 converts a domain event to a store.Event.
@@ -818,6 +1146,18 @@ func FromTransferInitiatedV1(pe store.PersistedEvent) (v1.TransferInitiated, err
 	return v1.TransferInitiated{}, fmt.Errorf("event TransferInitiated v1 has custom-encoded fields; use Codec.Decode instead of FromTransferInitiatedV1")
 }
 
+// ToTransferInitiatedV2 returns an error because TransferInitiated v2 contains custom-encoded fields.
+func ToTransferInitiatedV2(streamType string, streamID string, e v2.TransferInitiated, opts ...Option) (store.Event, error) {
+	return store.Event{}, fmt.Errorf("event TransferInitiated v2 has custom-encoded fields; use Codec.Encode instead of ToTransferInitiatedV2")
+}
+
+// FromTransferInitiatedV2 returns an error because TransferInitiated v2 contains custom-encoded fields.
+//
+//nolint:gocritic // hugeParam: matches store.PersistedEvent value contract
+func FromTransferInitiatedV2(pe store.PersistedEvent) (v2.TransferInitiated, error) {
+	return v2.TransferInitiated{}, fmt.Errorf("event TransferInitiated v2 has custom-encoded fields; use Codec.Decode instead of FromTransferInitiatedV2")
+}
+
 // ToTransferPostingConfirmedV1 converts a domain event to a store.Event.
 func ToTransferPostingConfirmedV1(streamType string, streamID string, e v1.TransferPostingConfirmed, opts ...Option) (store.Event, error) {
 	options := &eventOptions{}
@@ -865,6 +1205,162 @@ func FromTransferPostingConfirmedV1(pe store.PersistedEvent) (v1.TransferPosting
 	var e v1.TransferPostingConfirmed
 	if err := json.Unmarshal(pe.Payload, &e); err != nil {
 		return v1.TransferPostingConfirmed{}, fmt.Errorf("failed to unmarshal TransferPostingConfirmed v1: %w", err)
+	}
+
+	return e, nil
+}
+
+// ToTransferRejectedV1 converts a domain event to a store.Event.
+func ToTransferRejectedV1(streamType string, streamID string, e v1.TransferRejected, opts ...Option) (store.Event, error) {
+	options := &eventOptions{}
+	for _, opt := range opts {
+		opt(options)
+	}
+	if options.err != nil {
+		return store.Event{}, options.err
+	}
+
+	payload, err := json.Marshal(e)
+	if err != nil {
+		return store.Event{}, fmt.Errorf("failed to marshal TransferRejected: %w", err)
+	}
+
+	metadata := []byte("{}")
+	if len(options.metadata) > 0 {
+		metadata = bytes.Clone(options.metadata)
+	}
+
+	return store.Event{
+		StreamType:   streamType,
+		StreamID:     streamID,
+		EventType:    "TransferRejected",
+		EventVersion: 1,
+		EventID:      uuid.New(),
+		Payload:      payload,
+		Metadata:     metadata,
+		CausationID:  options.causationID,
+		TraceID:      options.traceID,
+		CreatedAt:    time.Now(),
+	}, nil
+}
+
+// FromTransferRejectedV1 converts a persisted event to a domain event.
+// Returns an error if the event type or version doesn't match.
+func FromTransferRejectedV1(pe store.PersistedEvent) (v1.TransferRejected, error) {
+	if pe.EventType != "TransferRejected" {
+		return v1.TransferRejected{}, fmt.Errorf("expected event type TransferRejected, got %s", pe.EventType)
+	}
+	if pe.EventVersion != 1 {
+		return v1.TransferRejected{}, fmt.Errorf("expected event version 1, got %d", pe.EventVersion)
+	}
+
+	var e v1.TransferRejected
+	if err := json.Unmarshal(pe.Payload, &e); err != nil {
+		return v1.TransferRejected{}, fmt.Errorf("failed to unmarshal TransferRejected v1: %w", err)
+	}
+
+	return e, nil
+}
+
+// ToTransferReversalConfirmedV1 converts a domain event to a store.Event.
+func ToTransferReversalConfirmedV1(streamType string, streamID string, e v1.TransferReversalConfirmed, opts ...Option) (store.Event, error) {
+	options := &eventOptions{}
+	for _, opt := range opts {
+		opt(options)
+	}
+	if options.err != nil {
+		return store.Event{}, options.err
+	}
+
+	payload, err := json.Marshal(e)
+	if err != nil {
+		return store.Event{}, fmt.Errorf("failed to marshal TransferReversalConfirmed: %w", err)
+	}
+
+	metadata := []byte("{}")
+	if len(options.metadata) > 0 {
+		metadata = bytes.Clone(options.metadata)
+	}
+
+	return store.Event{
+		StreamType:   streamType,
+		StreamID:     streamID,
+		EventType:    "TransferReversalConfirmed",
+		EventVersion: 1,
+		EventID:      uuid.New(),
+		Payload:      payload,
+		Metadata:     metadata,
+		CausationID:  options.causationID,
+		TraceID:      options.traceID,
+		CreatedAt:    time.Now(),
+	}, nil
+}
+
+// FromTransferReversalConfirmedV1 converts a persisted event to a domain event.
+// Returns an error if the event type or version doesn't match.
+func FromTransferReversalConfirmedV1(pe store.PersistedEvent) (v1.TransferReversalConfirmed, error) {
+	if pe.EventType != "TransferReversalConfirmed" {
+		return v1.TransferReversalConfirmed{}, fmt.Errorf("expected event type TransferReversalConfirmed, got %s", pe.EventType)
+	}
+	if pe.EventVersion != 1 {
+		return v1.TransferReversalConfirmed{}, fmt.Errorf("expected event version 1, got %d", pe.EventVersion)
+	}
+
+	var e v1.TransferReversalConfirmed
+	if err := json.Unmarshal(pe.Payload, &e); err != nil {
+		return v1.TransferReversalConfirmed{}, fmt.Errorf("failed to unmarshal TransferReversalConfirmed v1: %w", err)
+	}
+
+	return e, nil
+}
+
+// ToTransferReversedV1 converts a domain event to a store.Event.
+func ToTransferReversedV1(streamType string, streamID string, e v1.TransferReversed, opts ...Option) (store.Event, error) {
+	options := &eventOptions{}
+	for _, opt := range opts {
+		opt(options)
+	}
+	if options.err != nil {
+		return store.Event{}, options.err
+	}
+
+	payload, err := json.Marshal(e)
+	if err != nil {
+		return store.Event{}, fmt.Errorf("failed to marshal TransferReversed: %w", err)
+	}
+
+	metadata := []byte("{}")
+	if len(options.metadata) > 0 {
+		metadata = bytes.Clone(options.metadata)
+	}
+
+	return store.Event{
+		StreamType:   streamType,
+		StreamID:     streamID,
+		EventType:    "TransferReversed",
+		EventVersion: 1,
+		EventID:      uuid.New(),
+		Payload:      payload,
+		Metadata:     metadata,
+		CausationID:  options.causationID,
+		TraceID:      options.traceID,
+		CreatedAt:    time.Now(),
+	}, nil
+}
+
+// FromTransferReversedV1 converts a persisted event to a domain event.
+// Returns an error if the event type or version doesn't match.
+func FromTransferReversedV1(pe store.PersistedEvent) (v1.TransferReversed, error) {
+	if pe.EventType != "TransferReversed" {
+		return v1.TransferReversed{}, fmt.Errorf("expected event type TransferReversed, got %s", pe.EventType)
+	}
+	if pe.EventVersion != 1 {
+		return v1.TransferReversed{}, fmt.Errorf("expected event version 1, got %d", pe.EventVersion)
+	}
+
+	var e v1.TransferReversed
+	if err := json.Unmarshal(pe.Payload, &e); err != nil {
+		return v1.TransferReversed{}, fmt.Errorf("failed to unmarshal TransferReversed v1: %w", err)
 	}
 
 	return e, nil

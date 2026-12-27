@@ -3,12 +3,14 @@ package domain
 import (
 	"strings"
 
-	eventsv1 "github.com/example/treasury-ledger/services/backend/internal/component/transfers/domain/events/v1"
+	eventsv2 "github.com/example/treasury-ledger/services/backend/internal/component/transfers/domain/events/v2"
 	"github.com/example/treasury-ledger/services/backend/internal/shared"
 )
 
-// DecideInitiateTransfer validates initiation invariants and emits TransferInitiated.
-func DecideInitiateTransfer(state Transfer, cmd InitiateTransfer) ([]any, error) {
+// DecideInitiateTransfer validates initiation invariants and emits TransferInitiated v2.
+// When cmd.AmountMinor > approvalThresholdMinor, RequiresApproval is set to true and the
+// transfer enters pending_approval without dispatching to PaymentProvider.
+func DecideInitiateTransfer(state Transfer, cmd InitiateTransfer, approvalThresholdMinor int64) ([]any, error) {
 	if state.Status != "" {
 		return nil, ErrDuplicateIdempotencyKey
 	}
@@ -22,7 +24,8 @@ func DecideInitiateTransfer(state Transfer, cmd InitiateTransfer) ([]any, error)
 	idempotencyKey := strings.TrimSpace(cmd.IdempotencyKey)
 	initiatedBy := strings.TrimSpace(cmd.InitiatedBy)
 
-	if !shared.IsValidUUID(transferID) ||
+	if approvalThresholdMinor < 0 ||
+		!shared.IsValidUUID(transferID) ||
 		!shared.IsValidUUID(srcID) ||
 		!shared.IsValidUUID(dstID) ||
 		srcID == dstID ||
@@ -36,8 +39,10 @@ func DecideInitiateTransfer(state Transfer, cmd InitiateTransfer) ([]any, error)
 		return nil, ErrInvalidTransferRequest
 	}
 
+	requiresApproval := cmd.AmountMinor > approvalThresholdMinor
+
 	return []any{
-		eventsv1.TransferInitiated{
+		eventsv2.TransferInitiated{
 			TransferID:               transferID,
 			SourceAccountID:          srcID,
 			DestinationAccountID:     dstID,
@@ -48,6 +53,7 @@ func DecideInitiateTransfer(state Transfer, cmd InitiateTransfer) ([]any, error)
 			Currency:                 currency,
 			IdempotencyKey:           idempotencyKey,
 			InitiatedBy:              initiatedBy,
+			RequiresApproval:         requiresApproval,
 			InitiatedAt:              cmd.InitiatedAt.UTC(),
 		},
 	}, nil

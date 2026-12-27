@@ -72,6 +72,30 @@ components:
           type: string
           minLength: 1
 
+    ApproveTransferRequest:
+      type: object
+      properties:
+        reason:
+          type: string
+
+    RejectTransferRequest:
+      type: object
+      properties:
+        reason:
+          type: string
+
+    ReverseTransferRequest:
+      type: object
+      required: [reason]
+      properties:
+        reason:
+          type: string
+          minLength: 1
+
+    EntryType:
+      type: string
+      enum: [manual, settlement, reversal]
+
     TransferAcceptedResponse:
       type: object
       required: [transfer_id, status]
@@ -138,6 +162,31 @@ components:
         updated_at:
           type: string
           format: date-time
+        requires_approval:
+          type: boolean
+        approved_by:
+          type: string
+        approval_reason:
+          type: string
+        approved_at:
+          type: string
+          format: date-time
+        rejected_by:
+          type: string
+        rejection_reason:
+          type: string
+        rejected_at:
+          type: string
+          format: date-time
+        reversed_by:
+          type: string
+        reversal_reason:
+          type: string
+        reversed_at:
+          type: string
+          format: date-time
+        reversal_journal_entry_id:
+          type: string
 
     ListTransfersResponse:
       type: object
@@ -353,6 +402,10 @@ components:
         posted_at:
           type: string
           format: date-time
+        entry_type:
+          $ref: "#/components/schemas/EntryType"
+        reverses_entry_id:
+          type: string
         lines:
           type: array
           items:
@@ -548,6 +601,119 @@ paths:
           $ref: "#/components/responses/NotFound"
         "409":
           $ref: "#/components/responses/Conflict"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /v1/transfers/{transferId}/approve:
+    post:
+      operationId: approveTransfer
+      summary: Approve a pending_approval high-value transfer
+      parameters:
+        - name: transferId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ApproveTransferRequest"
+      responses:
+        "200":
+          description: Transfer approved
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TransferAcceptedResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /v1/transfers/{transferId}/reject:
+    post:
+      operationId: rejectTransfer
+      summary: Reject a pending_approval high-value transfer
+      parameters:
+        - name: transferId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RejectTransferRequest"
+      responses:
+        "200":
+          description: Transfer rejected
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TransferAcceptedResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /v1/transfers/{transferId}/reverse:
+    post:
+      operationId: reverseTransfer
+      summary: Reverse a completed settled transfer
+      parameters:
+        - name: transferId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ReverseTransferRequest"
+      responses:
+        "200":
+          description: Transfer reversal initiated or already processed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TransferAcceptedResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
         "500":
           $ref: "#/components/responses/InternalError"
 
@@ -753,6 +919,11 @@ paths:
       operationId: listLedgerEntries
       summary: List posted journal entries
       parameters:
+        - name: account_id
+          in: query
+          schema:
+            type: string
+            format: uuid
         - name: source_transfer_id
           in: query
           schema:
@@ -762,6 +933,20 @@ paths:
           in: query
           schema:
             type: string
+        - name: entry_type
+          in: query
+          schema:
+            $ref: "#/components/schemas/EntryType"
+        - name: from
+          in: query
+          schema:
+            type: string
+            format: date-time
+        - name: to
+          in: query
+          schema:
+            type: string
+            format: date-time
         - name: limit
           in: query
           schema:

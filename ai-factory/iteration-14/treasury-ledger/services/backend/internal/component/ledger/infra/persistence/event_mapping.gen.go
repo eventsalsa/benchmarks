@@ -14,6 +14,7 @@ import (
 	"eventsalsa.dev/store"
 
 	v1 "github.com/example/treasury-ledger/services/backend/internal/component/ledger/domain/events/v1"
+	v2 "github.com/example/treasury-ledger/services/backend/internal/component/ledger/domain/events/v2"
 )
 
 // Option is a functional option for configuring event metadata.
@@ -60,6 +61,148 @@ func WithMetadata(metadata []byte) Option {
 	}
 }
 
+// Upcasters holds compile-time-typed version-to-version event upcast hooks.
+type Upcasters struct {
+	JournalEntryPostedV1ToV2 func(v1.JournalEntryPosted) (v2.JournalEntryPosted, error)
+}
+
+// Validate verifies that all required upcast callbacks are non-nil.
+//
+//nolint:gocritic // hugeParam: matches value construction ergonomics
+func (u Upcasters) Validate() error {
+	if u.JournalEntryPostedV1ToV2 == nil {
+		return fmt.Errorf("upcaster JournalEntryPostedV1ToV2: callback must not be nil")
+	}
+	return nil
+}
+
+// Decoder converts persisted events into domain events, applying configured
+// upcast chains deterministically so callers receive the latest version.
+type Decoder struct {
+	upcasters Upcasters
+}
+
+// NewDecoder validates upcasters and returns a configured Decoder.
+//
+//nolint:gocritic // hugeParam: matches value construction ergonomics
+func NewDecoder(upcasters Upcasters) (*Decoder, error) {
+	if err := upcasters.Validate(); err != nil {
+		return nil, err
+	}
+	return &Decoder{upcasters: upcasters}, nil
+}
+
+// Decode converts a single persisted event into a domain event, upcasting
+// older versions through their configured chains.
+//
+//nolint:gocritic // hugeParam: matches store.PersistedEvent value contract
+func (d *Decoder) Decode(pe store.PersistedEvent) (any, error) {
+	if d == nil {
+		return nil, fmt.Errorf("decoder must not be nil")
+	}
+
+	switch pe.EventType {
+	case "AccountClosed":
+		switch pe.EventVersion {
+		case 1:
+			var e v1.AccountClosed
+			if err := json.Unmarshal(pe.Payload, &e); err != nil {
+				return nil, fmt.Errorf("failed to unmarshal AccountClosed v1: %w", err)
+			}
+			return e, nil
+		default:
+			return nil, fmt.Errorf("%w: unknown version %d for event type AccountClosed", store.ErrUnknownEvent, pe.EventVersion)
+		}
+	case "AccountOpened":
+		switch pe.EventVersion {
+		case 1:
+			var e v1.AccountOpened
+			if err := json.Unmarshal(pe.Payload, &e); err != nil {
+				return nil, fmt.Errorf("failed to unmarshal AccountOpened v1: %w", err)
+			}
+			return e, nil
+		default:
+			return nil, fmt.Errorf("%w: unknown version %d for event type AccountOpened", store.ErrUnknownEvent, pe.EventVersion)
+		}
+	case "JournalEntryPosted":
+		switch pe.EventVersion {
+		case 1:
+			var e v1.JournalEntryPosted
+			if err := json.Unmarshal(pe.Payload, &e); err != nil {
+				return nil, fmt.Errorf("failed to unmarshal JournalEntryPosted v1: %w", err)
+			}
+			u1, err := d.upcasters.JournalEntryPostedV1ToV2(e)
+			if err != nil {
+				return nil, fmt.Errorf("failed to upcast JournalEntryPosted v1 -> v2: %w", err)
+			}
+			return u1, nil
+		case 2:
+			var e v2.JournalEntryPosted
+			if err := json.Unmarshal(pe.Payload, &e); err != nil {
+				return nil, fmt.Errorf("failed to unmarshal JournalEntryPosted v2: %w", err)
+			}
+			return e, nil
+		default:
+			return nil, fmt.Errorf("%w: unknown version %d for event type JournalEntryPosted", store.ErrUnknownEvent, pe.EventVersion)
+		}
+	case "JournalLine":
+		switch pe.EventVersion {
+		case 1:
+			var e v1.JournalLine
+			if err := json.Unmarshal(pe.Payload, &e); err != nil {
+				return nil, fmt.Errorf("failed to unmarshal JournalLine v1: %w", err)
+			}
+			return e, nil
+		default:
+			return nil, fmt.Errorf("%w: unknown version %d for event type JournalLine", store.ErrUnknownEvent, pe.EventVersion)
+		}
+	default:
+		return nil, fmt.Errorf("%w: unknown event type %s", store.ErrUnknownEvent, pe.EventType)
+	}
+}
+
+// DecodeWith decodes a single persisted event into type T using d.
+//
+//nolint:gocritic // hugeParam: matches store.PersistedEvent value contract
+func DecodeWith[T any](d *Decoder, pe store.PersistedEvent) (T, error) {
+	var zero T
+	if d == nil {
+		return zero, fmt.Errorf("decoder must not be nil")
+	}
+
+	domainEvent, err := d.Decode(pe)
+	if err != nil {
+		return zero, err
+	}
+
+	typedEvent, ok := domainEvent.(T)
+	if !ok {
+		return zero, fmt.Errorf(
+			"event %s v%d has type %T, want %s",
+			pe.EventType, pe.EventVersion, domainEvent, reflect.TypeFor[T](),
+		)
+	}
+
+	return typedEvent, nil
+}
+
+// DecodeEventsWith decodes a slice of persisted events into []T using d.
+func DecodeEventsWith[T any](d *Decoder, events []store.PersistedEvent) ([]T, error) {
+	if d == nil {
+		return nil, fmt.Errorf("decoder must not be nil")
+	}
+
+	result := make([]T, 0, len(events))
+	for i, pe := range events {
+		typedEvent, err := DecodeWith[T](d, pe)
+		if err != nil {
+			return nil, fmt.Errorf("failed to decode event at index %d: %w", i, err)
+		}
+		result = append(result, typedEvent)
+	}
+	return result, nil
+}
+
 // EventTypeOf returns the event type string for a given domain event.
 // The event type is the struct name without version information.
 func EventTypeOf(e any) (string, error) {
@@ -69,6 +212,8 @@ func EventTypeOf(e any) (string, error) {
 	case v1.AccountOpened, *v1.AccountOpened:
 		return "AccountOpened", nil
 	case v1.JournalEntryPosted, *v1.JournalEntryPosted:
+		return "JournalEntryPosted", nil
+	case v2.JournalEntryPosted, *v2.JournalEntryPosted:
 		return "JournalEntryPosted", nil
 	case v1.JournalLine, *v1.JournalLine:
 		return "JournalLine", nil
@@ -168,6 +313,8 @@ func getEventVersion(e any) (int, error) {
 		return 1, nil
 	case v1.JournalEntryPosted, *v1.JournalEntryPosted:
 		return 1, nil
+	case v2.JournalEntryPosted, *v2.JournalEntryPosted:
+		return 2, nil
 	case v1.JournalLine, *v1.JournalLine:
 		return 1, nil
 	default:
@@ -228,9 +375,11 @@ func FromESEvent(pe store.PersistedEvent) (any, error) {
 	case "JournalEntryPosted":
 		switch pe.EventVersion {
 		case 1:
-			var e v1.JournalEntryPosted
+			return nil, fmt.Errorf("event JournalEntryPosted v1 requires upcasting; use Decoder.Decode or Codec.Decode instead of FromESEvent")
+		case 2:
+			var e v2.JournalEntryPosted
 			if err := json.Unmarshal(pe.Payload, &e); err != nil {
-				return nil, fmt.Errorf("failed to unmarshal JournalEntryPosted v1: %w", err)
+				return nil, fmt.Errorf("failed to unmarshal JournalEntryPosted v2: %w", err)
 			}
 			return e, nil
 		default:
@@ -412,19 +561,60 @@ func ToJournalEntryPostedV1(streamType string, streamID string, e v1.JournalEntr
 	}, nil
 }
 
-// FromJournalEntryPostedV1 converts a persisted event to a domain event.
-// Returns an error if the event type or version doesn't match.
+// FromJournalEntryPostedV1 returns an error because JournalEntryPosted v1 requires upcasting.
+//
+//nolint:gocritic // hugeParam: matches store.PersistedEvent value contract
 func FromJournalEntryPostedV1(pe store.PersistedEvent) (v1.JournalEntryPosted, error) {
-	if pe.EventType != "JournalEntryPosted" {
-		return v1.JournalEntryPosted{}, fmt.Errorf("expected event type JournalEntryPosted, got %s", pe.EventType)
+	return v1.JournalEntryPosted{}, fmt.Errorf("event JournalEntryPosted v1 requires upcasting; use Decoder.Decode or Codec.Decode instead of FromJournalEntryPostedV1")
+}
+
+// ToJournalEntryPostedV2 converts a domain event to a store.Event.
+func ToJournalEntryPostedV2(streamType string, streamID string, e v2.JournalEntryPosted, opts ...Option) (store.Event, error) {
+	options := &eventOptions{}
+	for _, opt := range opts {
+		opt(options)
 	}
-	if pe.EventVersion != 1 {
-		return v1.JournalEntryPosted{}, fmt.Errorf("expected event version 1, got %d", pe.EventVersion)
+	if options.err != nil {
+		return store.Event{}, options.err
 	}
 
-	var e v1.JournalEntryPosted
+	payload, err := json.Marshal(e)
+	if err != nil {
+		return store.Event{}, fmt.Errorf("failed to marshal JournalEntryPosted: %w", err)
+	}
+
+	metadata := []byte("{}")
+	if len(options.metadata) > 0 {
+		metadata = bytes.Clone(options.metadata)
+	}
+
+	return store.Event{
+		StreamType:   streamType,
+		StreamID:     streamID,
+		EventType:    "JournalEntryPosted",
+		EventVersion: 2,
+		EventID:      uuid.New(),
+		Payload:      payload,
+		Metadata:     metadata,
+		CausationID:  options.causationID,
+		TraceID:      options.traceID,
+		CreatedAt:    time.Now(),
+	}, nil
+}
+
+// FromJournalEntryPostedV2 converts a persisted event to a domain event.
+// Returns an error if the event type or version doesn't match.
+func FromJournalEntryPostedV2(pe store.PersistedEvent) (v2.JournalEntryPosted, error) {
+	if pe.EventType != "JournalEntryPosted" {
+		return v2.JournalEntryPosted{}, fmt.Errorf("expected event type JournalEntryPosted, got %s", pe.EventType)
+	}
+	if pe.EventVersion != 2 {
+		return v2.JournalEntryPosted{}, fmt.Errorf("expected event version 2, got %d", pe.EventVersion)
+	}
+
+	var e v2.JournalEntryPosted
 	if err := json.Unmarshal(pe.Payload, &e); err != nil {
-		return v1.JournalEntryPosted{}, fmt.Errorf("failed to unmarshal JournalEntryPosted v1: %w", err)
+		return v2.JournalEntryPosted{}, fmt.Errorf("failed to unmarshal JournalEntryPosted v2: %w", err)
 	}
 
 	return e, nil

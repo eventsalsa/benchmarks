@@ -191,8 +191,14 @@ func newLedgerRuntime(
 	if err != nil {
 		return nil, err
 	}
-	balProj := &ledgerproj.AccountBalancesProjection{}
-	entryProj := &ledgerproj.LedgerEntriesProjection{}
+	balProj, err := ledgerproj.NewAccountBalancesProjection()
+	if err != nil {
+		return nil, err
+	}
+	entryProj, err := ledgerproj.NewLedgerEntriesProjection()
+	if err != nil {
+		return nil, err
+	}
 	return ledgercqrs.NewLedgerRuntime(ledgercqrs.Dependencies{
 		RWDB:                    pools.LedgerRW,
 		RODB:                    pools.LedgerRO,
@@ -208,6 +214,7 @@ func newLedgerRuntime(
 }
 
 func registerServerHandlers(
+	cfg *config.ServerConfig,
 	cmdBus *command.Bus,
 	queryBus *query.Bus,
 	tRT *transferscqrs.TransferRuntime,
@@ -215,8 +222,29 @@ func registerServerHandlers(
 	_ *http.ServeMux,
 ) error {
 	// Transfers commands.
-	initH := transferscqrs.NewInitiateTransferHandler(tRT)
+	initH := transferscqrs.NewInitiateTransferHandler(tRT, cfg.TransferApprovalThresholdMinor)
 	if err := command.Register[*transferscmdsv1.InitiateTransfer](cmdBus, initH); err != nil {
+		return err
+	}
+	approveH, err := transferscqrs.NewApproveTransferHandler(tRT)
+	if err != nil {
+		return err
+	}
+	if err := command.Register[*transferscmdsv1.ApproveTransfer](cmdBus, approveH); err != nil {
+		return err
+	}
+	rejectH, err := transferscqrs.NewRejectTransferHandler(tRT)
+	if err != nil {
+		return err
+	}
+	if err := command.Register[*transferscmdsv1.RejectTransfer](cmdBus, rejectH); err != nil {
+		return err
+	}
+	reverseH, err := transferscqrs.NewReverseTransferHandler(tRT)
+	if err != nil {
+		return err
+	}
+	if err := command.Register[*transferscmdsv1.ReverseTransfer](cmdBus, reverseH); err != nil {
 		return err
 	}
 	cbH, err := transferscqrs.NewRecordSettlementCallbackHandler(tRT)

@@ -34,6 +34,7 @@ func findAuthorization(h http.Header, prefix string) (string, bool) {
 
 // operationRolesBearerAuth is a private map storing roles per operation.
 var operationRolesBearerAuth = map[string][]string{
+	ApproveTransferOperation:          []string{},
 	CancelTransferOperation:           []string{},
 	CloseAccountOperation:             []string{},
 	EraseTransferBankDetailsOperation: []string{},
@@ -46,6 +47,8 @@ var operationRolesBearerAuth = map[string][]string{
 	ListTransfersOperation:            []string{},
 	OpenAccountOperation:              []string{},
 	PostJournalEntryOperation:         []string{},
+	RejectTransferOperation:           []string{},
+	ReverseTransferOperation:          []string{},
 }
 
 // GetRolesForBearerAuth returns the required roles for the given operation.

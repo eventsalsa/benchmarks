@@ -14,6 +14,7 @@ import (
 	"eventsalsa.dev/store"
 
 	eventsv1 "github.com/example/treasury-ledger/services/backend/internal/component/transfers/domain/events/v1"
+	eventsv2 "github.com/example/treasury-ledger/services/backend/internal/component/transfers/domain/events/v2"
 )
 
 // CodecDeps carries explicit per-call dependencies for custom encrypted event fields.
@@ -24,7 +25,7 @@ type CodecDeps struct {
 }
 
 // TransferEventCodec implements cqrspostgres.EventCodec[any] using the generated
-// eventmap-gen Codec with subject-scoped erasable envelope encryption.
+// eventmap-gen Codec with subject-scoped erasable envelope encryption and v1->v2 upcasting.
 type TransferEventCodec struct {
 	inner    *Codec[CodecDeps]
 	env      *envelope.Envelope
@@ -42,80 +43,107 @@ func NewTransferEventCodec(env *envelope.Envelope, keyStore *encpostgres.Store) 
 		return nil, errors.New("transfers persistence: keyStore must not be nil")
 	}
 
-	encodeField := func(field string) func(context.Context, CodecDeps, string, string, eventsv1.TransferInitiated, string) (json.RawMessage, error) {
-		return func(ctx context.Context, dep CodecDeps, _, streamID string, _ eventsv1.TransferInitiated, plaintext string) (json.RawMessage, error) {
-			if dep.DBTX == nil || dep.Sessions == nil {
-				return nil, fmt.Errorf("transfers codec encode %s: missing dbtx or session cache", field)
-			}
-			// Never fall back to CreateKey here; CreateKey runs strictly inside InitiateTransfer.
-			key, err := keyStore.GetActiveKey(ctx, dep.DBTX, EncryptionScopeBankDetails, streamID)
-			if err != nil {
-				return nil, fmt.Errorf("get active DEK for %s: %w", field, err)
-			}
-			aad, err := messaging.BuildAAD(streamID, "TransferInitiated:"+field, BoundedContextName)
-			if err != nil {
-				return nil, err
-			}
-			sess, err := dep.Sessions.Open(ctx, key)
-			if err != nil {
-				return nil, err
-			}
-			ct, err := sess.EncryptString(plaintext, aad)
-			if err != nil {
-				return nil, err
-			}
-			return json.Marshal(ct)
+	encodeString := func(ctx context.Context, dep CodecDeps, streamID, field, plaintext string) (json.RawMessage, error) {
+		if dep.DBTX == nil || dep.Sessions == nil {
+			return nil, fmt.Errorf("transfers codec encode %s: missing dbtx or session cache", field)
 		}
+		// Never fall back to CreateKey here; CreateKey runs strictly inside InitiateTransfer.
+		key, err := keyStore.GetActiveKey(ctx, dep.DBTX, EncryptionScopeBankDetails, streamID)
+		if err != nil {
+			return nil, fmt.Errorf("get active DEK for %s: %w", field, err)
+		}
+		aad, err := messaging.BuildAAD(streamID, "TransferInitiated:"+field, BoundedContextName)
+		if err != nil {
+			return nil, err
+		}
+		sess, err := dep.Sessions.Open(ctx, key)
+		if err != nil {
+			return nil, err
+		}
+		ct, err := sess.EncryptString(plaintext, aad)
+		if err != nil {
+			return nil, err
+		}
+		return json.Marshal(ct)
 	}
 
-	decodeField := func(field string) func(context.Context, CodecDeps, store.PersistedEvent, json.RawMessage) (string, error) {
-		return func(ctx context.Context, dep CodecDeps, pe store.PersistedEvent, raw json.RawMessage) (string, error) {
-			if dep.Redact {
+	decodeString := func(ctx context.Context, dep CodecDeps, pe store.PersistedEvent, field string, raw json.RawMessage) (string, error) {
+		if dep.Redact {
+			return "", nil
+		}
+		if dep.DBTX == nil || dep.Sessions == nil {
+			return "", fmt.Errorf("transfers codec decode %s: missing dbtx or session cache", field)
+		}
+		var ct string
+		if err := json.Unmarshal(raw, &ct); err != nil {
+			return "", fmt.Errorf("unmarshal ciphertext for %s: %w", field, err)
+		}
+		key, err := keyStore.GetActiveKey(ctx, dep.DBTX, EncryptionScopeBankDetails, pe.StreamID)
+		if errors.Is(err, encryption.ErrKeyNotFound) {
+			destroyed, checkErr := keyStore.IsDestroyed(ctx, dep.DBTX, EncryptionScopeBankDetails, pe.StreamID)
+			if checkErr != nil {
+				return "", checkErr
+			}
+			if destroyed {
 				return "", nil
 			}
-			if dep.DBTX == nil || dep.Sessions == nil {
-				return "", fmt.Errorf("transfers codec decode %s: missing dbtx or session cache", field)
-			}
-			var ct string
-			if err := json.Unmarshal(raw, &ct); err != nil {
-				return "", fmt.Errorf("unmarshal ciphertext for %s: %w", field, err)
-			}
-			key, err := keyStore.GetActiveKey(ctx, dep.DBTX, EncryptionScopeBankDetails, pe.StreamID)
-			if errors.Is(err, encryption.ErrKeyNotFound) {
-				destroyed, checkErr := keyStore.IsDestroyed(ctx, dep.DBTX, EncryptionScopeBankDetails, pe.StreamID)
-				if checkErr != nil {
-					return "", checkErr
-				}
-				if destroyed {
-					return "", nil
-				}
-				return "", fmt.Errorf("active DEK missing for non-destroyed transfer %s: %w", pe.StreamID, err)
-			}
-			if err != nil {
-				return "", err
-			}
-			aad, err := messaging.BuildAAD(pe.StreamID, "TransferInitiated:"+field, BoundedContextName)
-			if err != nil {
-				return "", err
-			}
-			sess, err := dep.Sessions.Open(ctx, key)
-			if err != nil {
-				return "", err
-			}
-			return sess.DecryptString(ct, aad)
+			return "", fmt.Errorf("active DEK missing for non-destroyed transfer %s: %w", pe.StreamID, err)
 		}
+		if err != nil {
+			return "", err
+		}
+		aad, err := messaging.BuildAAD(pe.StreamID, "TransferInitiated:"+field, BoundedContextName)
+		if err != nil {
+			return "", err
+		}
+		sess, err := dep.Sessions.Open(ctx, key)
+		if err != nil {
+			return "", err
+		}
+		return sess.DecryptString(ct, aad)
 	}
 
-	inner, err := NewCodec(CustomCodecs[CodecDeps]{
-		TransferInitiatedV1DestinationAccountNumber: FieldCodec[CodecDeps, eventsv1.TransferInitiated, string]{
-			Encode: encodeField("destination_account_number"),
-			Decode: decodeField("destination_account_number"),
+	inner, err := NewCodec(
+		CustomCodecs[CodecDeps]{
+			TransferInitiatedV1DestinationAccountNumber: FieldCodec[CodecDeps, eventsv1.TransferInitiated, string]{
+				Encode: func(ctx context.Context, dep CodecDeps, _, streamID string, _ eventsv1.TransferInitiated, val string) (json.RawMessage, error) {
+					return encodeString(ctx, dep, streamID, "destination_account_number", val)
+				},
+				Decode: func(ctx context.Context, dep CodecDeps, pe store.PersistedEvent, raw json.RawMessage) (string, error) {
+					return decodeString(ctx, dep, pe, "destination_account_number", raw)
+				},
+			},
+			TransferInitiatedV1DestinationRoutingNumber: FieldCodec[CodecDeps, eventsv1.TransferInitiated, string]{
+				Encode: func(ctx context.Context, dep CodecDeps, _, streamID string, _ eventsv1.TransferInitiated, val string) (json.RawMessage, error) {
+					return encodeString(ctx, dep, streamID, "destination_routing_number", val)
+				},
+				Decode: func(ctx context.Context, dep CodecDeps, pe store.PersistedEvent, raw json.RawMessage) (string, error) {
+					return decodeString(ctx, dep, pe, "destination_routing_number", raw)
+				},
+			},
+			TransferInitiatedV2DestinationAccountNumber: FieldCodec[CodecDeps, eventsv2.TransferInitiated, string]{
+				Encode: func(ctx context.Context, dep CodecDeps, _, streamID string, _ eventsv2.TransferInitiated, val string) (json.RawMessage, error) {
+					return encodeString(ctx, dep, streamID, "destination_account_number", val)
+				},
+				Decode: func(ctx context.Context, dep CodecDeps, pe store.PersistedEvent, raw json.RawMessage) (string, error) {
+					return decodeString(ctx, dep, pe, "destination_account_number", raw)
+				},
+			},
+			TransferInitiatedV2DestinationRoutingNumber: FieldCodec[CodecDeps, eventsv2.TransferInitiated, string]{
+				Encode: func(ctx context.Context, dep CodecDeps, _, streamID string, _ eventsv2.TransferInitiated, val string) (json.RawMessage, error) {
+					return encodeString(ctx, dep, streamID, "destination_routing_number", val)
+				},
+				Decode: func(ctx context.Context, dep CodecDeps, pe store.PersistedEvent, raw json.RawMessage) (string, error) {
+					return decodeString(ctx, dep, pe, "destination_routing_number", raw)
+				},
+			},
 		},
-		TransferInitiatedV1DestinationRoutingNumber: FieldCodec[CodecDeps, eventsv1.TransferInitiated, string]{
-			Encode: encodeField("destination_routing_number"),
-			Decode: decodeField("destination_routing_number"),
+		Upcasters{
+			TransferInitiatedV1ToV2: func(old eventsv1.TransferInitiated) (eventsv2.TransferInitiated, error) {
+				return eventsv2.UpcastTransferInitiatedV1ToV2(old), nil
+			},
 		},
-	})
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -145,6 +173,7 @@ func (c *TransferEventCodec) Encode(ctx context.Context, db cqrspostgres.DBTX, s
 }
 
 // Decode deserializes a batch of persisted events using a stack-scoped DEK SessionCache.
+// Decryption runs prior to v1->v2 upcasting.
 func (c *TransferEventCodec) Decode(ctx context.Context, db cqrspostgres.DBTX, events []store.PersistedEvent) ([]any, error) {
 	sessions := NewSessionCache(c.env)
 	defer sessions.Close()
@@ -170,7 +199,7 @@ func (c *TransferEventCodec) DecodeOne(ctx context.Context, db cqrspostgres.DBTX
 	return c.inner.Decode(ctx, CodecDeps{DBTX: db, Sessions: sessions}, pe)
 }
 
-// DecodeRedacted deserializes a persisted event without touching the keystore or KMS.
+// DecodeRedacted deserializes a persisted event (v1 or v2) without touching the keystore or KMS.
 // Used by non-PII inline projections such as transfer_summaries.
 //
 //nolint:gocritic // hugeParam: matches store.PersistedEvent value contract.

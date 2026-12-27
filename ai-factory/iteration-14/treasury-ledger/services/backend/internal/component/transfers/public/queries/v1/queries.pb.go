@@ -155,6 +155,17 @@ type TransferSummary struct {
 	Version                 int64                  `protobuf:"varint,14,opt,name=version,proto3" json:"version,omitempty"`
 	CreatedAt               *timestamppb.Timestamp `protobuf:"bytes,15,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
 	UpdatedAt               *timestamppb.Timestamp `protobuf:"bytes,16,opt,name=updated_at,json=updatedAt,proto3" json:"updated_at,omitempty"`
+	RequiresApproval        bool                   `protobuf:"varint,17,opt,name=requires_approval,json=requiresApproval,proto3" json:"requires_approval,omitempty"`
+	ApprovedBy              string                 `protobuf:"bytes,18,opt,name=approved_by,json=approvedBy,proto3" json:"approved_by,omitempty"`
+	ApprovalReason          string                 `protobuf:"bytes,19,opt,name=approval_reason,json=approvalReason,proto3" json:"approval_reason,omitempty"`
+	ApprovedAt              *timestamppb.Timestamp `protobuf:"bytes,20,opt,name=approved_at,json=approvedAt,proto3" json:"approved_at,omitempty"`
+	RejectedBy              string                 `protobuf:"bytes,21,opt,name=rejected_by,json=rejectedBy,proto3" json:"rejected_by,omitempty"`
+	RejectionReason         string                 `protobuf:"bytes,22,opt,name=rejection_reason,json=rejectionReason,proto3" json:"rejection_reason,omitempty"`
+	RejectedAt              *timestamppb.Timestamp `protobuf:"bytes,23,opt,name=rejected_at,json=rejectedAt,proto3" json:"rejected_at,omitempty"`
+	ReversedBy              string                 `protobuf:"bytes,24,opt,name=reversed_by,json=reversedBy,proto3" json:"reversed_by,omitempty"`
+	ReversalReason          string                 `protobuf:"bytes,25,opt,name=reversal_reason,json=reversalReason,proto3" json:"reversal_reason,omitempty"`
+	ReversedAt              *timestamppb.Timestamp `protobuf:"bytes,26,opt,name=reversed_at,json=reversedAt,proto3" json:"reversed_at,omitempty"`
+	ReversalJournalEntryId  string                 `protobuf:"bytes,27,opt,name=reversal_journal_entry_id,json=reversalJournalEntryId,proto3" json:"reversal_journal_entry_id,omitempty"`
 	unknownFields           protoimpl.UnknownFields
 	sizeCache               protoimpl.SizeCache
 }
@@ -301,6 +312,83 @@ func (x *TransferSummary) GetUpdatedAt() *timestamppb.Timestamp {
 	return nil
 }
 
+func (x *TransferSummary) GetRequiresApproval() bool {
+	if x != nil {
+		return x.RequiresApproval
+	}
+	return false
+}
+
+func (x *TransferSummary) GetApprovedBy() string {
+	if x != nil {
+		return x.ApprovedBy
+	}
+	return ""
+}
+
+func (x *TransferSummary) GetApprovalReason() string {
+	if x != nil {
+		return x.ApprovalReason
+	}
+	return ""
+}
+
+func (x *TransferSummary) GetApprovedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.ApprovedAt
+	}
+	return nil
+}
+
+func (x *TransferSummary) GetRejectedBy() string {
+	if x != nil {
+		return x.RejectedBy
+	}
+	return ""
+}
+
+func (x *TransferSummary) GetRejectionReason() string {
+	if x != nil {
+		return x.RejectionReason
+	}
+	return ""
+}
+
+func (x *TransferSummary) GetRejectedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.RejectedAt
+	}
+	return nil
+}
+
+func (x *TransferSummary) GetReversedBy() string {
+	if x != nil {
+		return x.ReversedBy
+	}
+	return ""
+}
+
+func (x *TransferSummary) GetReversalReason() string {
+	if x != nil {
+		return x.ReversalReason
+	}
+	return ""
+}
+
+func (x *TransferSummary) GetReversedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.ReversedAt
+	}
+	return nil
+}
+
+func (x *TransferSummary) GetReversalJournalEntryId() string {
+	if x != nil {
+		return x.ReversalJournalEntryId
+	}
+	return ""
+}
+
 // ListTransfersResponse contains a page of transfer summaries.
 type ListTransfersResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
@@ -366,7 +454,7 @@ const file_transfers_queries_v1_queries_proto_rawDesc = "" +
 	"\x06status\x18\x01 \x01(\tR\x06status\x12\x1a\n" +
 	"\bcurrency\x18\x02 \x01(\tR\bcurrency\x12\x14\n" +
 	"\x05limit\x18\x03 \x01(\x05R\x05limit\x12\x16\n" +
-	"\x06offset\x18\x04 \x01(\x05R\x06offset\"\xb0\x05\n" +
+	"\x06offset\x18\x04 \x01(\x05R\x06offset\"\xaf\t\n" +
 	"\x0fTransferSummary\x12\x1f\n" +
 	"\vtransfer_id\x18\x01 \x01(\tR\n" +
 	"transferId\x12*\n" +
@@ -387,7 +475,24 @@ const file_transfers_queries_v1_queries_proto_rawDesc = "" +
 	"\n" +
 	"created_at\x18\x0f \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\x129\n" +
 	"\n" +
-	"updated_at\x18\x10 \x01(\v2\x1a.google.protobuf.TimestampR\tupdatedAt\"j\n" +
+	"updated_at\x18\x10 \x01(\v2\x1a.google.protobuf.TimestampR\tupdatedAt\x12+\n" +
+	"\x11requires_approval\x18\x11 \x01(\bR\x10requiresApproval\x12\x1f\n" +
+	"\vapproved_by\x18\x12 \x01(\tR\n" +
+	"approvedBy\x12'\n" +
+	"\x0fapproval_reason\x18\x13 \x01(\tR\x0eapprovalReason\x12;\n" +
+	"\vapproved_at\x18\x14 \x01(\v2\x1a.google.protobuf.TimestampR\n" +
+	"approvedAt\x12\x1f\n" +
+	"\vrejected_by\x18\x15 \x01(\tR\n" +
+	"rejectedBy\x12)\n" +
+	"\x10rejection_reason\x18\x16 \x01(\tR\x0frejectionReason\x12;\n" +
+	"\vrejected_at\x18\x17 \x01(\v2\x1a.google.protobuf.TimestampR\n" +
+	"rejectedAt\x12\x1f\n" +
+	"\vreversed_by\x18\x18 \x01(\tR\n" +
+	"reversedBy\x12'\n" +
+	"\x0freversal_reason\x18\x19 \x01(\tR\x0ereversalReason\x12;\n" +
+	"\vreversed_at\x18\x1a \x01(\v2\x1a.google.protobuf.TimestampR\n" +
+	"reversedAt\x129\n" +
+	"\x19reversal_journal_entry_id\x18\x1b \x01(\tR\x16reversalJournalEntryId\"j\n" +
 	"\x15ListTransfersResponse\x12;\n" +
 	"\x05items\x18\x01 \x03(\v2%.transfers.queries.v1.TransferSummaryR\x05items\x12\x14\n" +
 	"\x05total\x18\x02 \x01(\x03R\x05totalBnZlgithub.com/example/treasury-ledger/services/backend/internal/component/transfers/public/queries/v1;queriesv1b\x06proto3"
@@ -415,12 +520,15 @@ var file_transfers_queries_v1_queries_proto_goTypes = []any{
 var file_transfers_queries_v1_queries_proto_depIdxs = []int32{
 	4, // 0: transfers.queries.v1.TransferSummary.created_at:type_name -> google.protobuf.Timestamp
 	4, // 1: transfers.queries.v1.TransferSummary.updated_at:type_name -> google.protobuf.Timestamp
-	2, // 2: transfers.queries.v1.ListTransfersResponse.items:type_name -> transfers.queries.v1.TransferSummary
-	3, // [3:3] is the sub-list for method output_type
-	3, // [3:3] is the sub-list for method input_type
-	3, // [3:3] is the sub-list for extension type_name
-	3, // [3:3] is the sub-list for extension extendee
-	0, // [0:3] is the sub-list for field type_name
+	4, // 2: transfers.queries.v1.TransferSummary.approved_at:type_name -> google.protobuf.Timestamp
+	4, // 3: transfers.queries.v1.TransferSummary.rejected_at:type_name -> google.protobuf.Timestamp
+	4, // 4: transfers.queries.v1.TransferSummary.reversed_at:type_name -> google.protobuf.Timestamp
+	2, // 5: transfers.queries.v1.ListTransfersResponse.items:type_name -> transfers.queries.v1.TransferSummary
+	6, // [6:6] is the sub-list for method output_type
+	6, // [6:6] is the sub-list for method input_type
+	6, // [6:6] is the sub-list for extension type_name
+	6, // [6:6] is the sub-list for extension extendee
+	0, // [0:6] is the sub-list for field type_name
 }
 
 func init() { file_transfers_queries_v1_queries_proto_init() }

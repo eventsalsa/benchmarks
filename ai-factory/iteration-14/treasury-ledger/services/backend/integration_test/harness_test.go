@@ -45,8 +45,10 @@ import (
 	"eventsalsa.dev/cqrs/messaging"
 	cqrspostgres "eventsalsa.dev/cqrs/persistence/postgres"
 	"eventsalsa.dev/cqrs/query"
+	"eventsalsa.dev/store"
 
 	"github.com/example/treasury-ledger/services/backend/internal/bootstrap"
+	ledgerdomain "github.com/example/treasury-ledger/services/backend/internal/component/ledger/domain"
 	ledgercqrs "github.com/example/treasury-ledger/services/backend/internal/component/ledger/infra/cqrs"
 	ledgermig "github.com/example/treasury-ledger/services/backend/internal/component/ledger/infra/migrations"
 	ledgerpersist "github.com/example/treasury-ledger/services/backend/internal/component/ledger/infra/persistence"
@@ -56,8 +58,10 @@ import (
 	ledgerpublic "github.com/example/treasury-ledger/services/backend/internal/component/ledger/public"
 	ledgercmdsv1 "github.com/example/treasury-ledger/services/backend/internal/component/ledger/public/commands/v1"
 	ledgerpbeventsv1 "github.com/example/treasury-ledger/services/backend/internal/component/ledger/public/events/v1"
+	ledgerpbeventsv2 "github.com/example/treasury-ledger/services/backend/internal/component/ledger/public/events/v2"
 	ledgerqueriesv1 "github.com/example/treasury-ledger/services/backend/internal/component/ledger/public/queries/v1"
 	transfersdomain "github.com/example/treasury-ledger/services/backend/internal/component/transfers/domain"
+	transferseventsv2 "github.com/example/treasury-ledger/services/backend/internal/component/transfers/domain/events/v2"
 	transferscqrs "github.com/example/treasury-ledger/services/backend/internal/component/transfers/infra/cqrs"
 	transfersgw "github.com/example/treasury-ledger/services/backend/internal/component/transfers/infra/gateways"
 	transfersmig "github.com/example/treasury-ledger/services/backend/internal/component/transfers/infra/migrations"
@@ -112,6 +116,7 @@ type testEnv struct {
 	queryBus               *query.Bus
 	webhookHandler         *delivery.SettlementWebhookHandler
 	tRT                    *transferscqrs.TransferRuntime
+	lRT                    *ledgercqrs.LedgerRuntime
 	transfersCodec         *transferspersist.TransferEventCodec
 	encBundle              *transferspersist.EncryptionBundle
 
@@ -119,8 +124,10 @@ type testEnv struct {
 	rejectProvider atomic.Bool
 	providerCalls  atomic.Int64
 
-	notifiedMu   sync.Mutex
-	notifiedMsgs map[string][]byte
+	notifiedMu           sync.Mutex
+	notifiedMsgs         map[string][]byte
+	reversalNotifiedMu   sync.Mutex
+	reversalNotifiedMsgs map[string][]byte
 
 	transfersDaemon *consumer.Daemon
 	ledgerDaemon    *consumer.Daemon
@@ -139,6 +146,12 @@ type tracedPublisher struct {
 
 func (p *tracedPublisher) Publish(topic string, messages ...*message.Message) error {
 	for _, msg := range messages {
+		if _, ok := choreo.TraceStateFromContext(msg.Context()); !ok {
+			if err := p.inner.Publish(topic, msg); err != nil {
+				return err
+			}
+			continue
+		}
 		var bc, aclName string
 		switch topic {
 		case transferspublic.TopicTransferSettled:
@@ -147,9 +160,18 @@ func (p *tracedPublisher) Publish(topic string, messages ...*message.Message) er
 		case transferspublic.TopicCustomerNotified:
 			bc = "transfers"
 			aclName = "CustomerNotified Outbound ACL"
+		case transferspublic.TopicTransferReversed:
+			bc = "transfers"
+			aclName = "TransferReversed Outbound ACL"
+		case transferspublic.TopicCustomerReversalNotified:
+			bc = "transfers"
+			aclName = "CustomerReversalNotified Outbound ACL"
 		case ledgerpublic.TopicJournalEntryPosted:
 			bc = "ledger"
 			aclName = "JournalEntryPosted Outbound ACL"
+		case ledgerpublic.TopicJournalEntryPostedV2:
+			bc = "ledger"
+			aclName = "ReversalPosted Outbound ACL"
 		default:
 			return p.inner.Publish(topic, msg)
 		}
@@ -165,6 +187,46 @@ func (p *tracedPublisher) Publish(topic string, messages ...*message.Message) er
 		}
 	}
 	return nil
+}
+
+type tracedOnlyReactor struct {
+	rec    *choreo.Recorder
+	raw    consumer.Reactor
+	traced consumer.Reactor
+}
+
+func (r *tracedOnlyReactor) Name() string { return r.raw.Name() }
+
+func (r *tracedOnlyReactor) React(ctx context.Context, pe store.PersistedEvent) error {
+	if _, ok := r.rec.LookupTraceState("evt:" + pe.EventID.String()); !ok {
+		return r.raw.React(ctx, pe)
+	}
+	return r.traced.React(ctx, pe)
+}
+
+type paymentGuardReactor struct {
+	rec    *choreo.Recorder
+	codec  *transferspersist.TransferEventCodec
+	raw    consumer.Reactor
+	traced consumer.Reactor
+}
+
+func (r *paymentGuardReactor) Name() string { return r.raw.Name() }
+
+func (r *paymentGuardReactor) React(ctx context.Context, pe store.PersistedEvent) error {
+	if _, ok := r.rec.LookupTraceState("evt:" + pe.EventID.String()); !ok {
+		return r.raw.React(ctx, pe)
+	}
+	// Observe the declared `when "at or below approval threshold"` guard without altering production execution:
+	// high-value TransferInitiated events still execute r.raw.React(ctx, pe) directly (which returns nil cleanly).
+	if pe.EventType == "TransferInitiated" {
+		if ev, err := r.codec.DecodeRedacted(ctx, pe); err == nil {
+			if initEv, ok := ev.(transferseventsv2.TransferInitiated); ok && initEv.RequiresApproval {
+				return r.raw.React(ctx, pe)
+			}
+		}
+	}
+	return r.traced.React(ctx, pe)
 }
 
 func (p *tracedPublisher) Close() error { return p.inner.Close() }
@@ -423,11 +485,13 @@ func startTestEnv(ctx context.Context, _ *tcpostgres.PostgresContainer, adminDSN
 	lCodec, _ := ledgerpersist.NewEventCodec()
 	lDLQ, _ := ledgerpersist.NewDLQ()
 
-	tracedBalProj, err := trace.WrapInlineProjection(rec, "ledger", "ledger.account_balances", &ledgerproj.AccountBalancesProjection{}, trace.WithProjectionName("account_balances"))
+	balProj, _ := ledgerproj.NewAccountBalancesProjection()
+	entryProj, _ := ledgerproj.NewLedgerEntriesProjection()
+	tracedBalProj, err := trace.WrapInlineProjection(rec, "ledger", "ledger.account_balances", balProj, trace.WithProjectionName("account_balances"))
 	if err != nil {
 		return nil, err
 	}
-	tracedEntryProj, err := trace.WrapInlineProjection(rec, "ledger", "ledger.ledger_entries", &ledgerproj.LedgerEntriesProjection{}, trace.WithProjectionName("ledger_entries"))
+	tracedEntryProj, err := trace.WrapInlineProjection(rec, "ledger", "ledger.ledger_entries", entryProj, trace.WithProjectionName("ledger_entries"))
 	if err != nil {
 		return nil, err
 	}
@@ -486,15 +550,17 @@ func startTestEnv(ctx context.Context, _ *tcpostgres.PostgresContainer, adminDSN
 	if err != nil {
 		return nil, err
 	}
-	_ = command.Register[*transferscmdsv1.InitiateTransfer](fixtureTransfersCmdBus, transferscqrs.NewInitiateTransferHandler(fixtureTRT))
+	_ = command.Register[*transferscmdsv1.InitiateTransfer](fixtureTransfersCmdBus, transferscqrs.NewInitiateTransferHandler(fixtureTRT, transfersdomain.DefaultApprovalThresholdMinor))
+	fixBalProj, _ := ledgerproj.NewAccountBalancesProjection()
+	fixEntryProj, _ := ledgerproj.NewLedgerEntriesProjection()
 	fixtureLRT, err := ledgercqrs.NewLedgerRuntime(ledgercqrs.Dependencies{
 		RWDB:                    lRW,
 		RODB:                    lRO,
 		EventStore:              lRawStore,
 		SnapshotStore:           lSnapStore,
 		Codec:                   lCodec,
-		AccountProjections:      []cqrspostgres.Projection{&ledgerproj.AccountBalancesProjection{}},
-		JournalEntryProjections: []cqrspostgres.Projection{&ledgerproj.AccountBalancesProjection{}, &ledgerproj.LedgerEntriesProjection{}},
+		AccountProjections:      []cqrspostgres.Projection{fixBalProj},
+		JournalEntryProjections: []cqrspostgres.Projection{fixBalProj, fixEntryProj},
 		AccountSnapshotEvery:    10,
 		EntrySnapshotEvery:      5,
 	})
@@ -503,25 +569,35 @@ func startTestEnv(ctx context.Context, _ *tcpostgres.PostgresContainer, adminDSN
 	}
 	fixOpenH, _ := ledgercqrs.NewOpenAccountHandler(fixtureLRT)
 	_ = command.Register[*ledgercmdsv1.OpenAccount](fixtureLedgerCmdBus, fixOpenH)
+	_ = command.Register[*ledgercmdsv1.PostJournalEntry](fixtureLedgerCmdBus, ledgercqrs.NewPostJournalEntryHandler(fixtureLRT))
 	queryBus, err := bootstrap.NewQueryBus()
 	if err != nil {
 		return nil, err
 	}
 
 	// Register handlers.
-	_ = command.Register[*transferscmdsv1.InitiateTransfer](tCmdBus, transferscqrs.NewInitiateTransferHandler(tRT))
+	_ = command.Register[*transferscmdsv1.InitiateTransfer](tCmdBus, transferscqrs.NewInitiateTransferHandler(tRT, transfersdomain.DefaultApprovalThresholdMinor))
+	approveH, _ := transferscqrs.NewApproveTransferHandler(tRT)
+	_ = command.Register[*transferscmdsv1.ApproveTransfer](tCmdBus, approveH)
+	rejectH, _ := transferscqrs.NewRejectTransferHandler(tRT)
+	_ = command.Register[*transferscmdsv1.RejectTransfer](tCmdBus, rejectH)
+	reverseH, _ := transferscqrs.NewReverseTransferHandler(tRT)
+	_ = command.Register[*transferscmdsv1.ReverseTransfer](tCmdBus, reverseH)
 	cbH, _ := transferscqrs.NewRecordSettlementCallbackHandler(tRT)
 	_ = command.Register[*transferscmdsv1.RecordSettlementCallback](tCmdBus, cbH)
 	cancelH, _ := transferscqrs.NewCancelTransferHandler(tRT)
 	_ = command.Register[*transferscmdsv1.CancelTransfer](tCmdBus, cancelH)
 	confirmH, _ := transferscqrs.NewConfirmLedgerPostingHandler(tRT)
 	_ = command.Register[transfersdomain.ConfirmLedgerPosting](tCmdBus, confirmH)
+	confirmRevH, _ := transferscqrs.NewConfirmTransferReversalHandler(tRT)
+	_ = command.Register[transfersdomain.ConfirmTransferReversal](tCmdBus, confirmRevH)
 	_ = command.Register[*transferscmdsv1.EraseBankDetails](tCmdBus, transferscqrs.NewEraseBankDetailsHandler(tRT))
 
 	openH, _ := ledgercqrs.NewOpenAccountHandler(lRT)
 	_ = command.Register[*ledgercmdsv1.OpenAccount](lCmdBus, openH)
 	_ = command.Register[*ledgercmdsv1.CloseAccount](lCmdBus, ledgercqrs.NewCloseAccountHandler(lRT))
 	_ = command.Register[*ledgercmdsv1.PostJournalEntry](lCmdBus, ledgercqrs.NewPostJournalEntryHandler(lRT))
+	_ = command.Register[ledgerdomain.PostJournalEntry](lCmdBus, ledgercqrs.NewPostDomainJournalEntryHandler(lRT))
 
 	_ = query.Register[*transfersqueriesv1.GetTransfer, *transfersqueriesv1.TransferSummary](queryBus, transferscqrs.NewGetTransferHandler(tRO))
 	_ = query.Register[*transfersqueriesv1.ListTransfers, *transfersqueriesv1.ListTransfersResponse](queryBus, transferscqrs.NewListTransfersHandler(tRO))
@@ -543,9 +619,11 @@ func startTestEnv(ctx context.Context, _ *tcpostgres.PostgresContainer, adminDSN
 		fixtureLedgerCmdBus:    fixtureLedgerCmdBus,
 		queryBus:               queryBus,
 		tRT:                    tRT,
+		lRT:                    fixtureLRT,
 		transfersCodec:         tCodec,
 		encBundle:              enc,
 		notifiedMsgs:           make(map[string][]byte),
+		reversalNotifiedMsgs:   make(map[string][]byte),
 	}
 
 	env.providerServer = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -581,18 +659,25 @@ func startTestEnv(ctx context.Context, _ *tcpostgres.PostgresContainer, adminDSN
 	}
 	tracedProvider := &tracedProviderClient{rec: rec, inner: rawProvider}
 
-	paySub, _ := transfersreactors.NewPaymentSubmissionReactor(twPool, tCodec, tracedProvider)
+	paySub, _ := transfersreactors.NewPaymentSubmissionReactor(twPool, tRawStore, tCodec, tracedProvider)
 	tracedPaySub, _ := trace.WrapReactor(rec, "transfers", paySub, trace.WithPolicyName("PaymentSubmissionPolicy"))
+	guardedPaySub := &paymentGuardReactor{rec: rec, codec: tCodec, raw: paySub, traced: tracedPaySub}
 	settledRelay, _ := transfersreactors.NewTransferSettledRelay(tCodec, env.pub)
 	tracedSettledRelay, _ := trace.WrapReactor(rec, "transfers", settledRelay, trace.WithReactorAsRelay())
 	notifiedRelay, _ := transfersreactors.NewCustomerNotifiedRelay(twPool, tCodec, env.pub)
 	tracedNotifiedRelay, _ := trace.WrapReactor(rec, "transfers", notifiedRelay, trace.WithReactorAsRelay())
+	reversedRelay, _ := transfersreactors.NewTransferReversedRelay(tCodec, env.pub)
+	tracedReversedRelay, _ := trace.WrapReactor(rec, "transfers", reversedRelay, trace.WithReactorAsRelay())
+	revNotifiedRelay, _ := transfersreactors.NewCustomerReversalNotifiedRelay(twPool, tCodec, env.pub)
+	tracedRevNotifiedRelay, _ := trace.WrapReactor(rec, "transfers", revNotifiedRelay, trace.WithReactorAsRelay())
 
 	tPoison := broker.NewConsumerPoisonHandler(twPool, tDLQ, 3)
 	tReg := consumer.NewRegistry()
-	_ = tReg.AddReactor(tracedPaySub, consumer.OnStreamTypes(transferspersist.StreamTypeTransfer), consumer.OnEventTypes("TransferInitiated"), consumer.WithStartFromHead(), consumer.WithMaxRetries(3), consumer.WithPoisonHandler(tPoison))
-	_ = tReg.AddReactor(tracedSettledRelay, consumer.OnStreamTypes(transferspersist.StreamTypeTransfer), consumer.OnEventTypes("TransferSettled"), consumer.WithStartFromHead(), consumer.WithMaxRetries(3), consumer.WithPoisonHandler(tPoison))
-	_ = tReg.AddReactor(tracedNotifiedRelay, consumer.OnStreamTypes(transferspersist.StreamTypeTransfer), consumer.OnEventTypes("TransferPostingConfirmed"), consumer.WithStartFromHead(), consumer.WithMaxRetries(3), consumer.WithPoisonHandler(tPoison))
+	_ = tReg.AddReactor(guardedPaySub, consumer.OnStreamTypes(transferspersist.StreamTypeTransfer), consumer.OnEventTypes("TransferInitiated", "TransferApproved"), consumer.WithStartFromHead(), consumer.WithMaxRetries(3), consumer.WithPoisonHandler(tPoison))
+	_ = tReg.AddReactor(&tracedOnlyReactor{rec: rec, raw: settledRelay, traced: tracedSettledRelay}, consumer.OnStreamTypes(transferspersist.StreamTypeTransfer), consumer.OnEventTypes("TransferSettled"), consumer.WithStartFromHead(), consumer.WithMaxRetries(3), consumer.WithPoisonHandler(tPoison))
+	_ = tReg.AddReactor(&tracedOnlyReactor{rec: rec, raw: notifiedRelay, traced: tracedNotifiedRelay}, consumer.OnStreamTypes(transferspersist.StreamTypeTransfer), consumer.OnEventTypes("TransferPostingConfirmed"), consumer.WithStartFromHead(), consumer.WithMaxRetries(3), consumer.WithPoisonHandler(tPoison))
+	_ = tReg.AddReactor(&tracedOnlyReactor{rec: rec, raw: reversedRelay, traced: tracedReversedRelay}, consumer.OnStreamTypes(transferspersist.StreamTypeTransfer), consumer.OnEventTypes("TransferReversed"), consumer.WithStartFromHead(), consumer.WithMaxRetries(3), consumer.WithPoisonHandler(tPoison))
+	_ = tReg.AddReactor(&tracedOnlyReactor{rec: rec, raw: revNotifiedRelay, traced: tracedRevNotifiedRelay}, consumer.OnStreamTypes(transferspersist.StreamTypeTransfer), consumer.OnEventTypes("TransferReversalConfirmed"), consumer.WithStartFromHead(), consumer.WithMaxRetries(3), consumer.WithPoisonHandler(tPoison))
 
 	env.transfersDaemon, err = consumer.New(
 		twPool, tRawStore, tReg,
@@ -614,9 +699,12 @@ func startTestEnv(ctx context.Context, _ *tcpostgres.PostgresContainer, adminDSN
 
 	entryRelay, _ := ledgerreactors.NewJournalEntryPostedRelay(env.pub)
 	tracedEntryRelay, _ := trace.WrapReactor(rec, "ledger", entryRelay, trace.WithReactorAsRelay())
+	entryV2Relay, _ := ledgerreactors.NewJournalEntryPostedV2Relay(env.pub)
+	tracedEntryV2Relay, _ := trace.WrapReactor(rec, "ledger", entryV2Relay, trace.WithReactorAsRelay())
 	lPoison := broker.NewConsumerPoisonHandler(lwPool, lDLQ, 3)
 	lReg := consumer.NewRegistry()
-	_ = lReg.AddReactor(tracedEntryRelay, consumer.OnStreamTypes(ledgerpersist.StreamTypeJournalEntry), consumer.OnEventTypes("JournalEntryPosted"), consumer.WithStartFromHead(), consumer.WithMaxRetries(3), consumer.WithPoisonHandler(lPoison))
+	_ = lReg.AddReactor(&tracedOnlyReactor{rec: rec, raw: entryRelay, traced: tracedEntryRelay}, consumer.OnStreamTypes(ledgerpersist.StreamTypeJournalEntry), consumer.OnEventTypes("JournalEntryPosted"), consumer.WithStartFromHead(), consumer.WithMaxRetries(3), consumer.WithPoisonHandler(lPoison))
+	_ = lReg.AddReactor(&tracedOnlyReactor{rec: rec, raw: entryV2Relay, traced: tracedEntryV2Relay}, consumer.OnStreamTypes(ledgerpersist.StreamTypeJournalEntry), consumer.OnEventTypes("JournalEntryPosted"), consumer.WithStartFromHead(), consumer.WithMaxRetries(3), consumer.WithPoisonHandler(lPoison))
 
 	env.ledgerDaemon, err = consumer.New(
 		lwPool, lRawStore, lReg,
@@ -653,10 +741,24 @@ func startTestEnv(ctx context.Context, _ *tcpostgres.PostgresContainer, adminDSN
 		Unmarshaler: marshaler,
 		JetStream:   wmnats.JetStreamConfig{Disabled: false, AutoProvision: false, DurablePrefix: "it_transfers_confirm", SubscribeOptions: []nats.SubOpt{nats.BindStream(broker.StreamName)}},
 	}, wmLogger)
-	env.subs = []message.Subscriber{lSub, tSub}
+	lRevSub, _ := wmnats.NewSubscriber(wmnats.SubscriberConfig{
+		URL: natsURL, QueueGroupPrefix: "it_ledger_rev_posting", SubscribersCount: 1,
+		CloseTimeout: 3 * time.Second, AckWaitTimeout: 10 * time.Second, SubscribeTimeout: 5 * time.Second,
+		Unmarshaler: marshaler,
+		JetStream:   wmnats.JetStreamConfig{Disabled: false, AutoProvision: false, DurablePrefix: "it_ledger_rev_posting", SubscribeOptions: []nats.SubOpt{nats.BindStream(broker.StreamName)}},
+	}, wmLogger)
+	tRevSub, _ := wmnats.NewSubscriber(wmnats.SubscriberConfig{
+		URL: natsURL, QueueGroupPrefix: "it_transfers_rev_confirm", SubscribersCount: 1,
+		CloseTimeout: 3 * time.Second, AckWaitTimeout: 10 * time.Second, SubscribeTimeout: 5 * time.Second,
+		Unmarshaler: marshaler,
+		JetStream:   wmnats.JetStreamConfig{Disabled: false, AutoProvision: false, DurablePrefix: "it_transfers_rev_confirm", SubscribeOptions: []nats.SubOpt{nats.BindStream(broker.StreamName)}},
+	}, wmLogger)
+	env.subs = []message.Subscriber{lSub, tSub, lRevSub, tRevSub}
 
 	lACL, _ := ledgersubs.NewTransferSettledSubscriber(lCmdBus)
 	tACL, _ := transferssubs.NewJournalEntryPostedSubscriber(tCmdBus)
+	lRevACL, _ := ledgersubs.NewTransferReversedSubscriber(lCmdBus)
+	tRevACL, _ := transferssubs.NewJournalEntryPostedV2Subscriber(tCmdBus)
 
 	retryMW := broker.NewRetryMiddleware(3)
 	lh := router.AddConsumerHandler("it_ledger_posting", transferspublic.TopicTransferSettled, lSub, func(msg *message.Message) error { //nolint:contextcheck // Watermill passes context on msg.
@@ -695,6 +797,40 @@ func startTestEnv(ctx context.Context, _ *tcpostgres.PostgresContainer, adminDSN
 		})
 	})
 	th.AddMiddleware(broker.NewWatermillDLQMiddleware(twPool, tDLQ, "it_transfers_confirm", ledgerpublic.TopicJournalEntryPosted, 3), retryMW.Middleware, middleware.Recoverer) //nolint:contextcheck // Watermill middleware extracts context from msg.
+
+	lrh := router.AddConsumerHandler("it_ledger_rev_posting", transferspublic.TopicTransferReversed, lRevSub, func(msg *message.Message) error { //nolint:contextcheck // Watermill passes context on msg.
+		return trace.RunInboundContract(msg.Context(), rec, "ledger", transferspublic.TopicTransferReversed, "TransferReversed Inbound ACL", msg.Metadata, func(inCtx context.Context) error {
+			inSt, ok := choreo.TraceStateFromContext(inCtx)
+			if !ok {
+				return errors.New("missing inbound ACL trace state")
+			}
+			polMeta := map[string]string{messaging.MetaTraceID: inSt.TraceID, messaging.MetaEventID: inSt.CurrentStepID}
+			return trace.RunPolicy(inCtx, rec, "ledger", "ReversalPostingPolicy", polMeta, func(polCtx context.Context) error {
+				msg.SetContext(polCtx)
+				return lRevACL.Handle(msg)
+			})
+		})
+	})
+	lrh.AddMiddleware(broker.NewWatermillDLQMiddleware(lwPool, lDLQ, "it_ledger_rev_posting", transferspublic.TopicTransferReversed, 3), retryMW.Middleware, middleware.Recoverer) //nolint:contextcheck // Watermill middleware extracts context from msg.
+
+	trh := router.AddConsumerHandler("it_transfers_rev_confirm", ledgerpublic.TopicJournalEntryPostedV2, tRevSub, func(msg *message.Message) error { //nolint:contextcheck // Watermill passes context on msg.
+		var peek ledgerpbeventsv2.JournalEntryPosted
+		if proto.Unmarshal(msg.Payload, &peek) != nil || peek.GetEntryType() != "reversal" || peek.GetSourceTransferId() == "" {
+			return tRevACL.Handle(msg)
+		}
+		return trace.RunInboundContract(msg.Context(), rec, "transfers", ledgerpublic.TopicJournalEntryPostedV2, "ReversalPosted Inbound ACL", msg.Metadata, func(inCtx context.Context) error {
+			inSt, ok := choreo.TraceStateFromContext(inCtx)
+			if !ok {
+				return errors.New("missing inbound ACL trace state")
+			}
+			polMeta := map[string]string{messaging.MetaTraceID: inSt.TraceID, messaging.MetaEventID: inSt.CurrentStepID}
+			return trace.RunPolicy(inCtx, rec, "transfers", "ReversalConfirmationPolicy", polMeta, func(polCtx context.Context) error {
+				msg.SetContext(polCtx)
+				return tRevACL.Handle(msg)
+			})
+		})
+	})
+	trh.AddMiddleware(broker.NewWatermillDLQMiddleware(twPool, tDLQ, "it_transfers_rev_confirm", ledgerpublic.TopicJournalEntryPostedV2, 3), retryMW.Middleware, middleware.Recoverer) //nolint:contextcheck // Watermill middleware extracts context from msg.
 	env.router = router
 
 	// Observe customer_notified.v1 on JetStream.
@@ -708,6 +844,11 @@ func startTestEnv(ctx context.Context, _ *tcpostgres.PostgresContainer, adminDSN
 		env.notifiedMu.Lock()
 		env.notifiedMsgs[m.Header.Get(messaging.MetaEventID)] = append([]byte(nil), m.Data...)
 		env.notifiedMu.Unlock()
+	}, nats.BindStream(broker.StreamName))
+	_, _ = js.Subscribe(transferspublic.TopicCustomerReversalNotified, func(m *nats.Msg) {
+		env.reversalNotifiedMu.Lock()
+		env.reversalNotifiedMsgs[m.Header.Get(messaging.MetaEventID)] = append([]byte(nil), m.Data...)
+		env.reversalNotifiedMu.Unlock()
 	}, nats.BindStream(broker.StreamName))
 
 	runCtx, cancel := context.WithCancel(ctx)

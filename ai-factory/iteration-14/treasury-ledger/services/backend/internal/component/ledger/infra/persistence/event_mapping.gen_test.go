@@ -10,6 +10,7 @@ import (
 	"eventsalsa.dev/store"
 
 	v1 "github.com/example/treasury-ledger/services/backend/internal/component/ledger/domain/events/v1"
+	v2 "github.com/example/treasury-ledger/services/backend/internal/component/ledger/domain/events/v2"
 )
 
 // TestEventTypeOf tests the EventTypeOf function.
@@ -53,6 +54,18 @@ func TestEventTypeOf(t *testing.T) {
 		{
 			name:      "JournalEntryPostedV1Pointer",
 			event:     &v1.JournalEntryPosted{},
+			wantType:  "JournalEntryPosted",
+			wantError: false,
+		},
+		{
+			name:      "JournalEntryPostedV2",
+			event:     v2.JournalEntryPosted{},
+			wantType:  "JournalEntryPosted",
+			wantError: false,
+		},
+		{
+			name:      "JournalEntryPostedV2Pointer",
+			event:     &v2.JournalEntryPosted{},
 			wantType:  "JournalEntryPosted",
 			wantError: false,
 		},
@@ -304,6 +317,45 @@ func TestTypeHelpers(t *testing.T) {
 
 	// Verify type
 	_ = restored // Type assertion happens in function call
+}
+
+// TestDecoderUpcasts verifies NewDecoder validation, legacy fail-closed checks, and upcast chaining.
+func TestDecoderUpcasts(t *testing.T) {
+	if _, err := NewDecoder(Upcasters{}); err == nil {
+		t.Fatal("NewDecoder expected error when upcast callbacks are nil")
+	}
+
+	upcasters := Upcasters{
+		JournalEntryPostedV1ToV2: func(_ v1.JournalEntryPosted) (v2.JournalEntryPosted, error) { return v2.JournalEntryPosted{}, nil },
+	}
+
+	dec, err := NewDecoder(upcasters)
+	if err != nil {
+		t.Fatalf("NewDecoder() failed: %v", err)
+	}
+	t.Run("JournalEntryPostedV1", func(t *testing.T) {
+		pe := store.PersistedEvent{
+			CreatedAt:      time.Now(),
+			StreamType:     "TestStream",
+			EventType:      "JournalEntryPosted",
+			StreamID:       uuid.New().String(),
+			Payload:        []byte("{}"),
+			Metadata:       []byte("{}"),
+			GlobalPosition: 1,
+			StreamVersion:  1,
+			EventVersion:   1,
+			EventID:        uuid.New(),
+		}
+		if _, err := FromESEvent(pe); err == nil {
+			t.Error("FromESEvent expected fail-closed error for upcasted event")
+		}
+		if _, err := FromJournalEntryPostedV1(pe); err == nil {
+			t.Error("FromJournalEntryPostedV1 expected fail-closed error for upcasted event")
+		}
+		if _, err := DecodeWith[v2.JournalEntryPosted](dec, pe); err != nil {
+			t.Fatalf("DecodeWith() failed: %v", err)
+		}
+	})
 }
 
 // TestErrorCases tests error handling.

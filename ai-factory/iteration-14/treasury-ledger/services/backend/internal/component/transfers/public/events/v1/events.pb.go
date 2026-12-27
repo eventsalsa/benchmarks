@@ -202,6 +202,210 @@ func (x *CustomerNotified) GetConfirmedAt() *timestamppb.Timestamp {
 	return nil
 }
 
+// TransferReversed is published on transfers.integration.transfer_reversed.v1.
+// Carries zero sensitive bank account or routing numbers.
+type TransferReversed struct {
+	state                  protoimpl.MessageState `protogen:"open.v1"`
+	TransferId             string                 `protobuf:"bytes,1,opt,name=transfer_id,json=transferId,proto3" json:"transfer_id,omitempty"`
+	OriginalJournalEntryId string                 `protobuf:"bytes,2,opt,name=original_journal_entry_id,json=originalJournalEntryId,proto3" json:"original_journal_entry_id,omitempty"`
+	SourceAccountId        string                 `protobuf:"bytes,3,opt,name=source_account_id,json=sourceAccountId,proto3" json:"source_account_id,omitempty"`
+	DestinationAccountId   string                 `protobuf:"bytes,4,opt,name=destination_account_id,json=destinationAccountId,proto3" json:"destination_account_id,omitempty"`
+	AmountMinor            int64                  `protobuf:"varint,5,opt,name=amount_minor,json=amountMinor,proto3" json:"amount_minor,omitempty"`
+	Currency               string                 `protobuf:"bytes,6,opt,name=currency,proto3" json:"currency,omitempty"`
+	ReversedBy             string                 `protobuf:"bytes,7,opt,name=reversed_by,json=reversedBy,proto3" json:"reversed_by,omitempty"`
+	Reason                 string                 `protobuf:"bytes,8,opt,name=reason,proto3" json:"reason,omitempty"`
+	ReversedAt             *timestamppb.Timestamp `protobuf:"bytes,9,opt,name=reversed_at,json=reversedAt,proto3" json:"reversed_at,omitempty"`
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
+}
+
+func (x *TransferReversed) Reset() {
+	*x = TransferReversed{}
+	mi := &file_transfers_events_v1_events_proto_msgTypes[2]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *TransferReversed) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*TransferReversed) ProtoMessage() {}
+
+func (x *TransferReversed) ProtoReflect() protoreflect.Message {
+	mi := &file_transfers_events_v1_events_proto_msgTypes[2]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use TransferReversed.ProtoReflect.Descriptor instead.
+func (*TransferReversed) Descriptor() ([]byte, []int) {
+	return file_transfers_events_v1_events_proto_rawDescGZIP(), []int{2}
+}
+
+func (x *TransferReversed) GetTransferId() string {
+	if x != nil {
+		return x.TransferId
+	}
+	return ""
+}
+
+func (x *TransferReversed) GetOriginalJournalEntryId() string {
+	if x != nil {
+		return x.OriginalJournalEntryId
+	}
+	return ""
+}
+
+func (x *TransferReversed) GetSourceAccountId() string {
+	if x != nil {
+		return x.SourceAccountId
+	}
+	return ""
+}
+
+func (x *TransferReversed) GetDestinationAccountId() string {
+	if x != nil {
+		return x.DestinationAccountId
+	}
+	return ""
+}
+
+func (x *TransferReversed) GetAmountMinor() int64 {
+	if x != nil {
+		return x.AmountMinor
+	}
+	return 0
+}
+
+func (x *TransferReversed) GetCurrency() string {
+	if x != nil {
+		return x.Currency
+	}
+	return ""
+}
+
+func (x *TransferReversed) GetReversedBy() string {
+	if x != nil {
+		return x.ReversedBy
+	}
+	return ""
+}
+
+func (x *TransferReversed) GetReason() string {
+	if x != nil {
+		return x.Reason
+	}
+	return ""
+}
+
+func (x *TransferReversed) GetReversedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.ReversedAt
+	}
+	return nil
+}
+
+// CustomerReversalNotified is published on transfers.integration.customer_reversal_notified.v1.
+// Carries only non-sensitive notification fields strictly after the reversing ledger entry commits.
+type CustomerReversalNotified struct {
+	state                   protoimpl.MessageState `protogen:"open.v1"`
+	TransferId              string                 `protobuf:"bytes,1,opt,name=transfer_id,json=transferId,proto3" json:"transfer_id,omitempty"`
+	ReversalJournalEntryId  string                 `protobuf:"bytes,2,opt,name=reversal_journal_entry_id,json=reversalJournalEntryId,proto3" json:"reversal_journal_entry_id,omitempty"`
+	OriginalJournalEntryId  string                 `protobuf:"bytes,3,opt,name=original_journal_entry_id,json=originalJournalEntryId,proto3" json:"original_journal_entry_id,omitempty"`
+	AmountMinor             int64                  `protobuf:"varint,4,opt,name=amount_minor,json=amountMinor,proto3" json:"amount_minor,omitempty"`
+	Currency                string                 `protobuf:"bytes,5,opt,name=currency,proto3" json:"currency,omitempty"`
+	DestinationAccountLast4 string                 `protobuf:"bytes,6,opt,name=destination_account_last4,json=destinationAccountLast4,proto3" json:"destination_account_last4,omitempty"`
+	ConfirmedAt             *timestamppb.Timestamp `protobuf:"bytes,7,opt,name=confirmed_at,json=confirmedAt,proto3" json:"confirmed_at,omitempty"`
+	unknownFields           protoimpl.UnknownFields
+	sizeCache               protoimpl.SizeCache
+}
+
+func (x *CustomerReversalNotified) Reset() {
+	*x = CustomerReversalNotified{}
+	mi := &file_transfers_events_v1_events_proto_msgTypes[3]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CustomerReversalNotified) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CustomerReversalNotified) ProtoMessage() {}
+
+func (x *CustomerReversalNotified) ProtoReflect() protoreflect.Message {
+	mi := &file_transfers_events_v1_events_proto_msgTypes[3]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CustomerReversalNotified.ProtoReflect.Descriptor instead.
+func (*CustomerReversalNotified) Descriptor() ([]byte, []int) {
+	return file_transfers_events_v1_events_proto_rawDescGZIP(), []int{3}
+}
+
+func (x *CustomerReversalNotified) GetTransferId() string {
+	if x != nil {
+		return x.TransferId
+	}
+	return ""
+}
+
+func (x *CustomerReversalNotified) GetReversalJournalEntryId() string {
+	if x != nil {
+		return x.ReversalJournalEntryId
+	}
+	return ""
+}
+
+func (x *CustomerReversalNotified) GetOriginalJournalEntryId() string {
+	if x != nil {
+		return x.OriginalJournalEntryId
+	}
+	return ""
+}
+
+func (x *CustomerReversalNotified) GetAmountMinor() int64 {
+	if x != nil {
+		return x.AmountMinor
+	}
+	return 0
+}
+
+func (x *CustomerReversalNotified) GetCurrency() string {
+	if x != nil {
+		return x.Currency
+	}
+	return ""
+}
+
+func (x *CustomerReversalNotified) GetDestinationAccountLast4() string {
+	if x != nil {
+		return x.DestinationAccountLast4
+	}
+	return ""
+}
+
+func (x *CustomerReversalNotified) GetConfirmedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.ConfirmedAt
+	}
+	return nil
+}
+
 var File_transfers_events_v1_events_proto protoreflect.FileDescriptor
 
 const file_transfers_events_v1_events_proto_rawDesc = "" +
@@ -224,7 +428,29 @@ const file_transfers_events_v1_events_proto_rawDesc = "" +
 	"\famount_minor\x18\x03 \x01(\x03R\vamountMinor\x12\x1a\n" +
 	"\bcurrency\x18\x04 \x01(\tR\bcurrency\x12:\n" +
 	"\x19destination_account_last4\x18\x05 \x01(\tR\x17destinationAccountLast4\x12=\n" +
-	"\fconfirmed_at\x18\x06 \x01(\v2\x1a.google.protobuf.TimestampR\vconfirmedAtBlZjgithub.com/example/treasury-ledger/services/backend/internal/component/transfers/public/events/v1;eventsv1b\x06proto3"
+	"\fconfirmed_at\x18\x06 \x01(\v2\x1a.google.protobuf.TimestampR\vconfirmedAt\"\x85\x03\n" +
+	"\x10TransferReversed\x12\x1f\n" +
+	"\vtransfer_id\x18\x01 \x01(\tR\n" +
+	"transferId\x129\n" +
+	"\x19original_journal_entry_id\x18\x02 \x01(\tR\x16originalJournalEntryId\x12*\n" +
+	"\x11source_account_id\x18\x03 \x01(\tR\x0fsourceAccountId\x124\n" +
+	"\x16destination_account_id\x18\x04 \x01(\tR\x14destinationAccountId\x12!\n" +
+	"\famount_minor\x18\x05 \x01(\x03R\vamountMinor\x12\x1a\n" +
+	"\bcurrency\x18\x06 \x01(\tR\bcurrency\x12\x1f\n" +
+	"\vreversed_by\x18\a \x01(\tR\n" +
+	"reversedBy\x12\x16\n" +
+	"\x06reason\x18\b \x01(\tR\x06reason\x12;\n" +
+	"\vreversed_at\x18\t \x01(\v2\x1a.google.protobuf.TimestampR\n" +
+	"reversedAt\"\xeb\x02\n" +
+	"\x18CustomerReversalNotified\x12\x1f\n" +
+	"\vtransfer_id\x18\x01 \x01(\tR\n" +
+	"transferId\x129\n" +
+	"\x19reversal_journal_entry_id\x18\x02 \x01(\tR\x16reversalJournalEntryId\x129\n" +
+	"\x19original_journal_entry_id\x18\x03 \x01(\tR\x16originalJournalEntryId\x12!\n" +
+	"\famount_minor\x18\x04 \x01(\x03R\vamountMinor\x12\x1a\n" +
+	"\bcurrency\x18\x05 \x01(\tR\bcurrency\x12:\n" +
+	"\x19destination_account_last4\x18\x06 \x01(\tR\x17destinationAccountLast4\x12=\n" +
+	"\fconfirmed_at\x18\a \x01(\v2\x1a.google.protobuf.TimestampR\vconfirmedAtBlZjgithub.com/example/treasury-ledger/services/backend/internal/component/transfers/public/events/v1;eventsv1b\x06proto3"
 
 var (
 	file_transfers_events_v1_events_proto_rawDescOnce sync.Once
@@ -238,20 +464,24 @@ func file_transfers_events_v1_events_proto_rawDescGZIP() []byte {
 	return file_transfers_events_v1_events_proto_rawDescData
 }
 
-var file_transfers_events_v1_events_proto_msgTypes = make([]protoimpl.MessageInfo, 2)
+var file_transfers_events_v1_events_proto_msgTypes = make([]protoimpl.MessageInfo, 4)
 var file_transfers_events_v1_events_proto_goTypes = []any{
-	(*TransferSettled)(nil),       // 0: transfers.events.v1.TransferSettled
-	(*CustomerNotified)(nil),      // 1: transfers.events.v1.CustomerNotified
-	(*timestamppb.Timestamp)(nil), // 2: google.protobuf.Timestamp
+	(*TransferSettled)(nil),          // 0: transfers.events.v1.TransferSettled
+	(*CustomerNotified)(nil),         // 1: transfers.events.v1.CustomerNotified
+	(*TransferReversed)(nil),         // 2: transfers.events.v1.TransferReversed
+	(*CustomerReversalNotified)(nil), // 3: transfers.events.v1.CustomerReversalNotified
+	(*timestamppb.Timestamp)(nil),    // 4: google.protobuf.Timestamp
 }
 var file_transfers_events_v1_events_proto_depIdxs = []int32{
-	2, // 0: transfers.events.v1.TransferSettled.settled_at:type_name -> google.protobuf.Timestamp
-	2, // 1: transfers.events.v1.CustomerNotified.confirmed_at:type_name -> google.protobuf.Timestamp
-	2, // [2:2] is the sub-list for method output_type
-	2, // [2:2] is the sub-list for method input_type
-	2, // [2:2] is the sub-list for extension type_name
-	2, // [2:2] is the sub-list for extension extendee
-	0, // [0:2] is the sub-list for field type_name
+	4, // 0: transfers.events.v1.TransferSettled.settled_at:type_name -> google.protobuf.Timestamp
+	4, // 1: transfers.events.v1.CustomerNotified.confirmed_at:type_name -> google.protobuf.Timestamp
+	4, // 2: transfers.events.v1.TransferReversed.reversed_at:type_name -> google.protobuf.Timestamp
+	4, // 3: transfers.events.v1.CustomerReversalNotified.confirmed_at:type_name -> google.protobuf.Timestamp
+	4, // [4:4] is the sub-list for method output_type
+	4, // [4:4] is the sub-list for method input_type
+	4, // [4:4] is the sub-list for extension type_name
+	4, // [4:4] is the sub-list for extension extendee
+	0, // [0:4] is the sub-list for field type_name
 }
 
 func init() { file_transfers_events_v1_events_proto_init() }
@@ -265,7 +495,7 @@ func file_transfers_events_v1_events_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_transfers_events_v1_events_proto_rawDesc), len(file_transfers_events_v1_events_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   2,
+			NumMessages:   4,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

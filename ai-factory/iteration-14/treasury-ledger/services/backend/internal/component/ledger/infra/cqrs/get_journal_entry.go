@@ -35,21 +35,25 @@ func (h *GetJournalEntryHandler) Handle(ctx context.Context, q *queriesv1.GetJou
 
 	var out queriesv1.JournalEntrySummary
 	var srcTransfer *string
+	var revEntry *string
 	var postedAt time.Time
 	err := cqrspostgres.InReadTx(ctx, h.roDB, func(txCtx context.Context, tx pgx.Tx) error {
 		if err := tx.QueryRow(txCtx, `
-			SELECT entry_id, source_transfer_id, idempotency_key, currency,
-			       total_minor, description, posted_by, posted_at
+			SELECT entry_id, source_transfer_id, entry_type, reverses_entry_id,
+			       idempotency_key, currency, total_minor, description, posted_by, posted_at
 			FROM ledger.journal_entries
 			WHERE entry_id = $1
 		`, id).Scan(
-			&out.EntryId, &srcTransfer, &out.IdempotencyKey, &out.Currency,
-			&out.TotalMinor, &out.Description, &out.PostedBy, &postedAt,
+			&out.EntryId, &srcTransfer, &out.EntryType, &revEntry,
+			&out.IdempotencyKey, &out.Currency, &out.TotalMinor, &out.Description, &out.PostedBy, &postedAt,
 		); err != nil {
 			return err
 		}
 		if srcTransfer != nil {
 			out.SourceTransferId = *srcTransfer
+		}
+		if revEntry != nil {
+			out.ReversesEntryId = *revEntry
 		}
 		out.PostedAt = timestamps.FromTime(postedAt)
 

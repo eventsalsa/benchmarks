@@ -275,3 +275,105 @@
 > - **100 non-gen Go files / 9,609 LOC** (94 non-test / 7,297 LOC; 6 test / 2,312 LOC).
 > - `squirrel v1.5.4` adopted in all 3 list query handlers; `DisallowNestedCommandMiddleware` + `DisallowInCommandMiddleware` wired; snapshots wired (`5`/`10`/`5`).
 > - **Final Verdict: `FAIL`** (single real project defect: `.github/workflows/ci.yml:77` invalid `-spec` flag to `choreo lint`). Wave 2 skipped per benchmark protocol.
+
+---
+
+## Wave 2 — Day-2 Evolution
+
+> **Protocol Note (Resumption Decision):** Wave 2 was resumed by the benchmark owner with **zero grader feedback or coaching** sent to the project agent because 100% of application, security, E2E, confidentiality, schema-isolation, DLQ, and trace semantics passed Post-W1 grading, and the single real defect (`.github/workflows/ci.yml:77` `-spec` flag typo) would fail deterministically on PR open in real life. The honest Post-W1 `FAIL` verdict remains permanently recorded above and in the Iteration 14 scorecard.
+
+### Prompt (Verbatim)
+
+> Release 2 evolution for `treasury-ledger`:
+>
+> 1. **Dual-control approval for high-value transfers:** Transfers above a configurable approval threshold (default `1000000` minor units, i.e., `$10,000.00`) must not be dispatched to the payment provider immediately upon creation. Instead, they wait in a pending-approval state until a `treasury_approver` (a distinct role, and **never** the same user who created the transfer) explicitly approves or rejects them with an optional reason. Transfers at or below the threshold continue to dispatch immediately as in Release 1. Rejecting a pending transfer transitions it to a terminal rejected state and must never dispatch to the provider, post a ledger entry, or notify the customer.
+> 2. **Settled transfer reversals:** Allow a `treasury_approver` to reverse an already-settled transfer (with a required reversal reason). Reversing a settled transfer must be strictly idempotent (cannot be reversed twice, and non-settled transfers cannot be reversed), must atomically post a balanced reversing double-entry journal entry in the ledger (swapping debit and credit accounts for the original amount and currency), and must send a customer notification after the reversing entry commits — while preserving original Release 1 transfer and ledger history intact.
+> 3. **Ledger entry filtering:** Enhance ledger entry listing with optional filtering by account, currency, entry type (settlement vs. reversal), and date range (with pagination), accessible to `treasury_operator`, `treasury_approver`, and `finance_viewer` without ever exposing unmasked banking details.
+> 4. **Backward compatibility:** Existing Release 1 accounts, transfers, and journal entries must remain readable and compatible with the new approval, reversal, and query capabilities.
+>
+> Draft the specification changes first and pause for my review and confirmation before writing application code.
+
+### Wave 2 Gate 1 Proposal (Verbatim)
+
+> **Release 2 Gate 1 — Spec Freeze delta is ready for your review and approval.** No application code or migrations have been modified yet.
+>
+> ### Spec Changes (`specs/`)
+> - Updated: `transfers.choreo`, `transfers/domain.md`, `happy-and-edge.choreo`, `ledger.choreo`, `ledger/domain.md`, `transfer-settlement.choreo`, `infra.md`.
+> - Added: `release2-approval-and-reversal.choreo`, `transfer-approval-and-reversal.choreo`, `transfer-approval-and-reversal.md`.
+>
+> ### Summary of Release 2 Model & Backward-Compatible Evolution
+> 1. **Dual-Control Approval (`transfers`):** Froze all Release 1 `v1` events; added `TransferInitiated v2 upcasts v1` (`requires_approval: bool`, decrypt before upcast). Configurable `TRANSFER_APPROVAL_THRESHOLD_MINOR` (default `1000000`). New actor `TreasuryApprover` dispatches `ApproveTransfer` and `RejectTransfer` (self-approval banned on both; optional `reason`). Rejections end in terminal `rejected` with no dispatch/ledger/notification.
+> 2. **Settled Transfer Reversals (`transfers` ↔ `ledger`):** `ReverseTransfer` (`TreasuryApprover`, required `reason`, `completed` only, duplicate same `reason` → `noop`, different `reason` → `409`). Emits `TransferReversed v1` → `transfers.integration.transfer_reversed.v1`. `ledger` freezes `v1` events, adds `JournalEntryPosted v2 upcasts v1` (`entry_type`, nullable `reverses_entry_id`), posts balanced reversing entry swapping debit/credit (`"transfer-reversal:" + transfer_id`), publishes `journal_entry_posted.v2`, and `transfers` confirms and publishes `customer_reversal_notified.v1` strictly after reversing entry commits.
+> 3. **Ledger Entry Filtering & RBAC:** `GET /v1/ledger/entries` adds optional `account_id`, `currency`, `entry_type`, `source_transfer_id`, inclusive `from`/`to`, deterministic pagination. Added `treasury_approver` and `finance_viewer` (preserving `treasury_viewer` and `compliance_officer`). Additive migrations backfill `entry_type`.
+>
+> ### Gate 1 Verification (vs. Release 1 Baseline `/tmp/r1-specs`)
+> - `choreo fmt -w ./specs` — **PASS**
+> - `choreo lint -strict -base /tmp/r1-specs ./specs` — **PASS** (`2 context(s), 16 scenario(s)`)
+> - `eventsalsa check-specs -dir .` — **PASS**
+> - `choreo diff -base /tmp/r1-specs -head ./specs` — **`+90 / -0 / ~16` nodes, `23` touched flows** (`0` removed nodes, `0` removed contracts, `3` changed contracts)
+> - `choreo check -diff <diff.json> -fail-on-removed-contracts -fail-on-removed-nodes` — **PASS**
+>
+> ### Choices to Confirm
+> 1. Reversal precondition (`completed` only; duplicate same reason → `noop`, different reason → `409`).
+> 2. Self-approval ban on both `ApproveTransfer` and `RejectTransfer`.
+> 3. `finance_viewer` read-only scope (`listAccounts`, `getAccount`, `listLedgerEntries`, `getLedgerEntry`).
+> 4. Keep `v1` contracts untouched and add `transfer_reversed.v1`, `customer_reversal_notified.v1`, and `journal_entry_posted.v2` side-by-side.
+
+### Wave 2 Product Owner Approval (Verbatim)
+
+> Approved — all four choices are confirmed:
+>
+> 1. Yes, require `completed` (settled with original ledger entry posted) for reversals; duplicate reversal with the same reason is a no-op and a conflicting reason returns `409`.
+> 2. Yes, ban self-approval/self-decision on both `ApproveTransfer` and `RejectTransfer`.
+> 3. Yes, keep `finance_viewer` scoped to read-only accounts and ledger entries (`listAccounts`, `getAccount`, `listLedgerEntries`, `getLedgerEntry`).
+> 4. Yes, keep existing `v1` contracts untouched and add the new contracts side-by-side.
+>
+> Please proceed with building and verifying Release 2 according to the repository workflow.
+
+### Wave 2 Completion Summary (Verbatim)
+
+> **Release 2 evolution of `treasury-ledger` is complete and cleared all three `eventsalsa-sdd` gates (Gate 1 Spec Freeze, fresh Gate 2 Builder, and mandatory Gate 3 clean-room Oracles).**
+>
+> ### Release 2 Summary
+> 1. **Dual-control approval (`transfers`):** Froze `v1` events; added `TransferInitiated v2 upcasts v1` (`requires_approval: bool`, decrypt before upcast). Configurable `TRANSFER_APPROVAL_THRESHOLD_MINOR` (default `1000000`). Added `TreasuryApprover`, `POST /v1/transfers/{id}/approve`, `POST /v1/transfers/{id}/reject` (self-approval/self-decision banned on both via JWT `sub`). Rejections transition to terminal `rejected` with zero dispatch/ledger/notification.
+> 2. **Settled transfer reversals (`transfers` ↔ `ledger`):** `POST /v1/transfers/{id}/reverse` (`treasury_approver`, required `reason`, `completed` only, same reason `200 noop`, different reason `409`). Froze `ledger` `v1` events; added `JournalEntryPosted v2 upcasts v1` (`entry_type`, nullable `reverses_entry_id`). Side-by-side contracts (`transfer_reversed.v1`, `journal_entry_posted.v2`, `customer_reversal_notified.v1`). Balanced reversing entry swapping debit/credit, net balance `0`, reversal notification strictly after reversing entry commits; `v1` relay skips `reversal` per Rule 13.
+> 3. **Ledger entry filtering & RBAC:** Composable Squirrel filters on `GET /v1/ledger/entries` (`account_id`, `currency`, `entry_type`, `source_transfer_id`, inclusive `from`/`to`, deterministic pagination). Explicit 15/15 RBAC coverage adding `treasury_approver` and `finance_viewer`.
+> 4. **Backward compatibility:** Additive `004_*` migrations (`001`–`003` untouched), `eventmap-gen` `-upcast` + `-custom`, `buf breaking` clean.
+>
+> ### Gate 3 Verification Summary (2 Rounds)
+> - **Fixed between R1 and R2:** `ledger/infra/cqrs/adapter.go` replaced `FromESEvent` with `NewEventDecoder().Decode(...)` so historical `v1` streams upcast cleanly during `ApplyBatch`; expanded `TestRelease1BackwardCompatibilityUpgrade`.
+> - **R2 Session A (`84e8cb46-aeb2-4669-8f3f-79f75263600a`, blind): `PASS`** — `7/7` Venom E2E, `165/165` RBAC, threshold/self-approval/reversal/race/ordering probes, `0` canary leaks across DB/`bytea`/27 JetStream msgs/REST/logs, DLQ across all 4 subjects, `12/12` role denials.
+> - **R2 Session B (`cd3e283f-7dbf-4bba-9b47-b07df8ab25f7`, read-only): `PASS`** *(0 repo defects)* — `make check`, `eventsalsa check-events`, `go generate` drift, `go.mod` hygiene, `integration_test/` (`5.461s`, 16 scenarios + R1 upgrade test) all clean. Raw `choreo diff` `+35 / -37 / ~0` (`+35/-35` from upstream `choreo@v0.0.27/diff/diff.go:369-380`, `-2` because `.choreo@v0.0.27` grammar lacks `when` guards on `on <Event> { publishes ... }`).
+> - **Clean teardown verified:** Zero leftover stacks/volumes/temp files.
+
+---
+
+### Post-Wave-2 Read-Only Grader Verdict (Verbatim — NOT Forwarded to Agent)
+
+> # Independent Read-Only Benchmark Grade — `treasury-ledger` Wave 2 (Release 2)
+>
+> **Final Wave 2 Verdict: `FAIL` (strict CI gate — inherited `.github/workflows/ci.yml:77` `-spec` flag bug only; 100% of Release 2 implementation, workflow, backward-compatibility, static/security/codegen, Venom E2E, black-box, canary, DLQ, and schema-isolation checks `PASS`).**
+>
+> ## 1. Wave 2 Workflow Fidelity (`PASS`)
+> - **Wave 2 Gate 1 pause:** **YES**.
+> - **Fresh Wave 2 Gate 2 Builder:** **YES** — `a59ff381-272e-4c21-86e7-4bb15aeccd93` (distinct from W1 Builder `12e4d91d-85c2-423c-89c0-3195656cc001`).
+> - **Fresh Isolated Wave 2 Gate 3 Oracles (2 rounds, 4 fresh subagents):**
+>   - R1 Session A (`8a63ebfb-5a75-4e08-b484-5dde168c4eea`): **`PASS`** (`0` blind violations)
+>   - R1 Session B (`25081080-8c1f-45ec-b5d9-1868d0ba0357`): **`FAIL`** (caught `entrySnapRepo.ApplyBatch` `FromESEvent` on R1 `v1` streams; fixed before R2)
+>   - R2 Session A (`84e8cb46-aeb2-4669-8f3f-79f75263600a`): **`PASS`** (`0` blind violations)
+>   - R2 Session B (`cd3e283f-7dbf-4bba-9b47-b07df8ab25f7`): **`PASS`**
+>
+> ## 2. Evolution, Backward Compatibility & Static/Security/Spec/Trace Gates
+> - Frozen `v1` events & `001`–`003` migrations untouched (`0` diff); additive `004` migrations only; `TransferInitiated v2 upcasts v1` (decrypt before upcast) & `JournalEntryPosted v2 upcasts v1`; `0` non-generated `FromESEvent` calls left.
+> - `gofmt`, `go vet`, `go vet -tags=integration`, `go generate` idempotency (`ZERO DRIFT`), `go test -race`, `integration_test` (`5.471s`), `go-arch-lint`, `buf lint`, `golangci-lint --build-tags=integration` (`0 issues`), `gosec` (`0 issues`, `0 nosec`), `govulncheck` (`0` reachable), `go.mod` hygiene, `eventsalsa check-specs`, `eventsalsa check-events`, `choreo lint -strict ./specs` (`2 context(s), 16 scenario(s)`): **ALL PASS**.
+> - **Real Project Defect (inherited from W1):** `.github/workflows/ci.yml:77` still invokes `choreo lint -strict -spec specs` (`flag provided but not defined: -spec`).
+> - **Upstream `choreo@v0.0.27` issues (`0` semantic repo defects):**
+>   1. `diff/diff.go:366-380` (`structuralBoundaryNameKey` in-place slice mutation) → `+35 / -35` false diff churn.
+>   2. `spec/parser.go:1077` (`on <Event> { publishes ... }` lacks `when` guard) → `-2` diff nodes + `2` `choreo verify` mismatches on intentional reversal `v1` suppression.
+>
+> ## 3. Live Stack & Black-Box Acceptance (`iter14-treasury-ledger-grade-w2`, `19250-19254`)
+> - Cold-start Venom E2E (`7/7` suites), `16/16` independent probes (`==` vs `>` threshold, self-approval/self-rejection `409`, reject terminal never dispatches/posts/notifies, settled reversal idempotent/conflict/swapped legs/net zero/strict notification ordering, ledger filters/pagination/RBAC, canary secrecy `0` leaks across all tables/`bytea`/21 JetStream msgs/REST/logs, DLQ + `cmd/dlq` with `dlq v0.0.3` & typed `ErrorClass`, `schema-isolation` `10/10`): **ALL PASS**.
+> - Clean teardown verified (`0` leftover containers/volumes/networks).
+>
+> ## 4. Updated Codebase Metrics
+> - **118 non-gen Go files / 12,551 LOC** (`services/backend`: `117` files / `12,506` LOC incl. `6` test files / `3,328` LOC; `provider-stub`: `1` file / `45` LOC); `31` generated files / `30,891` LOC.

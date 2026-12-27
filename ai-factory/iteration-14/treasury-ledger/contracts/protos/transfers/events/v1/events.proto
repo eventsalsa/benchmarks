@@ -28,3 +28,29 @@ message CustomerNotified {
   string destination_account_last4 = 5;
   google.protobuf.Timestamp confirmed_at = 6;
 }
+
+// TransferReversed is published on transfers.integration.transfer_reversed.v1.
+// Carries zero sensitive bank account or routing numbers.
+message TransferReversed {
+  string transfer_id = 1;
+  string original_journal_entry_id = 2;
+  string source_account_id = 3;
+  string destination_account_id = 4;
+  int64 amount_minor = 5;
+  string currency = 6;
+  string reversed_by = 7;
+  string reason = 8;
+  google.protobuf.Timestamp reversed_at = 9;
+}
+
+// CustomerReversalNotified is published on transfers.integration.customer_reversal_notified.v1.
+// Carries only non-sensitive notification fields strictly after the reversing ledger entry commits.
+message CustomerReversalNotified {
+  string transfer_id = 1;
+  string reversal_journal_entry_id = 2;
+  string original_journal_entry_id = 3;
+  int64 amount_minor = 4;
+  string currency = 5;
+  string destination_account_last4 = 6;
+  google.protobuf.Timestamp confirmed_at = 7;
+}

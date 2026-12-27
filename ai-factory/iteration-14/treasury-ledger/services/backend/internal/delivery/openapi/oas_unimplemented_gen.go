@@ -13,6 +13,15 @@ type UnimplementedHandler struct{}
 
 var _ Handler = UnimplementedHandler{}
 
+// ApproveTransfer implements approveTransfer operation.
+//
+// Approve a pending_approval high-value transfer.
+//
+// POST /v1/transfers/{transferId}/approve
+func (UnimplementedHandler) ApproveTransfer(ctx context.Context, req OptApproveTransferRequest, params ApproveTransferParams) (r ApproveTransferRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
 // CancelTransfer implements cancelTransfer operation.
 //
 // Cancel a pending transfer.
@@ -118,5 +127,23 @@ func (UnimplementedHandler) OpenAccount(ctx context.Context, req *OpenAccountReq
 //
 // POST /v1/ledger/entries
 func (UnimplementedHandler) PostJournalEntry(ctx context.Context, req *PostJournalEntryRequest) (r PostJournalEntryRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// RejectTransfer implements rejectTransfer operation.
+//
+// Reject a pending_approval high-value transfer.
+//
+// POST /v1/transfers/{transferId}/reject
+func (UnimplementedHandler) RejectTransfer(ctx context.Context, req OptRejectTransferRequest, params RejectTransferParams) (r RejectTransferRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// ReverseTransfer implements reverseTransfer operation.
+//
+// Reverse a completed settled transfer.
+//
+// POST /v1/transfers/{transferId}/reverse
+func (UnimplementedHandler) ReverseTransfer(ctx context.Context, req *ReverseTransferRequest, params ReverseTransferParams) (r ReverseTransferRes, _ error) {
 	return r, ht.ErrNotImplemented
 }

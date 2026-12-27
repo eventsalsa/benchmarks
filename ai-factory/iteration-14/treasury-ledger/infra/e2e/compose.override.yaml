@@ -34,6 +34,8 @@ services:
       - "${E2E_STUB_PORT:-19224}:8090"
 
   api:
+    environment:
+      TRANSFER_APPROVAL_THRESHOLD_MINOR: "${TRANSFER_APPROVAL_THRESHOLD_MINOR:-1000000}"
     ports: !override
       - "${E2E_API_PORT:-19221}:8080"
     depends_on:

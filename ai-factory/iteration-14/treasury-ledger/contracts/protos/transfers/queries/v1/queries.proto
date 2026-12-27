@@ -37,6 +37,17 @@ message TransferSummary {
   int64 version = 14;
   google.protobuf.Timestamp created_at = 15;
   google.protobuf.Timestamp updated_at = 16;
+  bool requires_approval = 17;
+  string approved_by = 18;
+  string approval_reason = 19;
+  google.protobuf.Timestamp approved_at = 20;
+  string rejected_by = 21;
+  string rejection_reason = 22;
+  google.protobuf.Timestamp rejected_at = 23;
+  string reversed_by = 24;
+  string reversal_reason = 25;
+  google.protobuf.Timestamp reversed_at = 26;
+  string reversal_journal_entry_id = 27;
 }
 
 // ListTransfersResponse contains a page of transfer summaries.

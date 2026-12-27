@@ -412,6 +412,213 @@ func (x *EraseBankDetails) GetErasedAt() *timestamppb.Timestamp {
 	return nil
 }
 
+// ApproveTransfer approves a pending_approval high-value transfer for payment dispatch.
+type ApproveTransfer struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	TransferId    string                 `protobuf:"bytes,1,opt,name=transfer_id,json=transferId,proto3" json:"transfer_id,omitempty"`
+	ApprovedBy    string                 `protobuf:"bytes,2,opt,name=approved_by,json=approvedBy,proto3" json:"approved_by,omitempty"`
+	Reason        string                 `protobuf:"bytes,3,opt,name=reason,proto3" json:"reason,omitempty"`
+	ApprovedAt    *timestamppb.Timestamp `protobuf:"bytes,4,opt,name=approved_at,json=approvedAt,proto3" json:"approved_at,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ApproveTransfer) Reset() {
+	*x = ApproveTransfer{}
+	mi := &file_transfers_commands_v1_commands_proto_msgTypes[4]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ApproveTransfer) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ApproveTransfer) ProtoMessage() {}
+
+func (x *ApproveTransfer) ProtoReflect() protoreflect.Message {
+	mi := &file_transfers_commands_v1_commands_proto_msgTypes[4]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ApproveTransfer.ProtoReflect.Descriptor instead.
+func (*ApproveTransfer) Descriptor() ([]byte, []int) {
+	return file_transfers_commands_v1_commands_proto_rawDescGZIP(), []int{4}
+}
+
+func (x *ApproveTransfer) GetTransferId() string {
+	if x != nil {
+		return x.TransferId
+	}
+	return ""
+}
+
+func (x *ApproveTransfer) GetApprovedBy() string {
+	if x != nil {
+		return x.ApprovedBy
+	}
+	return ""
+}
+
+func (x *ApproveTransfer) GetReason() string {
+	if x != nil {
+		return x.Reason
+	}
+	return ""
+}
+
+func (x *ApproveTransfer) GetApprovedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.ApprovedAt
+	}
+	return nil
+}
+
+// RejectTransfer terminally rejects a pending_approval high-value transfer.
+type RejectTransfer struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	TransferId    string                 `protobuf:"bytes,1,opt,name=transfer_id,json=transferId,proto3" json:"transfer_id,omitempty"`
+	RejectedBy    string                 `protobuf:"bytes,2,opt,name=rejected_by,json=rejectedBy,proto3" json:"rejected_by,omitempty"`
+	Reason        string                 `protobuf:"bytes,3,opt,name=reason,proto3" json:"reason,omitempty"`
+	RejectedAt    *timestamppb.Timestamp `protobuf:"bytes,4,opt,name=rejected_at,json=rejectedAt,proto3" json:"rejected_at,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RejectTransfer) Reset() {
+	*x = RejectTransfer{}
+	mi := &file_transfers_commands_v1_commands_proto_msgTypes[5]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RejectTransfer) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RejectTransfer) ProtoMessage() {}
+
+func (x *RejectTransfer) ProtoReflect() protoreflect.Message {
+	mi := &file_transfers_commands_v1_commands_proto_msgTypes[5]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RejectTransfer.ProtoReflect.Descriptor instead.
+func (*RejectTransfer) Descriptor() ([]byte, []int) {
+	return file_transfers_commands_v1_commands_proto_rawDescGZIP(), []int{5}
+}
+
+func (x *RejectTransfer) GetTransferId() string {
+	if x != nil {
+		return x.TransferId
+	}
+	return ""
+}
+
+func (x *RejectTransfer) GetRejectedBy() string {
+	if x != nil {
+		return x.RejectedBy
+	}
+	return ""
+}
+
+func (x *RejectTransfer) GetReason() string {
+	if x != nil {
+		return x.Reason
+	}
+	return ""
+}
+
+func (x *RejectTransfer) GetRejectedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.RejectedAt
+	}
+	return nil
+}
+
+// ReverseTransfer initiates reversal of a completed transfer.
+type ReverseTransfer struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	TransferId    string                 `protobuf:"bytes,1,opt,name=transfer_id,json=transferId,proto3" json:"transfer_id,omitempty"`
+	ReversedBy    string                 `protobuf:"bytes,2,opt,name=reversed_by,json=reversedBy,proto3" json:"reversed_by,omitempty"`
+	Reason        string                 `protobuf:"bytes,3,opt,name=reason,proto3" json:"reason,omitempty"`
+	ReversedAt    *timestamppb.Timestamp `protobuf:"bytes,4,opt,name=reversed_at,json=reversedAt,proto3" json:"reversed_at,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ReverseTransfer) Reset() {
+	*x = ReverseTransfer{}
+	mi := &file_transfers_commands_v1_commands_proto_msgTypes[6]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ReverseTransfer) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ReverseTransfer) ProtoMessage() {}
+
+func (x *ReverseTransfer) ProtoReflect() protoreflect.Message {
+	mi := &file_transfers_commands_v1_commands_proto_msgTypes[6]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ReverseTransfer.ProtoReflect.Descriptor instead.
+func (*ReverseTransfer) Descriptor() ([]byte, []int) {
+	return file_transfers_commands_v1_commands_proto_rawDescGZIP(), []int{6}
+}
+
+func (x *ReverseTransfer) GetTransferId() string {
+	if x != nil {
+		return x.TransferId
+	}
+	return ""
+}
+
+func (x *ReverseTransfer) GetReversedBy() string {
+	if x != nil {
+		return x.ReversedBy
+	}
+	return ""
+}
+
+func (x *ReverseTransfer) GetReason() string {
+	if x != nil {
+		return x.Reason
+	}
+	return ""
+}
+
+func (x *ReverseTransfer) GetReversedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.ReversedAt
+	}
+	return nil
+}
+
 var File_transfers_commands_v1_commands_proto protoreflect.FileDescriptor
 
 const file_transfers_commands_v1_commands_proto_rawDesc = "" +
@@ -451,7 +658,31 @@ const file_transfers_commands_v1_commands_proto_rawDesc = "" +
 	"\vtransfer_id\x18\x01 \x01(\tR\n" +
 	"transferId\x12\x1b\n" +
 	"\terased_by\x18\x02 \x01(\tR\berasedBy\x127\n" +
-	"\terased_at\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\berasedAt*v\n" +
+	"\terased_at\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\berasedAt\"\xa8\x01\n" +
+	"\x0fApproveTransfer\x12\x1f\n" +
+	"\vtransfer_id\x18\x01 \x01(\tR\n" +
+	"transferId\x12\x1f\n" +
+	"\vapproved_by\x18\x02 \x01(\tR\n" +
+	"approvedBy\x12\x16\n" +
+	"\x06reason\x18\x03 \x01(\tR\x06reason\x12;\n" +
+	"\vapproved_at\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\n" +
+	"approvedAt\"\xa7\x01\n" +
+	"\x0eRejectTransfer\x12\x1f\n" +
+	"\vtransfer_id\x18\x01 \x01(\tR\n" +
+	"transferId\x12\x1f\n" +
+	"\vrejected_by\x18\x02 \x01(\tR\n" +
+	"rejectedBy\x12\x16\n" +
+	"\x06reason\x18\x03 \x01(\tR\x06reason\x12;\n" +
+	"\vrejected_at\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\n" +
+	"rejectedAt\"\xa8\x01\n" +
+	"\x0fReverseTransfer\x12\x1f\n" +
+	"\vtransfer_id\x18\x01 \x01(\tR\n" +
+	"transferId\x12\x1f\n" +
+	"\vreversed_by\x18\x02 \x01(\tR\n" +
+	"reversedBy\x12\x16\n" +
+	"\x06reason\x18\x03 \x01(\tR\x06reason\x12;\n" +
+	"\vreversed_at\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\n" +
+	"reversedAt*v\n" +
 	"\x11SettlementOutcome\x12\"\n" +
 	"\x1eSETTLEMENT_OUTCOME_UNSPECIFIED\x10\x00\x12\x1e\n" +
 	"\x1aSETTLEMENT_OUTCOME_SETTLED\x10\x01\x12\x1d\n" +
@@ -470,26 +701,32 @@ func file_transfers_commands_v1_commands_proto_rawDescGZIP() []byte {
 }
 
 var file_transfers_commands_v1_commands_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_transfers_commands_v1_commands_proto_msgTypes = make([]protoimpl.MessageInfo, 4)
+var file_transfers_commands_v1_commands_proto_msgTypes = make([]protoimpl.MessageInfo, 7)
 var file_transfers_commands_v1_commands_proto_goTypes = []any{
 	(SettlementOutcome)(0),           // 0: transfers.commands.v1.SettlementOutcome
 	(*InitiateTransfer)(nil),         // 1: transfers.commands.v1.InitiateTransfer
 	(*RecordSettlementCallback)(nil), // 2: transfers.commands.v1.RecordSettlementCallback
 	(*CancelTransfer)(nil),           // 3: transfers.commands.v1.CancelTransfer
 	(*EraseBankDetails)(nil),         // 4: transfers.commands.v1.EraseBankDetails
-	(*timestamppb.Timestamp)(nil),    // 5: google.protobuf.Timestamp
+	(*ApproveTransfer)(nil),          // 5: transfers.commands.v1.ApproveTransfer
+	(*RejectTransfer)(nil),           // 6: transfers.commands.v1.RejectTransfer
+	(*ReverseTransfer)(nil),          // 7: transfers.commands.v1.ReverseTransfer
+	(*timestamppb.Timestamp)(nil),    // 8: google.protobuf.Timestamp
 }
 var file_transfers_commands_v1_commands_proto_depIdxs = []int32{
-	5, // 0: transfers.commands.v1.InitiateTransfer.initiated_at:type_name -> google.protobuf.Timestamp
+	8, // 0: transfers.commands.v1.InitiateTransfer.initiated_at:type_name -> google.protobuf.Timestamp
 	0, // 1: transfers.commands.v1.RecordSettlementCallback.outcome:type_name -> transfers.commands.v1.SettlementOutcome
-	5, // 2: transfers.commands.v1.RecordSettlementCallback.occurred_at:type_name -> google.protobuf.Timestamp
-	5, // 3: transfers.commands.v1.CancelTransfer.cancelled_at:type_name -> google.protobuf.Timestamp
-	5, // 4: transfers.commands.v1.EraseBankDetails.erased_at:type_name -> google.protobuf.Timestamp
-	5, // [5:5] is the sub-list for method output_type
-	5, // [5:5] is the sub-list for method input_type
-	5, // [5:5] is the sub-list for extension type_name
-	5, // [5:5] is the sub-list for extension extendee
-	0, // [0:5] is the sub-list for field type_name
+	8, // 2: transfers.commands.v1.RecordSettlementCallback.occurred_at:type_name -> google.protobuf.Timestamp
+	8, // 3: transfers.commands.v1.CancelTransfer.cancelled_at:type_name -> google.protobuf.Timestamp
+	8, // 4: transfers.commands.v1.EraseBankDetails.erased_at:type_name -> google.protobuf.Timestamp
+	8, // 5: transfers.commands.v1.ApproveTransfer.approved_at:type_name -> google.protobuf.Timestamp
+	8, // 6: transfers.commands.v1.RejectTransfer.rejected_at:type_name -> google.protobuf.Timestamp
+	8, // 7: transfers.commands.v1.ReverseTransfer.reversed_at:type_name -> google.protobuf.Timestamp
+	8, // [8:8] is the sub-list for method output_type
+	8, // [8:8] is the sub-list for method input_type
+	8, // [8:8] is the sub-list for extension type_name
+	8, // [8:8] is the sub-list for extension extendee
+	0, // [0:8] is the sub-list for field type_name
 }
 
 func init() { file_transfers_commands_v1_commands_proto_init() }
@@ -503,7 +740,7 @@ func file_transfers_commands_v1_commands_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_transfers_commands_v1_commands_proto_rawDesc), len(file_transfers_commands_v1_commands_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   4,
+			NumMessages:   7,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

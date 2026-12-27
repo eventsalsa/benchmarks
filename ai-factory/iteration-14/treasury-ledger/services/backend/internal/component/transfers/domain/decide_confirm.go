@@ -8,6 +8,7 @@ import (
 )
 
 // DecideConfirmLedgerPosting transitions a settled transfer to completed after matching ledger posting.
+// Duplicate delivery with the same journal_entry_id returns noop (including after reversal_pending or reversed).
 func DecideConfirmLedgerPosting(state Transfer, cmd ConfirmLedgerPosting) ([]any, error) {
 	if state.Status == "" {
 		return nil, ErrTransferNotFound
@@ -19,7 +20,7 @@ func DecideConfirmLedgerPosting(state Transfer, cmd ConfirmLedgerPosting) ([]any
 		return nil, ErrPostingMismatch
 	}
 
-	if state.Status == StatusCompleted {
+	if state.Status == StatusCompleted || state.Status == StatusReversalPending || state.Status == StatusReversed {
 		if state.JournalEntryID == entryID &&
 			state.AmountMinor == cmd.AmountMinor &&
 			state.Currency == currency {

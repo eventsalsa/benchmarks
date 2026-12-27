@@ -12,11 +12,12 @@ import (
 
 	"github.com/example/treasury-ledger/services/backend/internal/component/transfers/domain"
 	eventsv1 "github.com/example/treasury-ledger/services/backend/internal/component/transfers/domain/events/v1"
+	eventsv2 "github.com/example/treasury-ledger/services/backend/internal/component/transfers/domain/events/v2"
 	"github.com/example/treasury-ledger/services/backend/internal/component/transfers/infra/persistence"
 )
 
 // TransferSummariesProjection updates transfers.transfer_summaries inline inside the write transaction.
-// It uses redacted event decoding so no KMS/DEK access is required and never stores bank numbers.
+// It uses redacted event decoding (with v1->v2 upcasting) so no KMS/DEK access is required and never stores bank numbers.
 type TransferSummariesProjection struct {
 	codec *persistence.TransferEventCodec
 }
@@ -41,21 +42,43 @@ func (p *TransferSummariesProjection) Handle(ctx context.Context, tx pgx.Tx, pe 
 	}
 
 	switch e := ev.(type) {
-	case eventsv1.TransferInitiated:
+	case eventsv2.TransferInitiated:
+		status := domain.StatusPendingSettlement
+		if e.RequiresApproval {
+			status = domain.StatusPendingApproval
+		}
 		// Do not suppress unique violation on idempotency_key: it enforces Rule 3 atomically.
 		_, err = tx.Exec(ctx, `
 			INSERT INTO transfers.transfer_summaries (
 				transfer_id, source_account_id, destination_account_id, destination_account_last4,
 				amount_minor, currency, idempotency_key, status,
-				initiated_by, bank_details_erased, version, created_at, updated_at
+				initiated_by, requires_approval, bank_details_erased, version, created_at, updated_at
 			) VALUES (
 				$1, $2, $3, $4,
 				$5, $6, $7, $8,
-				$9, FALSE, $10, $11, $11
+				$9, $10, FALSE, $11, $12, $12
 			)
 		`, e.TransferID, e.SourceAccountID, e.DestinationAccountID, e.DestinationAccountLast4,
-			e.AmountMinor, e.Currency, e.IdempotencyKey, domain.StatusPendingSettlement,
-			e.InitiatedBy, pe.StreamVersion, e.InitiatedAt.UTC())
+			e.AmountMinor, e.Currency, e.IdempotencyKey, status,
+			e.InitiatedBy, e.RequiresApproval, pe.StreamVersion, e.InitiatedAt.UTC())
+		return err
+
+	case eventsv1.TransferApproved:
+		_, err = tx.Exec(ctx, `
+			UPDATE transfers.transfer_summaries
+			SET status = $2, approved_by = $3, approval_reason = $4, approved_at = $5,
+			    version = $6, updated_at = $5
+			WHERE transfer_id = $1 AND version < $6
+		`, e.TransferID, domain.StatusPendingSettlement, e.ApprovedBy, e.Reason, e.ApprovedAt.UTC(), pe.StreamVersion)
+		return err
+
+	case eventsv1.TransferRejected:
+		_, err = tx.Exec(ctx, `
+			UPDATE transfers.transfer_summaries
+			SET status = $2, rejected_by = $3, rejection_reason = $4, rejected_at = $5,
+			    version = $6, updated_at = $5
+			WHERE transfer_id = $1 AND version < $6
+		`, e.TransferID, domain.StatusRejected, e.RejectedBy, e.Reason, e.RejectedAt.UTC(), pe.StreamVersion)
 		return err
 
 	case eventsv1.TransferSettled:
@@ -88,6 +111,23 @@ func (p *TransferSummariesProjection) Handle(ctx context.Context, tx pgx.Tx, pe 
 			SET status = $2, journal_entry_id = $3, version = $4, updated_at = $5
 			WHERE transfer_id = $1 AND version < $4
 		`, e.TransferID, domain.StatusCompleted, e.JournalEntryID, pe.StreamVersion, e.ConfirmedAt.UTC())
+		return err
+
+	case eventsv1.TransferReversed:
+		_, err = tx.Exec(ctx, `
+			UPDATE transfers.transfer_summaries
+			SET status = $2, reversed_by = $3, reversal_reason = $4, reversed_at = $5,
+			    version = $6, updated_at = $5
+			WHERE transfer_id = $1 AND version < $6
+		`, e.TransferID, domain.StatusReversalPending, e.ReversedBy, e.Reason, e.ReversedAt.UTC(), pe.StreamVersion)
+		return err
+
+	case eventsv1.TransferReversalConfirmed:
+		_, err = tx.Exec(ctx, `
+			UPDATE transfers.transfer_summaries
+			SET status = $2, reversal_journal_entry_id = $3, version = $4, updated_at = $5
+			WHERE transfer_id = $1 AND version < $4
+		`, e.TransferID, domain.StatusReversed, e.ReversalJournalEntryID, pe.StreamVersion, e.ConfirmedAt.UTC())
 		return err
 
 	case eventsv1.TransferBankDetailsErased:

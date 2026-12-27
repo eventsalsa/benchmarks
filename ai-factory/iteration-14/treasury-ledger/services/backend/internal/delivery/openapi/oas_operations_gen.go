@@ -6,6 +6,7 @@ package openapi
 type OperationName = string
 
 const (
+	ApproveTransferOperation          OperationName = "ApproveTransfer"
 	CancelTransferOperation           OperationName = "CancelTransfer"
 	CloseAccountOperation             OperationName = "CloseAccount"
 	EraseTransferBankDetailsOperation OperationName = "EraseTransferBankDetails"
@@ -18,4 +19,6 @@ const (
 	ListTransfersOperation            OperationName = "ListTransfers"
 	OpenAccountOperation              OperationName = "OpenAccount"
 	PostJournalEntryOperation         OperationName = "PostJournalEntry"
+	RejectTransferOperation           OperationName = "RejectTransfer"
+	ReverseTransferOperation          OperationName = "ReverseTransfer"
 )

@@ -11,6 +11,7 @@ import (
 
 	cqrspostgres "eventsalsa.dev/cqrs/persistence/postgres"
 
+	"github.com/example/treasury-ledger/services/backend/internal/component/ledger/domain"
 	"github.com/example/treasury-ledger/services/backend/internal/component/ledger/public"
 	queriesv1 "github.com/example/treasury-ledger/services/backend/internal/component/ledger/public/queries/v1"
 	"github.com/example/treasury-ledger/services/backend/internal/shared"
@@ -27,7 +28,7 @@ func NewListJournalEntriesHandler(roDB cqrspostgres.TxBeginner) *ListJournalEntr
 	return &ListJournalEntriesHandler{roDB: roDB}
 }
 
-// Handle executes the read-only list query with batched leg loading under RepeatableRead.
+// Handle executes the read-only list query with composable dynamic filters and batched leg loading under RepeatableRead.
 func (h *ListJournalEntriesHandler) Handle(ctx context.Context, q *queriesv1.ListJournalEntries) (*queriesv1.ListJournalEntriesResponse, error) {
 	if q == nil {
 		return nil, public.ErrInvalidRequest
@@ -41,25 +42,65 @@ func (h *ListJournalEntriesHandler) Handle(ctx context.Context, q *queriesv1.Lis
 		return nil, public.ErrInvalidRequest
 	}
 
-	preds := make(sq.And, 0, 2)
+	preds := make(sq.And, 0, 6)
+	if acctID := strings.TrimSpace(q.GetAccountId()); acctID != "" {
+		if !shared.IsValidUUID(acctID) {
+			return nil, public.ErrInvalidRequest
+		}
+		preds = append(preds, sq.Expr(
+			"EXISTS (SELECT 1 FROM ledger.journal_lines jl WHERE jl.entry_id = je.entry_id AND jl.account_id = ?)",
+			acctID,
+		))
+	}
 	if src := strings.TrimSpace(q.GetSourceTransferId()); src != "" {
 		if !shared.IsValidUUID(src) {
 			return nil, public.ErrInvalidRequest
 		}
-		preds = append(preds, sq.Eq{"source_transfer_id": src})
+		preds = append(preds, sq.Eq{"je.source_transfer_id": src})
 	}
 	if c := strings.TrimSpace(q.GetCurrency()); c != "" {
-		preds = append(preds, sq.Eq{"currency": c})
+		if !shared.IsValidCurrency(c) {
+			return nil, public.ErrInvalidRequest
+		}
+		preds = append(preds, sq.Eq{"je.currency": c})
+	}
+	if et := strings.TrimSpace(q.GetEntryType()); et != "" {
+		if !domain.IsValidEntryType(et) {
+			return nil, public.ErrInvalidRequest
+		}
+		preds = append(preds, sq.Eq{"je.entry_type": et})
+	}
+
+	var fromTime, toTime time.Time
+	hasFrom := q.GetFrom() != nil
+	hasTo := q.GetTo() != nil
+	if hasFrom {
+		if err := q.GetFrom().CheckValid(); err != nil {
+			return nil, public.ErrInvalidRequest
+		}
+		fromTime = q.GetFrom().AsTime().UTC()
+		preds = append(preds, sq.GtOrEq{"je.posted_at": fromTime})
+	}
+	if hasTo {
+		if err := q.GetTo().CheckValid(); err != nil {
+			return nil, public.ErrInvalidRequest
+		}
+		toTime = q.GetTo().AsTime().UTC()
+		preds = append(preds, sq.LtOrEq{"je.posted_at": toTime})
+	}
+	if hasFrom && hasTo && fromTime.After(toTime) {
+		return nil, public.ErrInvalidRequest
 	}
 
 	listSQL, listArgs, err := ledgerPSQL.
 		Select(
-			"entry_id", "source_transfer_id", "idempotency_key", "currency",
-			"total_minor", "description", "posted_by", "posted_at",
+			"je.entry_id", "je.source_transfer_id", "je.entry_type", "je.reverses_entry_id",
+			"je.idempotency_key", "je.currency", "je.total_minor", "je.description",
+			"je.posted_by", "je.posted_at",
 		).
-		From("ledger.journal_entries").
+		From("ledger.journal_entries je").
 		Where(preds).
-		OrderBy("posted_at DESC", "entry_id DESC").
+		OrderBy("je.posted_at DESC", "je.entry_id ASC").
 		Limit(uint64(limit)).
 		Offset(uint64(offset)).
 		ToSql()
@@ -69,7 +110,7 @@ func (h *ListJournalEntriesHandler) Handle(ctx context.Context, q *queriesv1.Lis
 
 	countSQL, countArgs, err := ledgerPSQL.
 		Select("COUNT(*)").
-		From("ledger.journal_entries").
+		From("ledger.journal_entries je").
 		Where(preds).
 		ToSql()
 	if err != nil {
@@ -97,15 +138,20 @@ func (h *ListJournalEntriesHandler) Handle(ctx context.Context, q *queriesv1.Lis
 		for rows.Next() {
 			var item queriesv1.JournalEntrySummary
 			var srcTransfer *string
+			var revEntry *string
 			var postedAt time.Time
 			if sErr := rows.Scan(
-				&item.EntryId, &srcTransfer, &item.IdempotencyKey, &item.Currency,
-				&item.TotalMinor, &item.Description, &item.PostedBy, &postedAt,
+				&item.EntryId, &srcTransfer, &item.EntryType, &revEntry,
+				&item.IdempotencyKey, &item.Currency, &item.TotalMinor, &item.Description,
+				&item.PostedBy, &postedAt,
 			); sErr != nil {
 				return sErr
 			}
 			if srcTransfer != nil {
 				item.SourceTransferId = *srcTransfer
+			}
+			if revEntry != nil {
+				item.ReversesEntryId = *revEntry
 			}
 			item.PostedAt = timestamps.FromTime(postedAt)
 			item.Lines = make([]*queriesv1.JournalLine, 0)

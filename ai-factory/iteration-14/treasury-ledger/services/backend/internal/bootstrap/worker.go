@@ -19,6 +19,7 @@ import (
 	"eventsalsa.dev/cqrs/command"
 	cqrspostgres "eventsalsa.dev/cqrs/persistence/postgres"
 
+	ledgerdomain "github.com/example/treasury-ledger/services/backend/internal/component/ledger/domain"
 	ledgercqrs "github.com/example/treasury-ledger/services/backend/internal/component/ledger/infra/cqrs"
 	ledgerpersist "github.com/example/treasury-ledger/services/backend/internal/component/ledger/infra/persistence"
 	ledgerproj "github.com/example/treasury-ledger/services/backend/internal/component/ledger/infra/projections"
@@ -132,8 +133,16 @@ func NewWorkerRuntime(ctx context.Context, cfg *config.WorkerConfig, logger *slo
 		cleanupOnErr()
 		return nil, err
 	}
-	balProj := &ledgerproj.AccountBalancesProjection{}
-	entryProj := &ledgerproj.LedgerEntriesProjection{}
+	balProj, err := ledgerproj.NewAccountBalancesProjection()
+	if err != nil {
+		cleanupOnErr()
+		return nil, err
+	}
+	entryProj, err := ledgerproj.NewLedgerEntriesProjection()
+	if err != nil {
+		cleanupOnErr()
+		return nil, err
+	}
 	lRT, err := ledgercqrs.NewLedgerRuntime(ledgercqrs.Dependencies{
 		RWDB:                    ledgerPool,
 		RODB:                    ledgerPool,
@@ -164,8 +173,22 @@ func NewWorkerRuntime(ctx context.Context, cfg *config.WorkerConfig, logger *slo
 		cleanupOnErr()
 		return nil, err
 	}
+	confirmRevH, err := transferscqrs.NewConfirmTransferReversalHandler(tRT)
+	if err != nil {
+		cleanupOnErr()
+		return nil, err
+	}
+	if err := command.Register[domain.ConfirmTransferReversal](cmdBus, confirmRevH); err != nil {
+		cleanupOnErr()
+		return nil, err
+	}
 	postH := ledgercqrs.NewPostJournalEntryHandler(lRT)
 	if err := command.Register[*ledgercmdsv1.PostJournalEntry](cmdBus, postH); err != nil {
+		cleanupOnErr()
+		return nil, err
+	}
+	postDomainH := ledgercqrs.NewPostDomainJournalEntryHandler(lRT)
+	if err := command.Register[ledgerdomain.PostJournalEntry](cmdBus, postDomainH); err != nil {
 		cleanupOnErr()
 		return nil, err
 	}
@@ -194,7 +217,7 @@ func NewWorkerRuntime(ctx context.Context, cfg *config.WorkerConfig, logger *slo
 	}
 
 	// Transfers daemon (dedicated transfers_worker pool, LeaderStrategyLease + DispatcherStrategyPoll).
-	paySubReactor, err := transfersreactors.NewPaymentSubmissionReactor(transfersPool, transfersCodec, providerClient)
+	paySubReactor, err := transfersreactors.NewPaymentSubmissionReactor(transfersPool, transfersRawStore, transfersCodec, providerClient)
 	if err != nil {
 		_ = pub.Close()
 		cleanupOnErr()
@@ -212,12 +235,24 @@ func NewWorkerRuntime(ctx context.Context, cfg *config.WorkerConfig, logger *slo
 		cleanupOnErr()
 		return nil, err
 	}
+	reversedRelay, err := transfersreactors.NewTransferReversedRelay(transfersCodec, pub)
+	if err != nil {
+		_ = pub.Close()
+		cleanupOnErr()
+		return nil, err
+	}
+	reversalNotifiedRelay, err := transfersreactors.NewCustomerReversalNotifiedRelay(transfersPool, transfersCodec, pub)
+	if err != nil {
+		_ = pub.Close()
+		cleanupOnErr()
+		return nil, err
+	}
 
 	tPoison := broker.NewConsumerPoisonHandler(transfersPool, transfersDLQ, cfg.ConsumerMaxRetries)
 	tReg := consumer.NewRegistry()
 	if err := tReg.AddReactor(paySubReactor,
 		consumer.OnStreamTypes(transferspersist.StreamTypeTransfer),
-		consumer.OnEventTypes("TransferInitiated"),
+		consumer.OnEventTypes("TransferInitiated", "TransferApproved"),
 		consumer.WithStartFromHead(),
 		consumer.WithMaxRetries(cfg.ConsumerMaxRetries),
 		consumer.WithPoisonHandler(tPoison),
@@ -240,6 +275,28 @@ func NewWorkerRuntime(ctx context.Context, cfg *config.WorkerConfig, logger *slo
 	if err := tReg.AddReactor(notifiedRelay,
 		consumer.OnStreamTypes(transferspersist.StreamTypeTransfer),
 		consumer.OnEventTypes("TransferPostingConfirmed"),
+		consumer.WithStartFromHead(),
+		consumer.WithMaxRetries(cfg.ConsumerMaxRetries),
+		consumer.WithPoisonHandler(tPoison),
+	); err != nil {
+		_ = pub.Close()
+		cleanupOnErr()
+		return nil, err
+	}
+	if err := tReg.AddReactor(reversedRelay,
+		consumer.OnStreamTypes(transferspersist.StreamTypeTransfer),
+		consumer.OnEventTypes("TransferReversed"),
+		consumer.WithStartFromHead(),
+		consumer.WithMaxRetries(cfg.ConsumerMaxRetries),
+		consumer.WithPoisonHandler(tPoison),
+	); err != nil {
+		_ = pub.Close()
+		cleanupOnErr()
+		return nil, err
+	}
+	if err := tReg.AddReactor(reversalNotifiedRelay,
+		consumer.OnStreamTypes(transferspersist.StreamTypeTransfer),
+		consumer.OnEventTypes("TransferReversalConfirmed"),
 		consumer.WithStartFromHead(),
 		consumer.WithMaxRetries(cfg.ConsumerMaxRetries),
 		consumer.WithPoisonHandler(tPoison),
@@ -279,9 +336,26 @@ func NewWorkerRuntime(ctx context.Context, cfg *config.WorkerConfig, logger *slo
 		cleanupOnErr()
 		return nil, err
 	}
+	entryV2Relay, err := ledgerreactors.NewJournalEntryPostedV2Relay(pub)
+	if err != nil {
+		_ = pub.Close()
+		cleanupOnErr()
+		return nil, err
+	}
 	lPoison := broker.NewConsumerPoisonHandler(ledgerPool, ledgerDLQ, cfg.ConsumerMaxRetries)
 	lReg := consumer.NewRegistry()
 	if err := lReg.AddReactor(entryRelay,
+		consumer.OnStreamTypes(ledgerpersist.StreamTypeJournalEntry),
+		consumer.OnEventTypes("JournalEntryPosted"),
+		consumer.WithStartFromHead(),
+		consumer.WithMaxRetries(cfg.ConsumerMaxRetries),
+		consumer.WithPoisonHandler(lPoison),
+	); err != nil {
+		_ = pub.Close()
+		cleanupOnErr()
+		return nil, err
+	}
+	if err := lReg.AddReactor(entryV2Relay,
 		consumer.OnStreamTypes(ledgerpersist.StreamTypeJournalEntry),
 		consumer.OnEventTypes("JournalEntryPosted"),
 		consumer.WithStartFromHead(),
@@ -367,7 +441,21 @@ func NewWorkerRuntime(ctx context.Context, cfg *config.WorkerConfig, logger *slo
 		return nil, err
 	}
 
-	transferSettledACL, err := ledgersubs.NewTransferSettledSubscriber(cmdBus)
+	ledgerRevSub, err := wmnats.NewSubscriber(wmnats.SubscriberConfig{
+		URL:              cfg.NATSURL,
+		QueueGroupPrefix: "ledger_reversal_posting_policy",
+		SubscribersCount: 1,
+		CloseTimeout:     5 * time.Second,
+		AckWaitTimeout:   15 * time.Second,
+		SubscribeTimeout: 5 * time.Second,
+		Unmarshaler:      marshaler,
+		JetStream: wmnats.JetStreamConfig{
+			Disabled:         false,
+			AutoProvision:    false,
+			DurablePrefix:    "ledger_reversal_posting_policy",
+			SubscribeOptions: []nats.SubOpt{nats.BindStream(broker.StreamName)},
+		},
+	}, wmLogger)
 	if err != nil {
 		_ = transfersSub.Close()
 		_ = ledgerSub.Close()
@@ -375,12 +463,58 @@ func NewWorkerRuntime(ctx context.Context, cfg *config.WorkerConfig, logger *slo
 		cleanupOnErr()
 		return nil, err
 	}
-	entryPostedACL, err := transferssubs.NewJournalEntryPostedSubscriber(cmdBus)
+
+	transfersRevSub, err := wmnats.NewSubscriber(wmnats.SubscriberConfig{
+		URL:              cfg.NATSURL,
+		QueueGroupPrefix: "transfers_reversal_confirmation_policy",
+		SubscribersCount: 1,
+		CloseTimeout:     5 * time.Second,
+		AckWaitTimeout:   15 * time.Second,
+		SubscribeTimeout: 5 * time.Second,
+		Unmarshaler:      marshaler,
+		JetStream: wmnats.JetStreamConfig{
+			Disabled:         false,
+			AutoProvision:    false,
+			DurablePrefix:    "transfers_reversal_confirmation_policy",
+			SubscribeOptions: []nats.SubOpt{nats.BindStream(broker.StreamName)},
+		},
+	}, wmLogger)
 	if err != nil {
+		_ = ledgerRevSub.Close()
 		_ = transfersSub.Close()
 		_ = ledgerSub.Close()
 		_ = pub.Close()
 		cleanupOnErr()
+		return nil, err
+	}
+
+	closeSubs := func() {
+		_ = transfersRevSub.Close()
+		_ = ledgerRevSub.Close()
+		_ = transfersSub.Close()
+		_ = ledgerSub.Close()
+		_ = pub.Close()
+		cleanupOnErr()
+	}
+
+	transferSettledACL, err := ledgersubs.NewTransferSettledSubscriber(cmdBus)
+	if err != nil {
+		closeSubs()
+		return nil, err
+	}
+	entryPostedACL, err := transferssubs.NewJournalEntryPostedSubscriber(cmdBus)
+	if err != nil {
+		closeSubs()
+		return nil, err
+	}
+	transferReversedACL, err := ledgersubs.NewTransferReversedSubscriber(cmdBus)
+	if err != nil {
+		closeSubs()
+		return nil, err
+	}
+	entryPostedV2ACL, err := transferssubs.NewJournalEntryPostedV2Subscriber(cmdBus)
+	if err != nil {
+		closeSubs()
 		return nil, err
 	}
 
@@ -409,6 +543,30 @@ func NewWorkerRuntime(ctx context.Context, cfg *config.WorkerConfig, logger *slo
 		middleware.Recoverer,
 	)
 
+	lRevHandler := router.AddConsumerHandler(
+		"ledger_reversal_posting_policy",
+		transferspublic.TopicTransferReversed,
+		ledgerRevSub,
+		transferReversedACL.Handle,
+	)
+	lRevHandler.AddMiddleware(
+		broker.NewWatermillDLQMiddleware(ledgerPool, ledgerDLQ, "ledger_reversal_posting_policy", transferspublic.TopicTransferReversed, cfg.WatermillMaxRetries), //nolint:contextcheck // Watermill middleware extracts context from msg.Context().
+		retryMW.Middleware,
+		middleware.Recoverer,
+	)
+
+	tRevHandler := router.AddConsumerHandler(
+		"transfers_reversal_confirmation_policy",
+		ledgerpublic.TopicJournalEntryPostedV2,
+		transfersRevSub,
+		entryPostedV2ACL.Handle,
+	)
+	tRevHandler.AddMiddleware(
+		broker.NewWatermillDLQMiddleware(transfersPool, transfersDLQ, "transfers_reversal_confirmation_policy", ledgerpublic.TopicJournalEntryPostedV2, cfg.WatermillMaxRetries), //nolint:contextcheck // Watermill middleware extracts context from msg.Context().
+		retryMW.Middleware,
+		middleware.Recoverer,
+	)
+
 	return &WorkerRuntime{
 		logger:          logger,
 		readinessBudget: cfg.ConsumerReadinessTimeout,
@@ -418,7 +576,7 @@ func NewWorkerRuntime(ctx context.Context, cfg *config.WorkerConfig, logger *slo
 		ledgerDaemon:    ledgerDaemon,
 		router:          router,
 		publisher:       pub,
-		subscribers:     []message.Subscriber{ledgerSub, transfersSub},
+		subscribers:     []message.Subscriber{ledgerSub, transfersSub, ledgerRevSub, transfersRevSub},
 	}, nil
 }
 

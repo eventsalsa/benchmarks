@@ -22,27 +22,29 @@ const (
 	defaultWorkerPoolMaxConns = 10
 	defaultIdleInTxTimeout    = 10 * time.Second
 	defaultShutdownTimeout    = 10 * time.Second
+	defaultApprovalThreshold  = int64(1_000_000)
 	requiredKEKBytes          = 32
 )
 
 // ServerConfig holds validated runtime settings for cmd/server.
 type ServerConfig struct {
-	HTTPAddr              string
-	LogLevel              slog.Level
-	AppRWDatabaseURL      Secret
-	AppRODatabaseURL      Secret
-	NATSURL               string
-	AuthJWTPublicKeyPEM   Secret
-	AuthJWTPublicKey      ed25519.PublicKey
-	PaymentWebhookSecret  Secret
-	EncryptionKEKID       string
-	EncryptionKeys        map[string][]byte
-	APIPoolMaxConns       int32
-	IdleInTxTimeout       time.Duration
-	ShutdownTimeout       time.Duration
-	TransferSnapshotEvery int64
-	AccountSnapshotEvery  int64
-	EntrySnapshotEvery    int64
+	HTTPAddr                       string
+	LogLevel                       slog.Level
+	AppRWDatabaseURL               Secret
+	AppRODatabaseURL               Secret
+	NATSURL                        string
+	AuthJWTPublicKeyPEM            Secret
+	AuthJWTPublicKey               ed25519.PublicKey
+	PaymentWebhookSecret           Secret
+	EncryptionKEKID                string
+	EncryptionKeys                 map[string][]byte
+	APIPoolMaxConns                int32
+	IdleInTxTimeout                time.Duration
+	ShutdownTimeout                time.Duration
+	TransferSnapshotEvery          int64
+	AccountSnapshotEvery           int64
+	EntrySnapshotEvery             int64
+	TransferApprovalThresholdMinor int64
 }
 
 // WorkerConfig holds validated runtime settings for cmd/worker.
@@ -82,20 +84,25 @@ type DLQConfig struct {
 func LoadServer() (*ServerConfig, error) {
 	var errs []error
 	cfg := &ServerConfig{
-		HTTPAddr:              envString(&errs, "HTTP_ADDR", defaultHTTPAddr),
-		LogLevel:              envLogLevel(&errs),
-		AppRWDatabaseURL:      envRequiredSecret(&errs, "APP_RW_DATABASE_URL"),
-		AppRODatabaseURL:      envRequiredSecret(&errs, "APP_RO_DATABASE_URL"),
-		NATSURL:               envRequiredString(&errs, "NATS_URL"),
-		AuthJWTPublicKeyPEM:   envRequiredSecret(&errs, "AUTH_JWT_PUBLIC_KEY_PEM"),
-		PaymentWebhookSecret:  envRequiredSecret(&errs, "PAYMENT_WEBHOOK_SECRET"),
-		EncryptionKEKID:       envRequiredString(&errs, "ENCRYPTION_KEK_ID"),
-		APIPoolMaxConns:       envInt32(&errs, "API_POOL_MAX_CONNS", defaultAPIPoolMaxConns),
-		IdleInTxTimeout:       envDuration(&errs, "IDLE_IN_TX_TIMEOUT", defaultIdleInTxTimeout),
-		ShutdownTimeout:       envDuration(&errs, "SHUTDOWN_TIMEOUT", defaultShutdownTimeout),
-		TransferSnapshotEvery: envInt64(&errs, "TRANSFER_SNAPSHOT_EVERY", 5),
-		AccountSnapshotEvery:  envInt64(&errs, "ACCOUNT_SNAPSHOT_EVERY", 10),
-		EntrySnapshotEvery:    envInt64(&errs, "ENTRY_SNAPSHOT_EVERY", 5),
+		HTTPAddr:                       envString(&errs, "HTTP_ADDR", defaultHTTPAddr),
+		LogLevel:                       envLogLevel(&errs),
+		AppRWDatabaseURL:               envRequiredSecret(&errs, "APP_RW_DATABASE_URL"),
+		AppRODatabaseURL:               envRequiredSecret(&errs, "APP_RO_DATABASE_URL"),
+		NATSURL:                        envRequiredString(&errs, "NATS_URL"),
+		AuthJWTPublicKeyPEM:            envRequiredSecret(&errs, "AUTH_JWT_PUBLIC_KEY_PEM"),
+		PaymentWebhookSecret:           envRequiredSecret(&errs, "PAYMENT_WEBHOOK_SECRET"),
+		EncryptionKEKID:                envRequiredString(&errs, "ENCRYPTION_KEK_ID"),
+		APIPoolMaxConns:                envInt32(&errs, "API_POOL_MAX_CONNS", defaultAPIPoolMaxConns),
+		IdleInTxTimeout:                envDuration(&errs, "IDLE_IN_TX_TIMEOUT", defaultIdleInTxTimeout),
+		ShutdownTimeout:                envDuration(&errs, "SHUTDOWN_TIMEOUT", defaultShutdownTimeout),
+		TransferSnapshotEvery:          envInt64(&errs, "TRANSFER_SNAPSHOT_EVERY", 5),
+		AccountSnapshotEvery:           envInt64(&errs, "ACCOUNT_SNAPSHOT_EVERY", 10),
+		EntrySnapshotEvery:             envInt64(&errs, "ENTRY_SNAPSHOT_EVERY", 5),
+		TransferApprovalThresholdMinor: envInt64(&errs, "TRANSFER_APPROVAL_THRESHOLD_MINOR", defaultApprovalThreshold),
+	}
+
+	if cfg.TransferApprovalThresholdMinor < 0 {
+		errs = append(errs, fmt.Errorf("TRANSFER_APPROVAL_THRESHOLD_MINOR: must be >= 0 (got %d)", cfg.TransferApprovalThresholdMinor))
 	}
 
 	if cfg.APIPoolMaxConns < 10 {

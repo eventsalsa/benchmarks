@@ -3,7 +3,9 @@ scenario "transfer-invalid-request-rejected" {
 }
 
 scenario "transfer-duplicate-callback-noop" {
-  step transfers.InitiateTransfer by TreasuryOperator
+  step transfers.InitiateTransfer by TreasuryOperator {
+    transfers.PaymentSubmissionPolicy when "at or below approval threshold"
+  }
   step transfers.RecordSettlementCallback from PaymentProvider -> TransferSettled {
     ledger.PostJournalEntry -> JournalEntryPosted
     transfers.LedgerConfirmationPolicy when "linked to transfer"
@@ -13,24 +15,31 @@ scenario "transfer-duplicate-callback-noop" {
 }
 
 scenario "transfer-settlement-failure" {
-  step transfers.InitiateTransfer by TreasuryOperator
+  step transfers.InitiateTransfer by TreasuryOperator {
+    transfers.PaymentSubmissionPolicy when "at or below approval threshold"
+  }
   step transfers.RecordSettlementCallback from PaymentProvider -> TransferFailed
 }
 
 scenario "transfer-cancel-before-settlement" {
-  step transfers.InitiateTransfer by TreasuryOperator
+  step transfers.InitiateTransfer by TreasuryOperator {
+    transfers.PaymentSubmissionPolicy when "at or below approval threshold"
+  }
   step transfers.CancelTransfer by TreasuryOperator
   step transfers.RecordSettlementCallback from PaymentProvider -> rejected
 }
 
 scenario "transfer-bank-details-erasure" {
-  step transfers.InitiateTransfer by TreasuryOperator
+  step transfers.InitiateTransfer by TreasuryOperator {
+    transfers.PaymentSubmissionPolicy when "at or below approval threshold"
+  }
   step transfers.EraseBankDetails by ComplianceOfficer
   step transfers.EraseBankDetails by ComplianceOfficer -> noop
 }
 
 scenario "payment-provider-submission-failure" {
   step transfers.InitiateTransfer by TreasuryOperator {
+    transfers.PaymentSubmissionPolicy when "at or below approval threshold"
     transfers.PaymentSubmissionPolicy -> rejected
     transfers.PaymentProvider -> rejected
   }
