@@ -1,0 +1,57 @@
+scenario "consultation-happy-completion" {
+  step reception.RegisterPatient by Receptionist
+  step reception.CheckInPatient by Receptionist
+  step reception.CallNextPatient by Clinician {
+    consultations.PrepareConsultation -> ConsultationPrepared
+  }
+  step consultations.StartConsultation by Clinician
+  step consultations.RecordConsultationNote by Clinician
+  step consultations.RecordConsultationOutcome by Clinician
+  step consultations.CompleteConsultation by Clinician -> ConsultationCompleted
+}
+
+scenario "consultation-complete-with-referral" {
+  step reception.RegisterPatient by Receptionist
+  step reception.CheckInPatient by Receptionist
+  step reception.CallNextPatient by Clinician {
+    consultations.PrepareConsultation -> ConsultationPrepared
+  }
+  step consultations.StartConsultation by Clinician
+  step consultations.RecordConsultationOutcome by Clinician
+  step consultations.CompleteConsultation by Clinician -> ConsultationCompleted, ReferralRequested {
+    reception.RecordSpecialistReferral -> SpecialistReferralRecorded
+  }
+}
+
+scenario "consultation-referral-missing-specialty-rejected" {
+  step reception.RegisterPatient by Receptionist
+  step reception.CheckInPatient by Receptionist
+  step reception.CallNextPatient by Clinician {
+    consultations.PrepareConsultation -> ConsultationPrepared
+  }
+  step consultations.StartConsultation by Clinician
+  step consultations.RecordConsultationOutcome by Clinician
+  step consultations.CompleteConsultation by Clinician -> rejected
+}
+
+scenario "consultation-complete-without-outcome-rejected" {
+  step reception.RegisterPatient by Receptionist
+  step reception.CheckInPatient by Receptionist
+  step reception.CallNextPatient by Clinician {
+    consultations.PrepareConsultation -> ConsultationPrepared
+  }
+  step consultations.StartConsultation by Clinician
+  step consultations.CompleteConsultation by Clinician -> rejected
+}
+
+scenario "consultation-note-after-complete-rejected" {
+  step reception.RegisterPatient by Receptionist
+  step reception.CheckInPatient by Receptionist
+  step reception.CallNextPatient by Clinician {
+    consultations.PrepareConsultation -> ConsultationPrepared
+  }
+  step consultations.StartConsultation by Clinician
+  step consultations.RecordConsultationOutcome by Clinician
+  step consultations.CompleteConsultation by Clinician -> ConsultationCompleted
+  step consultations.RecordConsultationNote by Clinician -> rejected
+}

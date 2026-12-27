@@ -1,0 +1,42 @@
+name: ${COMPOSE_PROJECT_NAME:-iter14-clinic-queue}
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-clinic_queue}
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-local-postgres-password}
+      APP_MIGRATOR_PASSWORD: ${APP_MIGRATOR_PASSWORD:-local-migrator-password}
+      APP_RW_PASSWORD: ${APP_RW_PASSWORD:-local-app-rw-password}
+      APP_RO_PASSWORD: ${APP_RO_PASSWORD:-local-app-ro-password}
+      RECEPTION_WORKER_PASSWORD: ${RECEPTION_WORKER_PASSWORD:-local-reception-worker-password}
+      CONSULTATIONS_WORKER_PASSWORD: ${CONSULTATIONS_WORKER_PASSWORD:-local-consultations-worker-password}
+    ports:
+      - "${POSTGRES_PORT:-19100}:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./postgres/init-roles.sh:/docker-entrypoint-initdb.d/01-init-roles.sh:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 2s
+      timeout: 2s
+      retries: 20
+
+  nats:
+    image: nats:2.14.2-alpine
+    command: ["-js", "-sd", "/data", "-m", "8222"]
+    ports:
+      - "${NATS_PORT:-19101}:4222"
+      - "${NATS_MONITOR_PORT:-19102}:8222"
+    volumes:
+      - natsdata:/data
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8222/healthz >/dev/null || exit 1"]
+      interval: 2s
+      timeout: 2s
+      retries: 20
+
+volumes:
+  pgdata:
+  natsdata:

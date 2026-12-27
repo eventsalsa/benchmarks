@@ -1,0 +1,27 @@
+# Local environment overrides & secrets
+.env
+.env.local
+.env.*.local
+
+# Build outputs
+bin/
+dist/
+services/backend/bin/
+
+# Test, coverage, and choreography trace/diff artifacts
+*.out
+*.prof
+coverage.txt
+coverage.html
+venom.log
+choreo-trace*.json
+choreo-trace*.jsonl
+choreo-diff*.json
+choreo-diff*.md
+choreo-diff*.html
+choreo-diff*.png
+
+# Editor / OS metadata
+.DS_Store
+.idea/
+.vscode/

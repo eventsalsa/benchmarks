@@ -1,0 +1,133 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+env:
+  GOTOOLCHAIN: local
+  BACKEND_DIR: services/backend
+  INTEGRATION_TAGS: integration
+
+jobs:
+  checks:
+    name: Backend checks & security
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Setup Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: services/backend/go.mod
+          cache-dependency-path: services/backend/go.sum
+
+      - name: Format check
+        run: |
+          out=$(gofmt -l "$BACKEND_DIR")
+          if [ -n "$out" ]; then
+            echo "unformatted files:"
+            echo "$out"
+            exit 1
+          fi
+
+      - name: Vet (unit + integration build tags)
+        run: |
+          go -C "$BACKEND_DIR" vet ./...
+          go -C "$BACKEND_DIR" vet -tags="$INTEGRATION_TAGS" ./...
+
+      - name: Build
+        run: go -C "$BACKEND_DIR" build ./...
+
+      - name: Unit tests
+        run: go -C "$BACKEND_DIR" test -race -count=1 ./...
+
+      - name: golangci-lint
+        uses: golangci/golangci-lint-action@7ea8a6a1a5d2fe712d3dd4b2c555144a110eb5b6 # v10.0.0
+        with:
+          working-directory: services/backend
+          version: v2.14.0
+
+      - name: Codegen drift check
+        run: |
+          go -C "$BACKEND_DIR" generate ./...
+          if [ -n "$(git status --porcelain)" ]; then
+            echo "go generate produced uncommitted changes:"
+            git status --short
+            exit 1
+          fi
+
+      - name: Install verification CLIs
+        run: |
+          go install github.com/fe3dback/go-arch-lint@v1.19.3
+          go install github.com/securego/gosec/v2/cmd/gosec@v2.31.0
+          go install golang.org/x/vuln/cmd/govulncheck@v1.11.0
+
+      - name: Architecture boundaries
+        run: go-arch-lint check --project-path "$BACKEND_DIR"
+
+      - name: Security scans (gosec & govulncheck)
+        working-directory: services/backend
+        run: |
+          gosec -exclude-generated ./...
+          govulncheck ./...
+
+      - name: Buf lint & breaking check
+        run: |
+          if find contracts/protos -name '*.proto' -print -quit | grep -q .; then
+            go -C "$BACKEND_DIR" tool buf lint ../../contracts/protos
+            if [ "${{ github.event_name }}" = "pull_request" ]; then
+              go -C "$BACKEND_DIR" tool buf breaking ../../contracts/protos --against '../../.git#branch=${{ github.base_ref }},subdir=contracts/protos'
+            fi
+          else
+            echo "no .proto files present yet — skipping buf checks"
+          fi
+
+      - name: Specs, events & choreography checks
+        run: |
+          if [ -d specs ]; then
+            echo "eventsalsa check-specs -dir ."
+            eventsalsa check-specs -dir .
+            if find specs -name '*.choreo' -print -quit | grep -q .; then
+              if [ "${{ github.event_name }}" = "pull_request" ]; then
+                choreo lint -strict -base "origin/${{ github.base_ref }}:specs" ./specs
+              else
+                choreo lint -strict ./specs
+              fi
+            fi
+          else
+            echo "specs/ omitted — skipping spec and choreography gates"
+          fi
+          if find "$BACKEND_DIR/internal/component" -path '*/domain/events/*.go' -print -quit 2>/dev/null | grep -q .; then
+            if [ "${{ github.event_name }}" = "pull_request" ]; then
+              eventsalsa check-events -dir . -against "origin/${{ github.base_ref }}"
+            else
+              eventsalsa check-events -dir .
+            fi
+          fi
+
+  e2e:
+    name: Containerized E2E (Venom)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: services/backend/go.mod
+          cache-dependency-path: services/backend/go.sum
+
+      - name: Install Venom
+        run: go install github.com/ovh/venom/cmd/venom@v1.3.0
+
+      - name: Run containerized E2E suite
+        run: ./testing/e2e/run.sh

@@ -1,0 +1,94 @@
+syntax = "proto3";
+
+package reception.queries.v1;
+
+import "google/protobuf/timestamp.proto";
+
+option go_package = "github.com/example/clinic-queue/services/backend/internal/component/reception/public/queries/v1;receptionqueriesv1";
+
+message GetPatientSummary {
+  string patient_id = 1;
+}
+
+message PatientSummary {
+  string patient_id = 1;
+  bool erased = 2;
+  optional string full_name = 3;
+  optional string date_of_birth = 4;
+  optional string contact_phone = 5;
+  optional string contact_email = 6;
+  google.protobuf.Timestamp registered_at = 7;
+  google.protobuf.Timestamp erased_at = 8;
+}
+
+message ListPatientSummaries {
+  int32 limit = 1;
+  int32 offset = 2;
+  optional bool erased = 3;
+}
+
+message PatientSummaryList {
+  repeated PatientSummary items = 1;
+  int64 total = 2;
+}
+
+message ListQueueBoard {
+  string clinic_day = 1;
+  optional string status = 2;
+  int32 limit = 3;
+  int32 offset = 4;
+}
+
+message QueueEntryView {
+  string queue_entry_id = 1;
+  string patient_id = 2;
+  string clinic_day = 3;
+  int64 queue_number = 4;
+  string priority = 5;
+  string status = 6;
+  optional string called_by = 7;
+  optional string cancel_reason = 8;
+  google.protobuf.Timestamp checked_in_at = 9;
+  google.protobuf.Timestamp called_at = 10;
+  google.protobuf.Timestamp cancelled_at = 11;
+  google.protobuf.Timestamp marked_no_show_at = 12;
+  bool specialist_referral_requested = 13;
+  optional string referral_specialty = 14;
+  google.protobuf.Timestamp referral_requested_at = 15;
+  optional string last_escalated_from = 16;
+  optional string last_escalation_reason = 17;
+  optional string last_escalated_by = 18;
+  google.protobuf.Timestamp last_escalated_at = 19;
+}
+
+message QueueBoard {
+  repeated QueueEntryView items = 1;
+  int64 total = 2;
+}
+
+message GetCalledQueueEntry {
+  string clinic_day = 1;
+  string called_by = 2;
+  google.protobuf.Timestamp called_at = 3;
+}
+
+message ListKioskCredentials {
+  int32 limit = 1;
+  int32 offset = 2;
+  optional string status = 3;
+}
+
+message KioskCredentialView {
+  string credential_id = 1;
+  string kiosk_id = 2;
+  string label = 3;
+  string status = 4;
+  google.protobuf.Timestamp expires_at = 5;
+  google.protobuf.Timestamp issued_at = 6;
+  google.protobuf.Timestamp last_verified_at = 7;
+}
+
+message KioskCredentialList {
+  repeated KioskCredentialView items = 1;
+  int64 total = 2;
+}

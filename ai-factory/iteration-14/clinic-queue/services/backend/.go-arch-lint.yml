@@ -1,0 +1,74 @@
+version: 3
+allow: { depOnAnyVendor: false }
+exclude: [integration_test]
+excludeFiles: [_test\.go$]
+
+components:
+  reception/domain:     { in: internal/component/reception/domain/** }
+  reception/public:     { in: internal/component/reception/public/** }
+  reception/infra:      { in: internal/component/reception/infra/** }
+  consultations/domain: { in: internal/component/consultations/domain/** }
+  consultations/public: { in: internal/component/consultations/public/** }
+  consultations/infra:  { in: internal/component/consultations/infra/** }
+  config:               { in: internal/config/** }
+  shared:               { in: internal/shared/** }
+  platform:             { in: internal/platform/** }
+  delivery:             { in: internal/delivery/** }
+  bootstrap:            { in: internal/bootstrap/** }
+  entrypoints:          { in: cmd/** }
+
+deps:
+  # Zero-dep stdlib components (config, shared) are omitted from deps:
+  # because go-arch-lint v3 rejects empty mayDependOn: [] entries.
+  platform:             { anyVendorDeps: true }
+  reception/domain:     { mayDependOn: [reception/domain, shared] }
+  consultations/domain: { mayDependOn: [consultations/domain, shared] }
+  reception/public:     { anyVendorDeps: true }
+  consultations/public: { anyVendorDeps: true }
+  reception/infra:
+    mayDependOn:
+      - reception/infra
+      - reception/domain
+      - reception/public
+      - consultations/public
+      - shared
+      - platform
+    anyVendorDeps: true
+  consultations/infra:
+    mayDependOn:
+      - consultations/infra
+      - consultations/domain
+      - consultations/public
+      - reception/public
+      - shared
+      - platform
+    anyVendorDeps: true
+  delivery:
+    mayDependOn:
+      - delivery
+      - reception/public
+      - consultations/public
+      - shared
+    anyVendorDeps: true
+  bootstrap:
+    mayDependOn:
+      - config
+      - shared
+      - platform
+      - reception/domain
+      - reception/public
+      - reception/infra
+      - consultations/domain
+      - consultations/public
+      - consultations/infra
+    anyVendorDeps: true
+  entrypoints:
+    mayDependOn:
+      - config
+      - bootstrap
+      - delivery
+      - reception/public
+      - consultations/public
+      - shared
+      - platform
+    anyVendorDeps: true

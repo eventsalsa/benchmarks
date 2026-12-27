@@ -1,0 +1,51 @@
+scenario "queue-cancel-waiting-entry" {
+  step reception.RegisterPatient by Receptionist
+  step reception.CheckInPatient by Receptionist
+  step reception.CancelQueueEntry by Receptionist
+}
+
+scenario "queue-no-show-after-call" {
+  step reception.RegisterPatient by Receptionist
+  step reception.CheckInPatient by Kiosk
+  step reception.CallNextPatient by Clinician {
+    consultations.PrepareConsultation -> ConsultationPrepared
+  }
+  step reception.MarkQueueEntryNoShow by Receptionist
+}
+
+scenario "queue-duplicate-active-checkin-rejected" {
+  step reception.RegisterPatient by Receptionist
+  step reception.CheckInPatient by Receptionist
+  step reception.CheckInPatient by Receptionist -> rejected
+}
+
+scenario "queue-kiosk-non-normal-priority-rejected" {
+  step reception.RegisterPatient by Receptionist
+  step reception.CheckInPatient by Kiosk -> rejected
+}
+
+scenario "queue-escalate-waiting-priority" {
+  step reception.RegisterPatient by Receptionist
+  step reception.CheckInPatient by Kiosk
+  step reception.EscalateQueueEntryPriority by Receptionist
+  step reception.EscalateQueueEntryPriority by Clinician
+  step reception.CallNextPatient by Clinician {
+    consultations.PrepareConsultation -> ConsultationPrepared
+  }
+}
+
+scenario "queue-escalate-downgrade-rejected" {
+  step reception.RegisterPatient by Receptionist
+  step reception.CheckInPatient by Receptionist
+  step reception.EscalateQueueEntryPriority by Clinician -> rejected
+}
+
+scenario "queue-no-show-before-call-rejected" {
+  step reception.RegisterPatient by Receptionist
+  step reception.CheckInPatient by Receptionist
+  step reception.MarkQueueEntryNoShow by Receptionist -> rejected
+}
+
+scenario "queue-call-empty-rejected" {
+  step reception.CallNextPatient by Clinician -> rejected
+}

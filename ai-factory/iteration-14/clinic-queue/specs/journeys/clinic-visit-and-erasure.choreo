@@ -1,0 +1,19 @@
+scenario "clinic-visit-and-gdpr-erasure" {
+  step reception.RegisterPatient by Receptionist
+  step reception.CheckInPatient by Receptionist
+  step reception.EscalateQueueEntryPriority by Clinician
+  step reception.CallNextPatient by Clinician {
+    consultations.PrepareConsultation -> ConsultationPrepared
+  }
+  step consultations.StartConsultation by Clinician
+  step consultations.RecordConsultationNote by Clinician
+  step consultations.RecordConsultationOutcome by Clinician
+  step consultations.CompleteConsultation by Clinician -> ConsultationCompleted, ReferralRequested {
+    reception.RecordSpecialistReferral -> SpecialistReferralRecorded
+  }
+  step reception.ErasePatientData by PrivacyOfficer {
+    consultations.EraseConsultationPatientData -> ConsultationPatientDataErased
+  }
+  step reception.ErasePatientData by PrivacyOfficer -> noop
+  step reception.CheckInPatient by Receptionist -> rejected
+}
