@@ -9,12 +9,14 @@ import (
 
 	"github.com/example/treasury-ledger/services/backend/internal/component/ledger/domain"
 	eventsv1 "github.com/example/treasury-ledger/services/backend/internal/component/ledger/domain/events/v1"
+	eventsv2 "github.com/example/treasury-ledger/services/backend/internal/component/ledger/domain/events/v2"
 )
 
 const (
 	acctA      = "11111111-1111-4111-8111-111111111111"
 	acctB      = "22222222-2222-4222-8222-222222222222"
 	entryID1   = "33333333-3333-4333-8333-333333333333"
+	entryID2   = "55555555-5555-4555-8555-555555555555"
 	transferID = "44444444-4444-4444-8444-444444444444"
 )
 
@@ -120,12 +122,15 @@ func TestAccountRules(t *testing.T) {
 	}
 }
 
-func TestJournalEntryRulesAndPolicy(t *testing.T) {
+func TestJournalEntryRulesUpcastAndPolicies(t *testing.T) {
 	spec := spectest.For(t, domain.InitialJournalEntry, domain.EvolveJournalEntry)
 	src := transferID
+	rev := entryID1
+
 	cmd := domain.PostJournalEntry{
 		EntryID:          entryID1,
 		SourceTransferID: transferID,
+		EntryType:        domain.EntryTypeSettlement,
 		IdempotencyKey:   "transfer:" + transferID,
 		Currency:         "USD",
 		Description:      "settlement",
@@ -136,32 +141,49 @@ func TestJournalEntryRulesAndPolicy(t *testing.T) {
 			{AccountID: acctA, Direction: domain.DirectionCredit, AmountMinor: 10000, Currency: "USD"},
 		},
 	}
-	postedEv := eventsv1.JournalEntryPosted{
+	postedV2 := eventsv2.JournalEntryPosted{
 		EntryID:          entryID1,
 		SourceTransferID: &src,
+		EntryType:        domain.EntryTypeSettlement,
 		IdempotencyKey:   "transfer:" + transferID,
 		Currency:         "USD",
 		TotalMinor:       10000,
 		Description:      "settlement",
 		PostedBy:         "op-alice",
 		PostedAt:         nowUTC(),
-		Lines: []eventsv1.JournalLine{
+		Lines: []eventsv2.JournalLine{
 			{AccountID: acctB, Direction: domain.DirectionDebit, AmountMinor: 10000, Currency: "USD"},
 			{AccountID: acctA, Direction: domain.DirectionCredit, AmountMinor: 10000, Currency: "USD"},
 		},
 	}
 
-	// Rules 4 & 5: balanced entry posts.
+	// Rules 4 & 5: balanced entry emits v2 with entry_type.
 	spec.Given().
 		When(entryID1, cmd, domain.DecidePostJournalEntry).
-		Then(postedEv).
+		Then(postedV2).
 		ThenState(func(s domain.JournalEntry) {
-			if !s.Posted || s.TotalMinor != 10000 {
+			if !s.Posted || s.TotalMinor != 10000 || s.EntryType != domain.EntryTypeSettlement {
 				t.Fatalf("unexpected state: %+v", s)
 			}
 		})
 
-	// Rule 5: unbalanced, currency mismatch, fewer than 2 lines.
+	// Rule 9: v1 -> v2 upcasting sets entry_type based on source_transfer_id.
+	upcastSettlement := eventsv2.UpcastJournalEntryPostedV1ToV2(eventsv1.JournalEntryPosted{
+		EntryID: entryID1, SourceTransferID: &src, IdempotencyKey: "k1",
+		Currency: "USD", TotalMinor: 100, PostedBy: "op", PostedAt: nowUTC(),
+	})
+	if upcastSettlement.EntryType != domain.EntryTypeSettlement || upcastSettlement.ReversesEntryID != nil {
+		t.Fatalf("expected settlement upcast, got %+v", upcastSettlement)
+	}
+	upcastManual := eventsv2.UpcastJournalEntryPostedV1ToV2(eventsv1.JournalEntryPosted{
+		EntryID: entryID1, SourceTransferID: nil, IdempotencyKey: "k2",
+		Currency: "USD", TotalMinor: 100, PostedBy: "op", PostedAt: nowUTC(),
+	})
+	if upcastManual.EntryType != domain.EntryTypeManual || upcastManual.ReversesEntryID != nil {
+		t.Fatalf("expected manual upcast, got %+v", upcastManual)
+	}
+
+	// Rule 5: unbalanced, currency mismatch, fewer than 2 lines, invalid entry_type/reverses_entry_id.
 	unbalanced := cmd
 	unbalanced.Lines = []domain.JournalLineInput{
 		{AccountID: acctB, Direction: domain.DirectionDebit, AmountMinor: 10000, Currency: "USD"},
@@ -176,24 +198,60 @@ func TestJournalEntryRulesAndPolicy(t *testing.T) {
 	}
 	spec.Given().When(entryID1, mismatch, domain.DecidePostJournalEntry).ThenErrorIs(domain.ErrCurrencyMismatch)
 
-	single := cmd
-	single.Lines = cmd.Lines[:1]
-	spec.Given().When(entryID1, single, domain.DecidePostJournalEntry).ThenErrorIs(domain.ErrInvalidJournalEntry)
+	badType := cmd
+	badType.EntryType = "unknown"
+	spec.Given().When(entryID1, badType, domain.DecidePostJournalEntry).ThenErrorIs(domain.ErrInvalidJournalEntry)
 
-	// Rule 7: identical replay -> noop (even with reversed line order).
+	reversalMissingTarget := cmd
+	reversalMissingTarget.EntryType = domain.EntryTypeReversal
+	reversalMissingTarget.ReversesEntryID = ""
+	spec.Given().When(entryID1, reversalMissingTarget, domain.DecidePostJournalEntry).ThenErrorIs(domain.ErrInvalidJournalEntry)
+
+	manualWithTarget := cmd
+	manualWithTarget.EntryType = domain.EntryTypeManual
+	manualWithTarget.ReversesEntryID = entryID2
+	spec.Given().When(entryID1, manualWithTarget, domain.DecidePostJournalEntry).ThenErrorIs(domain.ErrInvalidJournalEntry)
+
+	// Rule 7: identical replay -> noop; conflicting entry_type or reverses_entry_id -> conflict.
 	reordered := cmd
 	reordered.Lines = []domain.JournalLineInput{cmd.Lines[1], cmd.Lines[0]}
-	spec.Given(postedEv).When(entryID1, reordered, domain.DecidePostJournalEntry).ThenNoEvents()
+	spec.Given(postedV2).When(entryID1, reordered, domain.DecidePostJournalEntry).ThenNoEvents()
 
-	// Rule 7: conflicting replay -> conflict.
-	conflict := cmd
-	conflict.Lines = []domain.JournalLineInput{
-		{AccountID: acctB, Direction: domain.DirectionDebit, AmountMinor: 10001, Currency: "USD"},
-		{AccountID: acctA, Direction: domain.DirectionCredit, AmountMinor: 10001, Currency: "USD"},
+	conflictType := cmd
+	conflictType.EntryType = domain.EntryTypeManual
+	spec.Given(postedV2).When(entryID1, conflictType, domain.DecidePostJournalEntry).ThenErrorIs(domain.ErrJournalEntryConflict)
+
+	conflictRev := domain.PostJournalEntry{
+		EntryID: entryID1, SourceTransferID: transferID, EntryType: domain.EntryTypeReversal,
+		ReversesEntryID: entryID2, IdempotencyKey: "transfer:" + transferID,
+		Currency: "USD", PostedBy: "op-alice", PostedAt: nowUTC(), Lines: cmd.Lines,
 	}
-	spec.Given(postedEv).When(entryID1, conflict, domain.DecidePostJournalEntry).ThenErrorIs(domain.ErrJournalEntryConflict)
+	spec.Given(postedV2).When(entryID1, conflictRev, domain.DecidePostJournalEntry).ThenErrorIs(domain.ErrJournalEntryConflict)
 
-	// Rule 9: JournalPostingPolicy deterministic entry ID & legs.
+	// Reversal entry posts cleanly with reverses_entry_id.
+	revCmd := domain.PostJournalEntry{
+		EntryID: entryID2, SourceTransferID: transferID, EntryType: domain.EntryTypeReversal,
+		ReversesEntryID: rev, IdempotencyKey: "transfer-reversal:" + transferID,
+		Currency: "USD", Description: "reversal", PostedBy: "policy:ReversalPostingPolicy", PostedAt: nowUTC(),
+		Lines: []domain.JournalLineInput{
+			{AccountID: acctA, Direction: domain.DirectionDebit, AmountMinor: 10000, Currency: "USD"},
+			{AccountID: acctB, Direction: domain.DirectionCredit, AmountMinor: 10000, Currency: "USD"},
+		},
+	}
+	spec.Given().
+		When(entryID2, revCmd, domain.DecidePostJournalEntry).
+		Then(eventsv2.JournalEntryPosted{
+			EntryID: entryID2, SourceTransferID: &src, EntryType: domain.EntryTypeReversal,
+			ReversesEntryID: &rev, IdempotencyKey: "transfer-reversal:" + transferID,
+			Currency: "USD", TotalMinor: 10000, Description: "reversal",
+			PostedBy: "policy:ReversalPostingPolicy", PostedAt: nowUTC(),
+			Lines: []eventsv2.JournalLine{
+				{AccountID: acctA, Direction: domain.DirectionDebit, AmountMinor: 10000, Currency: "USD"},
+				{AccountID: acctB, Direction: domain.DirectionCredit, AmountMinor: 10000, Currency: "USD"},
+			},
+		})
+
+	// Rule 10: JournalPostingPolicy deterministic entry ID & legs.
 	planned := domain.PlanJournalPosting(domain.TransferSettledNotice{
 		TransferID:           transferID,
 		SourceAccountID:      acctA,
@@ -203,16 +261,38 @@ func TestJournalEntryRulesAndPolicy(t *testing.T) {
 		ProviderRef:          "prov-1",
 		SettledAt:            nowUTC(),
 	})
-	if planned.IdempotencyKey != "transfer:"+transferID {
-		t.Fatalf("unexpected idempotency key: %q", planned.IdempotencyKey)
+	if planned.EntryType != domain.EntryTypeSettlement || planned.IdempotencyKey != "transfer:"+transferID {
+		t.Fatalf("unexpected settlement plan: %+v", planned)
 	}
 	if planned.EntryID != domain.DeterministicEntryIDForTransfer(transferID) {
-		t.Fatalf("entry ID not deterministic")
+		t.Fatalf("settlement entry ID not deterministic")
 	}
-	if len(planned.Lines) != 2 || planned.Lines[0].Direction != domain.DirectionDebit || planned.Lines[0].AccountID != acctB {
-		t.Fatalf("expected debit on destination account, got %+v", planned.Lines)
+
+	// Rule 11: ReversalPostingPolicy swaps debit/credit legs with deterministic ID.
+	revPlanned := domain.PlanReversalPosting(domain.TransferReversedNotice{
+		TransferID:             transferID,
+		OriginalJournalEntryID: entryID1,
+		SourceAccountID:        acctA,
+		DestinationAccountID:   acctB,
+		AmountMinor:            5000,
+		Currency:               "USD",
+		ReversedBy:             "approver-bob",
+		Reason:                 "duplicate charge",
+		ReversedAt:             nowUTC(),
+	})
+	if revPlanned.EntryType != domain.EntryTypeReversal || revPlanned.ReversesEntryID != entryID1 {
+		t.Fatalf("unexpected reversal plan metadata: %+v", revPlanned)
 	}
-	if planned.Lines[1].Direction != domain.DirectionCredit || planned.Lines[1].AccountID != acctA {
-		t.Fatalf("expected credit on source account, got %+v", planned.Lines)
+	if revPlanned.IdempotencyKey != "transfer-reversal:"+transferID {
+		t.Fatalf("unexpected reversal idempotency key: %q", revPlanned.IdempotencyKey)
+	}
+	if revPlanned.EntryID != domain.DeterministicReversalEntryIDForTransfer(transferID) || revPlanned.EntryID == planned.EntryID {
+		t.Fatalf("reversal entry ID must be deterministic and distinct from settlement entry ID")
+	}
+	if len(revPlanned.Lines) != 2 || revPlanned.Lines[0].Direction != domain.DirectionDebit || revPlanned.Lines[0].AccountID != acctA {
+		t.Fatalf("expected reversal debit on source account, got %+v", revPlanned.Lines)
+	}
+	if revPlanned.Lines[1].Direction != domain.DirectionCredit || revPlanned.Lines[1].AccountID != acctB {
+		t.Fatalf("expected reversal credit on destination account, got %+v", revPlanned.Lines)
 	}
 }

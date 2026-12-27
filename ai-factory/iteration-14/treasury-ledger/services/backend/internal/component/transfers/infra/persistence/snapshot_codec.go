@@ -19,25 +19,36 @@ import (
 
 // transferSnapshotDTO separates persisted snapshot schema from the domain struct.
 type transferSnapshotDTO struct {
-	ID                       string    `json:"id"`
-	SourceAccountID          string    `json:"source_account_id"`
-	DestinationAccountID     string    `json:"destination_account_id"`
-	DestinationAccountNumber string    `json:"destination_account_number,omitempty"`
-	DestinationRoutingNumber string    `json:"destination_routing_number,omitempty"`
-	DestinationAccountLast4  string    `json:"destination_account_last4"`
-	AmountMinor              int64     `json:"amount_minor"`
-	Currency                 string    `json:"currency"`
-	IdempotencyKey           string    `json:"idempotency_key"`
-	InitiatedBy              string    `json:"initiated_by"`
-	Status                   string    `json:"status"`
-	ProviderRef              string    `json:"provider_ref,omitempty"`
-	FailureReasonCode        string    `json:"failure_reason_code,omitempty"`
-	CancelledBy              string    `json:"cancelled_by,omitempty"`
-	CancelReason             string    `json:"cancel_reason,omitempty"`
-	JournalEntryID           string    `json:"journal_entry_id,omitempty"`
-	BankDetailsErased        bool      `json:"bank_details_erased"`
-	CreatedAt                time.Time `json:"created_at"`
-	UpdatedAt                time.Time `json:"updated_at"`
+	ID                       string     `json:"id"`
+	SourceAccountID          string     `json:"source_account_id"`
+	DestinationAccountID     string     `json:"destination_account_id"`
+	DestinationAccountNumber string     `json:"destination_account_number,omitempty"`
+	DestinationRoutingNumber string     `json:"destination_routing_number,omitempty"`
+	DestinationAccountLast4  string     `json:"destination_account_last4"`
+	AmountMinor              int64      `json:"amount_minor"`
+	Currency                 string     `json:"currency"`
+	IdempotencyKey           string     `json:"idempotency_key"`
+	InitiatedBy              string     `json:"initiated_by"`
+	RequiresApproval         bool       `json:"requires_approval"`
+	Status                   string     `json:"status"`
+	ApprovedBy               string     `json:"approved_by,omitempty"`
+	ApprovalReason           string     `json:"approval_reason,omitempty"`
+	ApprovedAt               *time.Time `json:"approved_at,omitempty"`
+	RejectedBy               string     `json:"rejected_by,omitempty"`
+	RejectionReason          string     `json:"rejection_reason,omitempty"`
+	RejectedAt               *time.Time `json:"rejected_at,omitempty"`
+	ProviderRef              string     `json:"provider_ref,omitempty"`
+	FailureReasonCode        string     `json:"failure_reason_code,omitempty"`
+	CancelledBy              string     `json:"cancelled_by,omitempty"`
+	CancelReason             string     `json:"cancel_reason,omitempty"`
+	JournalEntryID           string     `json:"journal_entry_id,omitempty"`
+	ReversedBy               string     `json:"reversed_by,omitempty"`
+	ReversalReason           string     `json:"reversal_reason,omitempty"`
+	ReversedAt               *time.Time `json:"reversed_at,omitempty"`
+	ReversalJournalEntryID   string     `json:"reversal_journal_entry_id,omitempty"`
+	BankDetailsErased        bool       `json:"bank_details_erased"`
+	CreatedAt                time.Time  `json:"created_at"`
+	UpdatedAt                time.Time  `json:"updated_at"`
 }
 
 // NewTransferSnapshotCodec returns a JSON codec backed by transferSnapshotDTO.
@@ -55,12 +66,23 @@ func NewTransferSnapshotCodec() snapshot.Codec[domain.Transfer] {
 				Currency:                 s.Currency,
 				IdempotencyKey:           s.IdempotencyKey,
 				InitiatedBy:              s.InitiatedBy,
+				RequiresApproval:         s.RequiresApproval,
 				Status:                   s.Status,
+				ApprovedBy:               s.ApprovedBy,
+				ApprovalReason:           s.ApprovalReason,
+				ApprovedAt:               s.ApprovedAt,
+				RejectedBy:               s.RejectedBy,
+				RejectionReason:          s.RejectionReason,
+				RejectedAt:               s.RejectedAt,
 				ProviderRef:              s.ProviderRef,
 				FailureReasonCode:        s.FailureReasonCode,
 				CancelledBy:              s.CancelledBy,
 				CancelReason:             s.CancelReason,
 				JournalEntryID:           s.JournalEntryID,
+				ReversedBy:               s.ReversedBy,
+				ReversalReason:           s.ReversalReason,
+				ReversedAt:               s.ReversedAt,
+				ReversalJournalEntryID:   s.ReversalJournalEntryID,
 				BankDetailsErased:        s.BankDetailsErased,
 				CreatedAt:                s.CreatedAt,
 				UpdatedAt:                s.UpdatedAt,
@@ -83,12 +105,23 @@ func NewTransferSnapshotCodec() snapshot.Codec[domain.Transfer] {
 				Currency:                 dto.Currency,
 				IdempotencyKey:           dto.IdempotencyKey,
 				InitiatedBy:              dto.InitiatedBy,
+				RequiresApproval:         dto.RequiresApproval,
 				Status:                   dto.Status,
+				ApprovedBy:               dto.ApprovedBy,
+				ApprovalReason:           dto.ApprovalReason,
+				ApprovedAt:               dto.ApprovedAt,
+				RejectedBy:               dto.RejectedBy,
+				RejectionReason:          dto.RejectionReason,
+				RejectedAt:               dto.RejectedAt,
 				ProviderRef:              dto.ProviderRef,
 				FailureReasonCode:        dto.FailureReasonCode,
 				CancelledBy:              dto.CancelledBy,
 				CancelReason:             dto.CancelReason,
 				JournalEntryID:           dto.JournalEntryID,
+				ReversedBy:               dto.ReversedBy,
+				ReversalReason:           dto.ReversalReason,
+				ReversedAt:               dto.ReversedAt,
+				ReversalJournalEntryID:   dto.ReversalJournalEntryID,
 				BankDetailsErased:        dto.BankDetailsErased,
 				CreatedAt:                dto.CreatedAt,
 				UpdatedAt:                dto.UpdatedAt,

@@ -19,7 +19,9 @@ context ledger {
 
   contract ledger.integration.journal_entry_posted.v1
 
-  event AccountOpened v1 {
+  contract ledger.integration.journal_entry_posted.v2
+
+  event AccountOpened v1 frozen {
     aggregate Account
     fields {
       account_id: uuid
@@ -32,7 +34,7 @@ context ledger {
     }
   }
 
-  event AccountClosed v1 {
+  event AccountClosed v1 frozen {
     aggregate Account
     fields {
       account_id: uuid
@@ -42,11 +44,27 @@ context ledger {
     }
   }
 
-  event JournalEntryPosted v1 {
+  event JournalEntryPosted v1 frozen {
     aggregate JournalEntry
     fields {
       entry_id: uuid
       source_transfer_id: uuid?
+      idempotency_key: string
+      currency: string
+      total_minor: int64
+      description: string
+      posted_by: string
+      posted_at: timestamp
+    }
+  }
+
+  event JournalEntryPosted v2 upcasts v1 {
+    aggregate JournalEntry
+    fields {
+      entry_id: uuid
+      source_transfer_id: uuid?
+      entry_type: string
+      reverses_entry_id: uuid?
       idempotency_key: string
       currency: string
       total_minor: int64
@@ -80,10 +98,17 @@ context ledger {
 
   on JournalEntryPosted {
     publishes ledger.integration.journal_entry_posted.v1 via "JournalEntryPosted Outbound ACL"
+    publishes ledger.integration.journal_entry_posted.v2 via "ReversalPosted Outbound ACL"
   }
 
   policy JournalPostingPolicy {
     on contract transfers.integration.transfer_settled.v1 via "TransferSettled Inbound ACL" {
+      dispatches PostJournalEntry
+    }
+  }
+
+  policy ReversalPostingPolicy {
+    on contract transfers.integration.transfer_reversed.v1 via "TransferReversed Inbound ACL" {
       dispatches PostJournalEntry
     }
   }

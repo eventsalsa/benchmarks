@@ -35,6 +35,8 @@ export LOG_LEVEL="${LOG_LEVEL:-info}"
 
 export E2E_CANARY_ACCT="CANARY-ACCT-${RUN_TOKEN}"
 export E2E_CANARY_ROUTE="CANARY-ROUTE-${RUN_TOKEN}"
+export E2E_CANARY_HV_ACCT="CANARY-HV-ACCT-${RUN_TOKEN}"
+export E2E_CANARY_HV_ROUTE="CANARY-HV-ROUTE-${RUN_TOKEN}"
 export E2E_DLQ_CANARY="CANARY-DLQ-${RUN_TOKEN}"
 
 TMPDIR_E2E="$(mktemp -d)"
@@ -91,10 +93,13 @@ func main() {
 	pemOneLine := strings.ReplaceAll(strings.TrimSpace(string(pemBytes)), "\n", `\n`)
 
 	out, _ := json.Marshal(map[string]string{
-		"pub_pem":          pemOneLine,
-		"operator_token":   mint(priv, "e2e-operator", []string{"treasury_operator"}),
-		"viewer_token":     mint(priv, "e2e-viewer", []string{"treasury_viewer"}),
-		"compliance_token": mint(priv, "e2e-compliance", []string{"compliance_officer"}),
+		"pub_pem":              pemOneLine,
+		"operator_token":       mint(priv, "e2e-operator", []string{"treasury_operator"}),
+		"approver_token":       mint(priv, "e2e-approver", []string{"treasury_approver"}),
+		"self_approver_token":  mint(priv, "e2e-self-dual", []string{"treasury_operator", "treasury_approver"}),
+		"finance_viewer_token": mint(priv, "e2e-finance-viewer", []string{"finance_viewer"}),
+		"viewer_token":         mint(priv, "e2e-viewer", []string{"treasury_viewer"}),
+		"compliance_token":     mint(priv, "e2e-compliance", []string{"compliance_officer"}),
 	})
 	fmt.Println(string(out))
 }
@@ -103,6 +108,9 @@ GOEOF
 AUTH_JSON="$(go run "${TMPDIR_E2E}/mint_auth.go")"
 export AUTH_JWT_PUBLIC_KEY_PEM="$(printf '%s' "$AUTH_JSON" | python3 -c 'import sys,json; print(json.load(sys.stdin)["pub_pem"])')"
 OPERATOR_TOKEN="$(printf '%s' "$AUTH_JSON" | python3 -c 'import sys,json; print(json.load(sys.stdin)["operator_token"])')"
+APPROVER_TOKEN="$(printf '%s' "$AUTH_JSON" | python3 -c 'import sys,json; print(json.load(sys.stdin)["approver_token"])')"
+SELF_APPROVER_TOKEN="$(printf '%s' "$AUTH_JSON" | python3 -c 'import sys,json; print(json.load(sys.stdin)["self_approver_token"])')"
+FINANCE_VIEWER_TOKEN="$(printf '%s' "$AUTH_JSON" | python3 -c 'import sys,json; print(json.load(sys.stdin)["finance_viewer_token"])')"
 VIEWER_TOKEN="$(printf '%s' "$AUTH_JSON" | python3 -c 'import sys,json; print(json.load(sys.stdin)["viewer_token"])')"
 COMPLIANCE_TOKEN="$(printf '%s' "$AUTH_JSON" | python3 -c 'import sys,json; print(json.load(sys.stdin)["compliance_token"])')"
 
@@ -169,11 +177,16 @@ venom run testing/e2e/venom/*.yml \
   --var "db_ro_dsn=${E2E_DB_RO_DSN}" \
   --var "compose_project=${PROJECT}" \
   --var "operator_token=${OPERATOR_TOKEN}" \
+  --var "approver_token=${APPROVER_TOKEN}" \
+  --var "self_approver_token=${SELF_APPROVER_TOKEN}" \
+  --var "finance_viewer_token=${FINANCE_VIEWER_TOKEN}" \
   --var "viewer_token=${VIEWER_TOKEN}" \
   --var "compliance_token=${COMPLIANCE_TOKEN}" \
   --var "webhook_secret=${PAYMENT_WEBHOOK_SECRET}" \
   --var "canary_acct=${E2E_CANARY_ACCT}" \
   --var "canary_route=${E2E_CANARY_ROUTE}" \
+  --var "canary_hv_acct=${E2E_CANARY_HV_ACCT}" \
+  --var "canary_hv_route=${E2E_CANARY_HV_ROUTE}" \
   --var "canary_dlq=${E2E_DLQ_CANARY}" \
   --var "natspub_src=${TMPDIR_E2E}/natspub.go" \
   --var "repo_root=${REPO_ROOT}"

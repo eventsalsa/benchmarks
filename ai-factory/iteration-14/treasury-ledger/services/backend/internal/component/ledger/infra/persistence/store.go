@@ -6,6 +6,9 @@ import (
 	"eventsalsa.dev/snapshot"
 	snapshotpostgres "eventsalsa.dev/snapshot/postgres"
 	storepostgres "eventsalsa.dev/store/postgres"
+
+	eventsv1 "github.com/example/treasury-ledger/services/backend/internal/component/ledger/domain/events/v1"
+	eventsv2 "github.com/example/treasury-ledger/services/backend/internal/component/ledger/domain/events/v2"
 )
 
 // NewEventStore returns a schema-isolated PostgreSQL event store for ledger.
@@ -31,9 +34,22 @@ func NewDLQ() (*dlqpostgres.DLQ, error) {
 	)
 }
 
-// NewEventCodec wraps eventmap-gen's MarshalEvent and FromESEvent as a cqrspostgres.EventCodec.
+// NewEventDecoder constructs the generated eventmap-gen upcasting Decoder (v1 -> v2).
+func NewEventDecoder() (*Decoder, error) {
+	return NewDecoder(Upcasters{
+		JournalEntryPostedV1ToV2: func(old eventsv1.JournalEntryPosted) (eventsv2.JournalEntryPosted, error) {
+			return eventsv2.UpcastJournalEntryPostedV1ToV2(old), nil
+		},
+	})
+}
+
+// NewEventCodec wraps eventmap-gen's MarshalEvent and upcasting Decoder as a cqrspostgres.EventCodec.
 func NewEventCodec() (cqrspostgres.EventCodec[any], error) {
-	return cqrspostgres.NewEventMapCodec(MarshalEvent, FromESEvent)
+	dec, err := NewEventDecoder()
+	if err != nil {
+		return nil, err
+	}
+	return cqrspostgres.NewEventMapCodec(MarshalEvent, dec.Decode)
 }
 
 // NewGzipTransformers returns Gzip payload compression transformers for ledger snapshots.

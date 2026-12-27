@@ -41,7 +41,7 @@ func DecideRecordSettlementCallback(state Transfer, cmd RecordSettlementCallback
 			return nil, nil
 		}
 		return nil, ErrSettlementStateConflict
-	case StatusCancelled:
+	case StatusCancelled, StatusPendingApproval, StatusRejected, StatusReversalPending, StatusReversed:
 		return nil, ErrSettlementStateConflict
 	case StatusPendingSettlement:
 		if cmd.AmountMinor != state.AmountMinor || currency != state.Currency {

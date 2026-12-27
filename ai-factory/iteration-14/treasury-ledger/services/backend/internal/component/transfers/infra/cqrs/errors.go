@@ -21,16 +21,22 @@ func ClassifyError(err error) error {
 		return command.Reject(errors.Join(public.ErrConflict, domain.ErrDuplicateIdempotencyKey))
 	}
 	switch {
-	case errors.Is(err, domain.ErrInvalidTransferRequest):
+	case errors.Is(err, domain.ErrInvalidTransferRequest),
+		errors.Is(err, domain.ErrInvalidReversalRequest):
 		return command.Reject(errors.Join(public.ErrInvalidRequest, err))
 	case errors.Is(err, domain.ErrTransferNotFound):
 		return command.Reject(errors.Join(public.ErrNotFound, err))
 	case errors.Is(err, domain.ErrDuplicateIdempotencyKey),
+		errors.Is(err, domain.ErrTransferNotPendingApproval),
+		errors.Is(err, domain.ErrSelfApprovalForbidden),
 		errors.Is(err, domain.ErrSettlementStateConflict),
 		errors.Is(err, domain.ErrSettlementMismatch),
 		errors.Is(err, domain.ErrTransferAlreadyFinalized),
 		errors.Is(err, domain.ErrTransferNotSettled),
-		errors.Is(err, domain.ErrPostingMismatch):
+		errors.Is(err, domain.ErrPostingMismatch),
+		errors.Is(err, domain.ErrTransferNotReversible),
+		errors.Is(err, domain.ErrReversalStateConflict),
+		errors.Is(err, domain.ErrTransferNotPendingReversal):
 		return command.Reject(errors.Join(public.ErrConflict, err))
 	default:
 		return nil

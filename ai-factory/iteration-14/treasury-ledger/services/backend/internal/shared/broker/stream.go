@@ -3,6 +3,7 @@ package broker
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/nats-io/nats.go"
@@ -16,7 +17,10 @@ func DefaultSubjects() []string {
 	return []string{
 		"transfers.integration.transfer_settled.v1",
 		"transfers.integration.customer_notified.v1",
+		"transfers.integration.transfer_reversed.v1",
+		"transfers.integration.customer_reversal_notified.v1",
 		"ledger.integration.journal_entry_posted.v1",
+		"ledger.integration.journal_entry_posted.v2",
 	}
 }
 
@@ -53,7 +57,7 @@ func EnsureStream(natsURL string, subjects []string) error {
 	}
 
 	// Update stream if subjects drifted (idempotent).
-	if len(info.Config.Subjects) != len(subjects) {
+	if !slices.Equal(info.Config.Subjects, subjects) {
 		if _, updErr := js.UpdateStream(cfg); updErr != nil {
 			return fmt.Errorf("update jetstream stream %s: %w", StreamName, updErr)
 		}

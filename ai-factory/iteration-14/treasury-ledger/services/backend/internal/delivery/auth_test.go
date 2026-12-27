@@ -25,6 +25,7 @@ import (
 
 func TestOperationRolesCoverAllGeneratedOperations(t *testing.T) {
 	allOps := []openapi.OperationName{
+		openapi.ApproveTransferOperation,
 		openapi.CancelTransferOperation,
 		openapi.CloseAccountOperation,
 		openapi.EraseTransferBankDetailsOperation,
@@ -37,6 +38,8 @@ func TestOperationRolesCoverAllGeneratedOperations(t *testing.T) {
 		openapi.ListTransfersOperation,
 		openapi.OpenAccountOperation,
 		openapi.PostJournalEntryOperation,
+		openapi.RejectTransferOperation,
+		openapi.ReverseTransferOperation,
 	}
 	for _, op := range allOps {
 		roles, ok := delivery.OperationRoles[op]
@@ -108,6 +111,65 @@ func TestJWTSecurityHandler(t *testing.T) {
 	actor, ok := delivery.ActorFromContext(ctx)
 	if !ok || actor.Subject != "comp-1" {
 		t.Fatalf("unexpected actor: %+v ok=%v", actor, ok)
+	}
+
+	// Approver can approve/reject/reverse but cannot initiate transfer.
+	approverTok := signToken(t, priv, "approver-1", []string{delivery.RoleTreasuryApprover})
+	for _, allowed := range []openapi.OperationName{
+		openapi.ApproveTransferOperation,
+		openapi.RejectTransferOperation,
+		openapi.ReverseTransferOperation,
+		openapi.ListTransfersOperation,
+		openapi.GetTransferOperation,
+		openapi.ListAccountsOperation,
+		openapi.GetAccountOperation,
+		openapi.ListLedgerEntriesOperation,
+		openapi.GetLedgerEntryOperation,
+	} {
+		if _, err := sec.HandleBearerAuth(context.Background(), allowed, openapi.BearerAuth{Token: approverTok}); err != nil {
+			t.Fatalf("expected approver allowed on %s, got %v", allowed, err)
+		}
+	}
+	if _, err := sec.HandleBearerAuth(context.Background(), openapi.InitiateTransferOperation, openapi.BearerAuth{Token: approverTok}); err == nil {
+		t.Fatalf("expected approver denied on initiateTransfer")
+	}
+
+	// Operator denied on approve/reject/reverse.
+	opTok := signToken(t, priv, "op-1", []string{delivery.RoleTreasuryOperator})
+	for _, denied := range []openapi.OperationName{
+		openapi.ApproveTransferOperation,
+		openapi.RejectTransferOperation,
+		openapi.ReverseTransferOperation,
+	} {
+		if _, err := sec.HandleBearerAuth(context.Background(), denied, openapi.BearerAuth{Token: opTok}); err == nil {
+			t.Fatalf("expected operator denied on %s", denied)
+		}
+	}
+
+	// Finance viewer can read ledger accounts/entries only; denied on transfers & mutations.
+	finTok := signToken(t, priv, "fin-1", []string{delivery.RoleFinanceViewer})
+	for _, allowed := range []openapi.OperationName{
+		openapi.ListAccountsOperation,
+		openapi.GetAccountOperation,
+		openapi.ListLedgerEntriesOperation,
+		openapi.GetLedgerEntryOperation,
+	} {
+		if _, err := sec.HandleBearerAuth(context.Background(), allowed, openapi.BearerAuth{Token: finTok}); err != nil {
+			t.Fatalf("expected finance_viewer allowed on %s, got %v", allowed, err)
+		}
+	}
+	for _, denied := range []openapi.OperationName{
+		openapi.ListTransfersOperation,
+		openapi.GetTransferOperation,
+		openapi.InitiateTransferOperation,
+		openapi.OpenAccountOperation,
+		openapi.PostJournalEntryOperation,
+		openapi.ApproveTransferOperation,
+		openapi.ReverseTransferOperation,
+	} {
+		if _, err := sec.HandleBearerAuth(context.Background(), denied, openapi.BearerAuth{Token: finTok}); err == nil {
+			t.Fatalf("expected finance_viewer denied on %s", denied)
+		}
 	}
 }
 

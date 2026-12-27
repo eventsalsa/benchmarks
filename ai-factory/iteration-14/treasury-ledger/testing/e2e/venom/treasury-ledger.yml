@@ -8,11 +8,16 @@ vars:
   db_ro_dsn: ""
   compose_project: "iter14-treasury-ledger-e2e"
   operator_token: ""
+  approver_token: ""
+  self_approver_token: ""
+  finance_viewer_token: ""
   viewer_token: ""
   compliance_token: ""
   webhook_secret: ""
   canary_acct: "CANARY-ACCT"
   canary_route: "CANARY-ROUTE"
+  canary_hv_acct: "CANARY-HV-ACCT"
+  canary_hv_route: "CANARY-HV-ROUTE"
   canary_dlq: "CANARY-DLQ"
   natspub_src: ""
   repo_root: ""
@@ -488,3 +493,376 @@ testcases:
           - "SELECT id FROM ledger.dlq_entries WHERE encode(payload, 'escape') LIKE '%{{.canary_dlq}}%' LIMIT 1;"
         assertions:
           - result.queries.queries0.rows ShouldHaveLength 1
+
+  - name: release2_dual_control_approval_rejection_and_self_approval
+    steps:
+      - name: open_hv_source_account
+        type: http
+        method: POST
+        url: "{{.base_url}}/v1/ledger/accounts"
+        headers:
+          Authorization: "Bearer {{.operator_token}}"
+          Content-Type: "application/json"
+        body: '{"code":"E2E-HV-SRC","name":"E2E HV Source","account_type":"asset","currency":"USD"}'
+        vars:
+          hv_src_id:
+            from: result.bodyjson.account_id
+        assertions:
+          - result.statuscode ShouldEqual 201
+
+      - name: open_hv_dest_account
+        type: http
+        method: POST
+        url: "{{.base_url}}/v1/ledger/accounts"
+        headers:
+          Authorization: "Bearer {{.operator_token}}"
+          Content-Type: "application/json"
+        body: '{"code":"E2E-HV-DST","name":"E2E HV Dest","account_type":"asset","currency":"USD"}'
+        vars:
+          hv_dst_id:
+            from: result.bodyjson.account_id
+        assertions:
+          - result.statuscode ShouldEqual 201
+
+      - name: initiate_high_value_transfer_pending_approval
+        type: http
+        method: POST
+        url: "{{.base_url}}/v1/transfers"
+        headers:
+          Authorization: "Bearer {{.self_approver_token}}"
+          Content-Type: "application/json"
+        body: >-
+          {"source_account_id":"{{.hv_src_id}}","destination_account_id":"{{.hv_dst_id}}","destination_account_number":"{{.canary_hv_acct}}-4321","destination_routing_number":"{{.canary_hv_route}}-0999","amount_minor":1500000,"currency":"USD","idempotency_key":"e2e-hv-approve-1"}
+        vars:
+          hv_approve_tid:
+            from: result.bodyjson.transfer_id
+        assertions:
+          - result.statuscode ShouldEqual 202
+          - result.bodyjson.status ShouldEqual "pending_approval"
+
+      - name: verify_high_value_transfer_not_dispatched_before_approval
+        type: exec
+        script: >-
+          docker compose -p "{{.compose_project}}"
+          -f "{{.repo_root}}/infra/local/compose.yaml"
+          -f "{{.repo_root}}/infra/e2e/compose.override.yaml"
+          logs --no-color payment-provider-stub
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldNotContainSubstring "e2e-hv-approve-1"
+
+      - name: self_approval_forbidden_409
+        type: http
+        method: POST
+        url: "{{.base_url}}/v1/transfers/{{.hv_approve_tid}}/approve"
+        headers:
+          Authorization: "Bearer {{.self_approver_token}}"
+          Content-Type: "application/json"
+        body: '{"reason":"self attempt"}'
+        assertions:
+          - result.statuscode ShouldEqual 409
+          - result.body ShouldNotContainSubstring "sqlstate"
+
+      - name: self_rejection_forbidden_409
+        type: http
+        method: POST
+        url: "{{.base_url}}/v1/transfers/{{.hv_approve_tid}}/reject"
+        headers:
+          Authorization: "Bearer {{.self_approver_token}}"
+          Content-Type: "application/json"
+        body: '{"reason":"self reject"}'
+        assertions:
+          - result.statuscode ShouldEqual 409
+
+      - name: distinct_approver_approves_transfer
+        type: http
+        method: POST
+        url: "{{.base_url}}/v1/transfers/{{.hv_approve_tid}}/approve"
+        headers:
+          Authorization: "Bearer {{.approver_token}}"
+          Content-Type: "application/json"
+        body: '{"reason":"treasury committee approved"}'
+        assertions:
+          - result.statuscode ShouldEqual 200
+          - result.bodyjson.status ShouldEqual "pending_settlement"
+
+      - name: verify_approved_transfer_dispatched_to_provider
+        type: exec
+        retry: 15
+        delay: 1
+        script: >-
+          docker compose -p "{{.compose_project}}"
+          -f "{{.repo_root}}/infra/local/compose.yaml"
+          -f "{{.repo_root}}/infra/e2e/compose.override.yaml"
+          logs --no-color payment-provider-stub
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "e2e-hv-approve-1"
+
+      - name: settle_approved_high_value_transfer
+        type: exec
+        script: |-
+          TS="$(date +%s)"
+          BODY='{"transfer_id":"{{.hv_approve_tid}}","outcome":"settled","amount_minor":1500000,"currency":"USD","provider_ref":"e2e-hv-prov-1"}'
+          SIG="sha256=$(printf '%s.%s' "$TS" "$BODY" | openssl dgst -sha256 -hmac '{{.webhook_secret}}' | awk '{print $NF}')"
+          curl -sS -o /dev/null -w '%{http_code}' -X POST '{{.base_url}}/v1/webhooks/payment-provider/settlement' \
+            -H 'Content-Type: application/json' \
+            -H "X-Signature-Timestamp: $TS" \
+            -H "X-Signature: $SIG" \
+            -d "$BODY"
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldEqual "202"
+
+      - name: poll_approved_transfer_completed
+        type: http
+        method: GET
+        url: "{{.base_url}}/v1/transfers/{{.hv_approve_tid}}"
+        headers:
+          Authorization: "Bearer {{.approver_token}}"
+        retry: 20
+        delay: 1
+        vars:
+          hv_orig_je_id:
+            from: result.bodyjson.journal_entry_id
+        assertions:
+          - result.statuscode ShouldEqual 200
+          - result.bodyjson.status ShouldEqual "completed"
+          - result.bodyjson.requires_approval ShouldBeTrue
+          - result.bodyjson.approved_by ShouldEqual "e2e-approver"
+          - result.bodyjson.destination_account_last4 ShouldEqual "4321"
+          - result.body ShouldNotContainSubstring "{{.canary_hv_acct}}"
+          - result.body ShouldNotContainSubstring "{{.canary_hv_route}}"
+
+      - name: initiate_second_high_value_transfer_for_rejection
+        type: http
+        method: POST
+        url: "{{.base_url}}/v1/transfers"
+        headers:
+          Authorization: "Bearer {{.operator_token}}"
+          Content-Type: "application/json"
+        body: >-
+          {"source_account_id":"{{.hv_src_id}}","destination_account_id":"{{.hv_dst_id}}","destination_account_number":"999988887777","destination_routing_number":"021000021","amount_minor":2500000,"currency":"USD","idempotency_key":"e2e-hv-reject-1"}
+        vars:
+          hv_reject_tid:
+            from: result.bodyjson.transfer_id
+        assertions:
+          - result.statuscode ShouldEqual 202
+          - result.bodyjson.status ShouldEqual "pending_approval"
+
+      - name: reject_high_value_transfer_terminal
+        type: http
+        method: POST
+        url: "{{.base_url}}/v1/transfers/{{.hv_reject_tid}}/reject"
+        headers:
+          Authorization: "Bearer {{.approver_token}}"
+          Content-Type: "application/json"
+        body: '{"reason":"exceeds counterparty limit"}'
+        assertions:
+          - result.statuscode ShouldEqual 200
+          - result.bodyjson.status ShouldEqual "rejected"
+
+      - name: callback_on_rejected_transfer_returns_409
+        type: exec
+        script: |-
+          TS="$(date +%s)"
+          BODY='{"transfer_id":"{{.hv_reject_tid}}","outcome":"settled","amount_minor":2500000,"currency":"USD","provider_ref":"e2e-hv-rej-prov"}'
+          SIG="sha256=$(printf '%s.%s' "$TS" "$BODY" | openssl dgst -sha256 -hmac '{{.webhook_secret}}' | awk '{print $NF}')"
+          curl -sS -o /dev/null -w '%{http_code}' -X POST '{{.base_url}}/v1/webhooks/payment-provider/settlement' \
+            -H 'Content-Type: application/json' \
+            -H "X-Signature-Timestamp: $TS" \
+            -H "X-Signature: $SIG" \
+            -d "$BODY"
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldEqual "409"
+
+      - name: verify_rejected_transfer_never_dispatched_and_no_je
+        type: exec
+        script: >-
+          docker compose -p "{{.compose_project}}"
+          -f "{{.repo_root}}/infra/local/compose.yaml"
+          -f "{{.repo_root}}/infra/e2e/compose.override.yaml"
+          logs --no-color payment-provider-stub
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldNotContainSubstring "e2e-hv-reject-1"
+
+      - name: verify_zero_je_for_rejected_transfer
+        type: sql
+        driver: postgres
+        dsn: "{{.db_admin_dsn}}"
+        commands:
+          - "SELECT COUNT(*) AS cnt FROM ledger.journal_entries WHERE source_transfer_id = '{{.hv_reject_tid}}';"
+        assertions:
+          - result.queries.queries0.rows.rows0.cnt ShouldEqual 0
+
+      - name: reverse_non_settled_transfer_rejected_409
+        type: http
+        method: POST
+        url: "{{.base_url}}/v1/transfers/{{.hv_reject_tid}}/reverse"
+        headers:
+          Authorization: "Bearer {{.approver_token}}"
+          Content-Type: "application/json"
+        body: '{"reason":"not settled"}'
+        assertions:
+          - result.statuscode ShouldEqual 409
+
+      - name: reverse_completed_transfer_by_approver
+        type: http
+        method: POST
+        url: "{{.base_url}}/v1/transfers/{{.hv_approve_tid}}/reverse"
+        headers:
+          Authorization: "Bearer {{.approver_token}}"
+          Content-Type: "application/json"
+        body: '{"reason":"duplicate payment"}'
+        assertions:
+          - result.statuscode ShouldEqual 200
+
+      - name: poll_transfer_until_reversed
+        type: http
+        method: GET
+        url: "{{.base_url}}/v1/transfers/{{.hv_approve_tid}}"
+        headers:
+          Authorization: "Bearer {{.approver_token}}"
+        retry: 20
+        delay: 1
+        vars:
+          hv_rev_je_id:
+            from: result.bodyjson.reversal_journal_entry_id
+        assertions:
+          - result.statuscode ShouldEqual 200
+          - result.bodyjson.status ShouldEqual "reversed"
+          - result.bodyjson.reversal_journal_entry_id ShouldNotBeEmpty
+          - result.bodyjson.reversed_by ShouldEqual "e2e-approver"
+          - result.bodyjson.reversal_reason ShouldEqual "duplicate payment"
+
+      - name: duplicate_reversal_same_reason_is_idempotent_200
+        type: http
+        method: POST
+        url: "{{.base_url}}/v1/transfers/{{.hv_approve_tid}}/reverse"
+        headers:
+          Authorization: "Bearer {{.approver_token}}"
+          Content-Type: "application/json"
+        body: '{"reason":"duplicate payment"}'
+        assertions:
+          - result.statuscode ShouldEqual 200
+          - result.bodyjson.status ShouldEqual "reversed"
+
+      - name: conflicting_reversal_reason_returns_409
+        type: http
+        method: POST
+        url: "{{.base_url}}/v1/transfers/{{.hv_approve_tid}}/reverse"
+        headers:
+          Authorization: "Bearer {{.approver_token}}"
+          Content-Type: "application/json"
+        body: '{"reason":"different reason"}'
+        assertions:
+          - result.statuscode ShouldEqual 409
+
+      - name: verify_balances_restored_to_zero_and_reversal_entry_metadata
+        type: sql
+        driver: postgres
+        dsn: "{{.db_admin_dsn}}"
+        commands:
+          - "SELECT balance_minor FROM ledger.account_balances WHERE account_id = '{{.hv_src_id}}';"
+          - "SELECT balance_minor FROM ledger.account_balances WHERE account_id = '{{.hv_dst_id}}';"
+          - "SELECT entry_type, reverses_entry_id::text FROM ledger.journal_entries WHERE entry_id = '{{.hv_rev_je_id}}';"
+          - "SELECT entry_type FROM ledger.journal_entries WHERE entry_id = '{{.hv_orig_je_id}}';"
+        assertions:
+          - result.queries.queries0.rows.rows0.balance_minor ShouldEqual 0
+          - result.queries.queries1.rows.rows0.balance_minor ShouldEqual 0
+          - result.queries.queries2.rows.rows0.entry_type ShouldEqual "reversal"
+          - result.queries.queries2.rows.rows0.reverses_entry_id ShouldEqual "{{.hv_orig_je_id}}"
+          - result.queries.queries3.rows.rows0.entry_type ShouldEqual "settlement"
+
+      - name: finance_viewer_can_filter_ledger_entries_by_account_currency_and_type
+        type: http
+        method: GET
+        url: "{{.base_url}}/v1/ledger/entries?account_id={{.hv_src_id}}&currency=USD&entry_type=reversal&limit=10&offset=0"
+        headers:
+          Authorization: "Bearer {{.finance_viewer_token}}"
+        assertions:
+          - result.statuscode ShouldEqual 200
+          - result.bodyjson.total ShouldEqual 1
+          - result.bodyjson.items.items0.entry_id ShouldEqual "{{.hv_rev_je_id}}"
+          - result.bodyjson.items.items0.entry_type ShouldEqual "reversal"
+          - result.bodyjson.items.items0.reverses_entry_id ShouldEqual "{{.hv_orig_je_id}}"
+
+      - name: finance_viewer_filter_settlement_entries
+        type: http
+        method: GET
+        url: "{{.base_url}}/v1/ledger/entries?account_id={{.hv_src_id}}&currency=USD&entry_type=settlement"
+        headers:
+          Authorization: "Bearer {{.finance_viewer_token}}"
+        assertions:
+          - result.statuscode ShouldEqual 200
+          - result.bodyjson.total ShouldEqual 1
+          - result.bodyjson.items.items0.entry_id ShouldEqual "{{.hv_orig_je_id}}"
+
+      - name: finance_viewer_invalid_date_range_returns_400
+        type: http
+        method: GET
+        url: "{{.base_url}}/v1/ledger/entries?from=2027-01-02T00:00:00Z&to=2027-01-01T00:00:00Z"
+        headers:
+          Authorization: "Bearer {{.finance_viewer_token}}"
+        assertions:
+          - result.statuscode ShouldEqual 400
+
+      - name: finance_viewer_denied_403_on_transfers_and_mutations
+        type: http
+        method: GET
+        url: "{{.base_url}}/v1/transfers"
+        headers:
+          Authorization: "Bearer {{.finance_viewer_token}}"
+        assertions:
+          - result.statuscode ShouldEqual 403
+
+      - name: finance_viewer_denied_403_on_open_account
+        type: http
+        method: POST
+        url: "{{.base_url}}/v1/ledger/accounts"
+        headers:
+          Authorization: "Bearer {{.finance_viewer_token}}"
+          Content-Type: "application/json"
+        body: '{"code":"DENY-FIN","name":"Denied","account_type":"asset","currency":"USD"}'
+        assertions:
+          - result.statuscode ShouldEqual 403
+
+      - name: operator_denied_403_on_approve_and_reverse
+        type: http
+        method: POST
+        url: "{{.base_url}}/v1/transfers/{{.hv_approve_tid}}/reverse"
+        headers:
+          Authorization: "Bearer {{.operator_token}}"
+          Content-Type: "application/json"
+        body: '{"reason":"not allowed"}'
+        assertions:
+          - result.statuscode ShouldEqual 403
+
+      - name: no_hv_plaintext_canaries_in_db_or_logs
+        type: sql
+        driver: postgres
+        dsn: "{{.db_admin_dsn}}"
+        commands:
+          - "SELECT COUNT(*) AS cnt FROM transfers.events WHERE encode(payload, 'escape') LIKE '%{{.canary_hv_acct}}%' OR encode(payload, 'escape') LIKE '%{{.canary_hv_route}}%';"
+          - "SELECT COUNT(*) AS cnt FROM transfers.snapshots WHERE encode(payload, 'escape') LIKE '%{{.canary_hv_acct}}%';"
+          - "SELECT COUNT(*) AS cnt FROM transfers.transfer_summaries WHERE row_to_json(transfer_summaries)::text LIKE '%{{.canary_hv_acct}}%';"
+        assertions:
+          - result.queries.queries0.rows.rows0.cnt ShouldEqual 0
+          - result.queries.queries1.rows.rows0.cnt ShouldEqual 0
+          - result.queries.queries2.rows.rows0.cnt ShouldEqual 0
+
+      - name: no_hv_plaintext_canaries_in_container_logs
+        type: exec
+        script: >-
+          docker compose -p "{{.compose_project}}"
+          -f "{{.repo_root}}/infra/local/compose.yaml"
+          -f "{{.repo_root}}/infra/e2e/compose.override.yaml"
+          logs --no-color api worker payment-provider-stub
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldNotContainSubstring "{{.canary_hv_acct}}"
+          - result.systemout ShouldNotContainSubstring "{{.canary_hv_route}}"
+          - result.systemerr ShouldNotContainSubstring "{{.canary_hv_acct}}"
+          - result.systemerr ShouldNotContainSubstring "{{.canary_hv_route}}"

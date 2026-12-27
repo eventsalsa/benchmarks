@@ -3,9 +3,10 @@ package delivery
 import (
 	"context"
 	"errors"
-	"google.golang.org/protobuf/types/known/timestamppb"
 	"time"
 	"uuid"
+
+	"google.golang.org/protobuf/types/known/timestamppb"
 
 	"eventsalsa.dev/cqrs/query"
 
@@ -71,9 +72,17 @@ func (h *Handler) PostJournalEntry(ctx context.Context, req *openapi.PostJournal
 
 // ListLedgerEntries queries *queriesv1.ListJournalEntries via query.Execute.
 func (h *Handler) ListLedgerEntries(ctx context.Context, params openapi.ListLedgerEntriesParams) (openapi.ListLedgerEntriesRes, error) {
+	acctID := ""
+	if params.AccountID.IsSet() {
+		acctID = params.AccountID.Value.String()
+	}
 	srcTransferID := ""
 	if params.SourceTransferID.IsSet() {
 		srcTransferID = params.SourceTransferID.Value.String()
+	}
+	entryType := ""
+	if params.EntryType.IsSet() {
+		entryType = string(params.EntryType.Value)
 	}
 	limit, ok := safeInt32(params.Limit.Or(20))
 	if !ok {
@@ -84,10 +93,18 @@ func (h *Handler) ListLedgerEntries(ctx context.Context, params openapi.ListLedg
 		return &openapi.ListLedgerEntriesBadRequest{Code: "invalid_request", Message: "invalid request"}, nil
 	}
 	q := &queriesv1.ListJournalEntries{
+		AccountId:        acctID,
 		SourceTransferId: srcTransferID,
 		Currency:         params.Currency.Or(""),
+		EntryType:        entryType,
 		Limit:            limit,
 		Offset:           offset,
+	}
+	if params.From.IsSet() {
+		q.From = timestamppb.New(params.From.Value.UTC())
+	}
+	if params.To.IsSet() {
+		q.To = timestamppb.New(params.To.Value.UTC())
 	}
 	resp, err := query.Execute[*queriesv1.ListJournalEntriesResponse](ctx, h.queryBus, q)
 	if err != nil {
@@ -148,6 +165,12 @@ func toOASJournalEntrySummary(it *queriesv1.JournalEntrySummary) openapi.Journal
 	}
 	if it.GetSourceTransferId() != "" {
 		out.SourceTransferID = openapi.NewOptString(it.GetSourceTransferId())
+	}
+	if it.GetEntryType() != "" {
+		out.EntryType = openapi.NewOptEntryType(openapi.EntryType(it.GetEntryType()))
+	}
+	if it.GetReversesEntryId() != "" {
+		out.ReversesEntryID = openapi.NewOptString(it.GetReversesEntryId())
 	}
 	return out
 }

@@ -1,0 +1,16 @@
+scenario "transfer-reversal-posts-balanced-counter-entry" {
+  step transfers.InitiateTransfer by TreasuryOperator {
+    transfers.PaymentSubmissionPolicy when "at or below approval threshold"
+  }
+  step transfers.RecordSettlementCallback from PaymentProvider -> TransferSettled {
+    ledger.PostJournalEntry -> JournalEntryPosted
+    transfers.LedgerConfirmationPolicy when "linked to transfer"
+    transfers.ConfirmLedgerPosting -> TransferPostingConfirmed
+  }
+  step transfers.ReverseTransfer by TreasuryApprover -> TransferReversed {
+    ledger.PostJournalEntry -> JournalEntryPosted
+    transfers.ReversalConfirmationPolicy when "reversal linked to transfer"
+    transfers.ConfirmTransferReversal -> TransferReversalConfirmed
+  }
+  step transfers.ReverseTransfer by TreasuryApprover -> noop
+}

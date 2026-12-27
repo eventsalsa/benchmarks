@@ -23,6 +23,23 @@ const (
 	DirectionCredit = "credit"
 )
 
+// Valid journal entry types matching specs/ledger/domain.md.
+const (
+	EntryTypeManual     = "manual"
+	EntryTypeSettlement = "settlement"
+	EntryTypeReversal   = "reversal"
+)
+
+// IsValidEntryType reports whether t is a supported journal entry classification.
+func IsValidEntryType(t string) bool {
+	switch t {
+	case EntryTypeManual, EntryTypeSettlement, EntryTypeReversal:
+		return true
+	default:
+		return false
+	}
+}
+
 // IsValidAccountType reports whether t is a supported ledger account type.
 func IsValidAccountType(t string) bool {
 	switch t {
@@ -75,6 +92,8 @@ type JournalLineInput struct {
 type PostJournalEntry struct {
 	EntryID          string
 	SourceTransferID string
+	EntryType        string
+	ReversesEntryID  string
 	IdempotencyKey   string
 	Currency         string
 	Description      string

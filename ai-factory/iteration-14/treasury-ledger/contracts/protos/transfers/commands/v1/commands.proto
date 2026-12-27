@@ -52,3 +52,27 @@ message EraseBankDetails {
   string erased_by = 2;
   google.protobuf.Timestamp erased_at = 3;
 }
+
+// ApproveTransfer approves a pending_approval high-value transfer for payment dispatch.
+message ApproveTransfer {
+  string transfer_id = 1;
+  string approved_by = 2;
+  string reason = 3;
+  google.protobuf.Timestamp approved_at = 4;
+}
+
+// RejectTransfer terminally rejects a pending_approval high-value transfer.
+message RejectTransfer {
+  string transfer_id = 1;
+  string rejected_by = 2;
+  string reason = 3;
+  google.protobuf.Timestamp rejected_at = 4;
+}
+
+// ReverseTransfer initiates reversal of a completed transfer.
+message ReverseTransfer {
+  string transfer_id = 1;
+  string reversed_by = 2;
+  string reason = 3;
+  google.protobuf.Timestamp reversed_at = 4;
+}

@@ -53,6 +53,10 @@ message ListJournalEntries {
   string currency = 2;
   int32 limit = 3;
   int32 offset = 4;
+  string account_id = 5;
+  string entry_type = 6;
+  google.protobuf.Timestamp from = 7;
+  google.protobuf.Timestamp to = 8;
 }
 
 // JournalLine represents one leg of a posted journal entry.
@@ -74,6 +78,8 @@ message JournalEntrySummary {
   string posted_by = 7;
   google.protobuf.Timestamp posted_at = 8;
   repeated JournalLine lines = 9;
+  string entry_type = 10;
+  string reverses_entry_id = 11;
 }
 
 // ListJournalEntriesResponse contains a page of posted journal entries.

@@ -3,9 +3,10 @@ package delivery
 import (
 	"context"
 	"errors"
-	"google.golang.org/protobuf/types/known/timestamppb"
 	"time"
 	"uuid"
+
+	"google.golang.org/protobuf/types/known/timestamppb"
 
 	"eventsalsa.dev/cqrs/query"
 
@@ -47,7 +48,102 @@ func (h *Handler) InitiateTransfer(ctx context.Context, req *openapi.InitiateTra
 		}
 	}
 	parsedID, _ := uuid.Parse(transferID)
-	return &openapi.TransferAcceptedResponse{TransferID: parsedID, Status: "pending_settlement"}, nil
+	status := "pending_settlement"
+	if summary, qErr := query.Execute[*queriesv1.TransferSummary](ctx, h.queryBus, &queriesv1.GetTransfer{
+		TransferId: transferID,
+	}); qErr == nil && summary.GetStatus() != "" {
+		status = summary.GetStatus()
+	}
+	return &openapi.TransferAcceptedResponse{TransferID: parsedID, Status: status}, nil
+}
+
+// ApproveTransfer dispatches *cmdsv1.ApproveTransfer onto command.Bus.
+func (h *Handler) ApproveTransfer(ctx context.Context, req openapi.OptApproveTransferRequest, params openapi.ApproveTransferParams) (openapi.ApproveTransferRes, error) {
+	reason := ""
+	if req.IsSet() {
+		reason = req.Value.Reason.Or("")
+	}
+	cmd := &cmdsv1.ApproveTransfer{
+		TransferId: params.TransferId.String(),
+		ApprovedBy: actorSubject(ctx),
+		Reason:     reason,
+		ApprovedAt: timestamppb.New(time.Now().UTC()),
+	}
+	err := h.cmdBus.Dispatch(ctx, cmd)
+	if err != nil {
+		switch {
+		case errors.Is(err, public.ErrInvalidRequest):
+			return &openapi.ApproveTransferBadRequest{Code: "invalid_request", Message: "invalid request"}, nil
+		case errors.Is(err, public.ErrNotFound):
+			return &openapi.ApproveTransferNotFound{Code: "not_found", Message: "transfer not found"}, nil
+		case errors.Is(err, public.ErrConflict):
+			return &openapi.ApproveTransferConflict{Code: "conflict", Message: "transfer conflict"}, nil
+		default:
+			h.logger.Error("approveTransfer failed", "error", err)
+			return &openapi.ApproveTransferInternalServerError{Code: "internal_error", Message: "internal server error"}, nil
+		}
+	}
+	return &openapi.TransferAcceptedResponse{TransferID: params.TransferId, Status: "pending_settlement"}, nil
+}
+
+// RejectTransfer dispatches *cmdsv1.RejectTransfer onto command.Bus.
+func (h *Handler) RejectTransfer(ctx context.Context, req openapi.OptRejectTransferRequest, params openapi.RejectTransferParams) (openapi.RejectTransferRes, error) {
+	reason := ""
+	if req.IsSet() {
+		reason = req.Value.Reason.Or("")
+	}
+	cmd := &cmdsv1.RejectTransfer{
+		TransferId: params.TransferId.String(),
+		RejectedBy: actorSubject(ctx),
+		Reason:     reason,
+		RejectedAt: timestamppb.New(time.Now().UTC()),
+	}
+	err := h.cmdBus.Dispatch(ctx, cmd)
+	if err != nil {
+		switch {
+		case errors.Is(err, public.ErrInvalidRequest):
+			return &openapi.RejectTransferBadRequest{Code: "invalid_request", Message: "invalid request"}, nil
+		case errors.Is(err, public.ErrNotFound):
+			return &openapi.RejectTransferNotFound{Code: "not_found", Message: "transfer not found"}, nil
+		case errors.Is(err, public.ErrConflict):
+			return &openapi.RejectTransferConflict{Code: "conflict", Message: "transfer conflict"}, nil
+		default:
+			h.logger.Error("rejectTransfer failed", "error", err)
+			return &openapi.RejectTransferInternalServerError{Code: "internal_error", Message: "internal server error"}, nil
+		}
+	}
+	return &openapi.TransferAcceptedResponse{TransferID: params.TransferId, Status: "rejected"}, nil
+}
+
+// ReverseTransfer dispatches *cmdsv1.ReverseTransfer onto command.Bus.
+func (h *Handler) ReverseTransfer(ctx context.Context, req *openapi.ReverseTransferRequest, params openapi.ReverseTransferParams) (openapi.ReverseTransferRes, error) {
+	cmd := &cmdsv1.ReverseTransfer{
+		TransferId: params.TransferId.String(),
+		ReversedBy: actorSubject(ctx),
+		Reason:     req.Reason,
+		ReversedAt: timestamppb.New(time.Now().UTC()),
+	}
+	err := h.cmdBus.Dispatch(ctx, cmd)
+	if err != nil {
+		switch {
+		case errors.Is(err, public.ErrInvalidRequest):
+			return &openapi.ReverseTransferBadRequest{Code: "invalid_request", Message: "invalid reversal request"}, nil
+		case errors.Is(err, public.ErrNotFound):
+			return &openapi.ReverseTransferNotFound{Code: "not_found", Message: "transfer not found"}, nil
+		case errors.Is(err, public.ErrConflict):
+			return &openapi.ReverseTransferConflict{Code: "conflict", Message: "transfer conflict"}, nil
+		default:
+			h.logger.Error("reverseTransfer failed", "error", err)
+			return &openapi.ReverseTransferInternalServerError{Code: "internal_error", Message: "internal server error"}, nil
+		}
+	}
+	status := "reversal_pending"
+	if summary, qErr := query.Execute[*queriesv1.TransferSummary](ctx, h.queryBus, &queriesv1.GetTransfer{
+		TransferId: params.TransferId.String(),
+	}); qErr == nil && summary.GetStatus() != "" {
+		status = summary.GetStatus()
+	}
+	return &openapi.TransferAcceptedResponse{TransferID: params.TransferId, Status: status}, nil
 }
 
 // ListTransfers queries *queriesv1.ListTransfers via query.Execute.
@@ -163,6 +259,7 @@ func toOASTransferSummary(it *queriesv1.TransferSummary) openapi.TransferSummary
 		Status:                  it.GetStatus(),
 		InitiatedBy:             it.GetInitiatedBy(),
 		BankDetailsErased:       it.GetBankDetailsErased(),
+		RequiresApproval:        openapi.NewOptBool(it.GetRequiresApproval()),
 		Version:                 it.GetVersion(),
 		CreatedAt:               it.GetCreatedAt().AsTime().UTC(),
 		UpdatedAt:               it.GetUpdatedAt().AsTime().UTC(),
@@ -175,6 +272,36 @@ func toOASTransferSummary(it *queriesv1.TransferSummary) openapi.TransferSummary
 	}
 	if it.GetJournalEntryId() != "" {
 		out.JournalEntryID = openapi.NewOptString(it.GetJournalEntryId())
+	}
+	if it.GetApprovedBy() != "" {
+		out.ApprovedBy = openapi.NewOptString(it.GetApprovedBy())
+	}
+	if it.GetApprovalReason() != "" {
+		out.ApprovalReason = openapi.NewOptString(it.GetApprovalReason())
+	}
+	if it.GetApprovedAt() != nil {
+		out.ApprovedAt = openapi.NewOptDateTime(it.GetApprovedAt().AsTime().UTC())
+	}
+	if it.GetRejectedBy() != "" {
+		out.RejectedBy = openapi.NewOptString(it.GetRejectedBy())
+	}
+	if it.GetRejectionReason() != "" {
+		out.RejectionReason = openapi.NewOptString(it.GetRejectionReason())
+	}
+	if it.GetRejectedAt() != nil {
+		out.RejectedAt = openapi.NewOptDateTime(it.GetRejectedAt().AsTime().UTC())
+	}
+	if it.GetReversedBy() != "" {
+		out.ReversedBy = openapi.NewOptString(it.GetReversedBy())
+	}
+	if it.GetReversalReason() != "" {
+		out.ReversalReason = openapi.NewOptString(it.GetReversalReason())
+	}
+	if it.GetReversedAt() != nil {
+		out.ReversedAt = openapi.NewOptDateTime(it.GetReversedAt().AsTime().UTC())
+	}
+	if it.GetReversalJournalEntryId() != "" {
+		out.ReversalJournalEntryID = openapi.NewOptString(it.GetReversalJournalEntryId())
 	}
 	return out
 }

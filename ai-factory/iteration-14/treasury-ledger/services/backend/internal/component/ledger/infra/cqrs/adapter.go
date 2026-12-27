@@ -78,6 +78,10 @@ func NewLedgerRuntime(deps Dependencies) (*LedgerRuntime, error) {
 	if err != nil {
 		return nil, err
 	}
+	decoder, err := ledgerpersist.NewEventDecoder()
+	if err != nil {
+		return nil, err
+	}
 
 	acctEvCfg := cqrspostgres.EventRepositoryConfig[any]{
 		DB:          deps.RWDB,
@@ -113,7 +117,7 @@ func NewLedgerRuntime(deps Dependencies) (*LedgerRuntime, error) {
 		Initializer: domain.InitialAccount,
 		ApplyBatch: func(_ context.Context, _ pgx.Tx, state domain.Account, events []store.PersistedEvent) (domain.Account, error) {
 			for i := range events {
-				ev, decErr := ledgerpersist.FromESEvent(events[i])
+				ev, decErr := decoder.Decode(events[i])
 				if decErr != nil {
 					return state, decErr
 				}
@@ -146,7 +150,7 @@ func NewLedgerRuntime(deps Dependencies) (*LedgerRuntime, error) {
 		Initializer: domain.InitialJournalEntry,
 		ApplyBatch: func(_ context.Context, _ pgx.Tx, state domain.JournalEntry, events []store.PersistedEvent) (domain.JournalEntry, error) {
 			for i := range events {
-				ev, decErr := ledgerpersist.FromESEvent(events[i])
+				ev, decErr := decoder.Decode(events[i])
 				if decErr != nil {
 					return state, decErr
 				}

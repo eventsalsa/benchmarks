@@ -8,6 +8,12 @@ import (
 
 // Handler handles operations described by OpenAPI v3 specification.
 type Handler interface {
+	// ApproveTransfer implements approveTransfer operation.
+	//
+	// Approve a pending_approval high-value transfer.
+	//
+	// POST /v1/transfers/{transferId}/approve
+	ApproveTransfer(ctx context.Context, req OptApproveTransferRequest, params ApproveTransferParams) (ApproveTransferRes, error)
 	// CancelTransfer implements cancelTransfer operation.
 	//
 	// Cancel a pending transfer.
@@ -80,6 +86,18 @@ type Handler interface {
 	//
 	// POST /v1/ledger/entries
 	PostJournalEntry(ctx context.Context, req *PostJournalEntryRequest) (PostJournalEntryRes, error)
+	// RejectTransfer implements rejectTransfer operation.
+	//
+	// Reject a pending_approval high-value transfer.
+	//
+	// POST /v1/transfers/{transferId}/reject
+	RejectTransfer(ctx context.Context, req OptRejectTransferRequest, params RejectTransferParams) (RejectTransferRes, error)
+	// ReverseTransfer implements reverseTransfer operation.
+	//
+	// Reverse a completed settled transfer.
+	//
+	// POST /v1/transfers/{transferId}/reverse
+	ReverseTransfer(ctx context.Context, req *ReverseTransferRequest, params ReverseTransferParams) (ReverseTransferRes, error)
 }
 
 // Server implements http server based on OpenAPI v3 specification and

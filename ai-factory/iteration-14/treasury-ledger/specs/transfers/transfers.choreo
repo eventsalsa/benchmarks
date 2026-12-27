@@ -5,14 +5,18 @@ context transfers {
 
   projection transfer_summaries {
     delivery inline
-    on TransferInitiated, TransferSettled, TransferFailed, TransferCancelled, TransferPostingConfirmed, TransferBankDetailsErased
+    on TransferInitiated, TransferApproved, TransferRejected, TransferSettled, TransferFailed, TransferCancelled, TransferPostingConfirmed, TransferReversed, TransferReversalConfirmed, TransferBankDetailsErased
   }
 
   contract transfers.integration.transfer_settled.v1
 
   contract transfers.integration.customer_notified.v1
 
-  event TransferInitiated v1 {
+  contract transfers.integration.transfer_reversed.v1
+
+  contract transfers.integration.customer_reversal_notified.v1
+
+  event TransferInitiated v1 frozen {
     aggregate Transfer
     fields {
       transfer_id: uuid
@@ -29,7 +33,45 @@ context transfers {
     }
   }
 
-  event TransferSettled v1 {
+  event TransferInitiated v2 upcasts v1 {
+    aggregate Transfer
+    fields {
+      transfer_id: uuid
+      source_account_id: uuid
+      destination_account_id: uuid
+      destination_account_number: string @encrypt(erasable)
+      destination_routing_number: string @encrypt(erasable)
+      destination_account_last4: string
+      amount_minor: int64
+      currency: string
+      idempotency_key: string
+      initiated_by: string
+      requires_approval: bool
+      initiated_at: timestamp
+    }
+  }
+
+  event TransferApproved v1 {
+    aggregate Transfer
+    fields {
+      transfer_id: uuid
+      approved_by: string
+      reason: string
+      approved_at: timestamp
+    }
+  }
+
+  event TransferRejected v1 {
+    aggregate Transfer
+    fields {
+      transfer_id: uuid
+      rejected_by: string
+      reason: string
+      rejected_at: timestamp
+    }
+  }
+
+  event TransferSettled v1 frozen {
     aggregate Transfer
     fields {
       transfer_id: uuid
@@ -42,7 +84,7 @@ context transfers {
     }
   }
 
-  event TransferFailed v1 {
+  event TransferFailed v1 frozen {
     aggregate Transfer
     fields {
       transfer_id: uuid
@@ -52,7 +94,7 @@ context transfers {
     }
   }
 
-  event TransferCancelled v1 {
+  event TransferCancelled v1 frozen {
     aggregate Transfer
     fields {
       transfer_id: uuid
@@ -62,7 +104,7 @@ context transfers {
     }
   }
 
-  event TransferPostingConfirmed v1 {
+  event TransferPostingConfirmed v1 frozen {
     aggregate Transfer
     fields {
       transfer_id: uuid
@@ -73,7 +115,33 @@ context transfers {
     }
   }
 
-  event TransferBankDetailsErased v1 {
+  event TransferReversed v1 {
+    aggregate Transfer
+    fields {
+      transfer_id: uuid
+      original_journal_entry_id: uuid
+      source_account_id: uuid
+      destination_account_id: uuid
+      amount_minor: int64
+      currency: string
+      reversed_by: string
+      reason: string
+      reversed_at: timestamp
+    }
+  }
+
+  event TransferReversalConfirmed v1 {
+    aggregate Transfer
+    fields {
+      transfer_id: uuid
+      reversal_journal_entry_id: uuid
+      amount_minor: int64
+      currency: string
+      confirmed_at: timestamp
+    }
+  }
+
+  event TransferBankDetailsErased v1 frozen {
     aggregate Transfer
     fields {
       transfer_id: uuid
@@ -86,6 +154,18 @@ context transfers {
     aggregate Transfer
     rejects "invalid transfer request", "duplicate idempotency key"
     emits TransferInitiated
+  }
+
+  command ApproveTransfer {
+    aggregate Transfer
+    rejects "transfer not found", "transfer not pending approval", "self-approval forbidden"
+    emits TransferApproved
+  }
+
+  command RejectTransfer {
+    aggregate Transfer
+    rejects "transfer not found", "transfer not pending approval", "self-approval forbidden"
+    emits TransferRejected
   }
 
   command RecordSettlementCallback {
@@ -106,6 +186,18 @@ context transfers {
     emits TransferPostingConfirmed
   }
 
+  command ReverseTransfer {
+    aggregate Transfer
+    rejects "transfer not found", "invalid reversal request", "transfer not reversible", "reversal state conflict"
+    emits TransferReversed
+  }
+
+  command ConfirmTransferReversal {
+    aggregate Transfer
+    rejects "transfer not found", "transfer not pending reversal", "posting mismatch"
+    emits TransferReversalConfirmed
+  }
+
   command EraseBankDetails {
     aggregate Transfer
     rejects "transfer not found"
@@ -114,6 +206,10 @@ context transfers {
 
   actor TreasuryOperator {
     dispatches InitiateTransfer, CancelTransfer
+  }
+
+  actor TreasuryApprover {
+    dispatches ApproveTransfer, RejectTransfer, ReverseTransfer
   }
 
   actor ComplianceOfficer {
@@ -132,8 +228,19 @@ context transfers {
     publishes transfers.integration.customer_notified.v1 via "CustomerNotified Outbound ACL"
   }
 
+  on TransferReversed {
+    publishes transfers.integration.transfer_reversed.v1 via "TransferReversed Outbound ACL"
+  }
+
+  on TransferReversalConfirmed {
+    publishes transfers.integration.customer_reversal_notified.v1 via "CustomerReversalNotified Outbound ACL"
+  }
+
   policy PaymentSubmissionPolicy {
-    on TransferInitiated {
+    on TransferInitiated when "at or below approval threshold" {
+      calls PaymentProvider via "PaymentProvider Outbound ACL"
+    }
+    on TransferApproved {
       calls PaymentProvider via "PaymentProvider Outbound ACL"
     }
   }
@@ -141,6 +248,12 @@ context transfers {
   policy LedgerConfirmationPolicy {
     on contract ledger.integration.journal_entry_posted.v1 via "JournalEntryPosted Inbound ACL" when "linked to transfer" {
       dispatches ConfirmLedgerPosting
+    }
+  }
+
+  policy ReversalConfirmationPolicy {
+    on contract ledger.integration.journal_entry_posted.v2 via "ReversalPosted Inbound ACL" when "reversal linked to transfer" {
+      dispatches ConfirmTransferReversal
     }
   }
 }

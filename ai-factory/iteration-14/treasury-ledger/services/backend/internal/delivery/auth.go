@@ -19,6 +19,8 @@ import (
 // Role constants matching specs/infra.md.
 const (
 	RoleTreasuryOperator  = "treasury_operator"
+	RoleTreasuryApprover  = "treasury_approver"
+	RoleFinanceViewer     = "finance_viewer"
 	RoleTreasuryViewer    = "treasury_viewer"
 	RoleComplianceOfficer = "compliance_officer"
 )
@@ -45,17 +47,20 @@ func ActorFromContext(ctx context.Context) (Actor, bool) {
 // OperationRoles maps every generated ogen operation explicitly to its permitted roles.
 var OperationRoles = map[openapi.OperationName][]string{
 	openapi.InitiateTransferOperation:         {RoleTreasuryOperator},
-	openapi.ListTransfersOperation:            {RoleTreasuryOperator, RoleTreasuryViewer},
-	openapi.GetTransferOperation:              {RoleTreasuryOperator, RoleTreasuryViewer, RoleComplianceOfficer},
+	openapi.ApproveTransferOperation:          {RoleTreasuryApprover},
+	openapi.RejectTransferOperation:           {RoleTreasuryApprover},
+	openapi.ReverseTransferOperation:          {RoleTreasuryApprover},
+	openapi.ListTransfersOperation:            {RoleTreasuryOperator, RoleTreasuryApprover, RoleTreasuryViewer},
+	openapi.GetTransferOperation:              {RoleTreasuryOperator, RoleTreasuryApprover, RoleTreasuryViewer, RoleComplianceOfficer},
 	openapi.CancelTransferOperation:           {RoleTreasuryOperator},
 	openapi.EraseTransferBankDetailsOperation: {RoleComplianceOfficer},
 	openapi.OpenAccountOperation:              {RoleTreasuryOperator},
-	openapi.ListAccountsOperation:             {RoleTreasuryOperator, RoleTreasuryViewer},
-	openapi.GetAccountOperation:               {RoleTreasuryOperator, RoleTreasuryViewer},
+	openapi.ListAccountsOperation:             {RoleTreasuryOperator, RoleTreasuryApprover, RoleFinanceViewer, RoleTreasuryViewer},
+	openapi.GetAccountOperation:               {RoleTreasuryOperator, RoleTreasuryApprover, RoleFinanceViewer, RoleTreasuryViewer},
 	openapi.CloseAccountOperation:             {RoleTreasuryOperator},
 	openapi.PostJournalEntryOperation:         {RoleTreasuryOperator},
-	openapi.ListLedgerEntriesOperation:        {RoleTreasuryOperator, RoleTreasuryViewer},
-	openapi.GetLedgerEntryOperation:           {RoleTreasuryOperator, RoleTreasuryViewer},
+	openapi.ListLedgerEntriesOperation:        {RoleTreasuryOperator, RoleTreasuryApprover, RoleFinanceViewer, RoleTreasuryViewer},
+	openapi.GetLedgerEntryOperation:           {RoleTreasuryOperator, RoleTreasuryApprover, RoleFinanceViewer, RoleTreasuryViewer},
 }
 
 type jwtClaims struct {

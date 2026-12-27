@@ -13,6 +13,7 @@ import (
 	"eventsalsa.dev/store"
 
 	v1 "github.com/example/treasury-ledger/services/backend/internal/component/transfers/domain/events/v1"
+	v2 "github.com/example/treasury-ledger/services/backend/internal/component/transfers/domain/events/v2"
 )
 
 // TestEventTypeOf tests the EventTypeOf function.
@@ -23,6 +24,18 @@ func TestEventTypeOf(t *testing.T) {
 		wantType  string
 		wantError bool
 	}{
+		{
+			name:      "TransferApprovedV1",
+			event:     v1.TransferApproved{},
+			wantType:  "TransferApproved",
+			wantError: false,
+		},
+		{
+			name:      "TransferApprovedV1Pointer",
+			event:     &v1.TransferApproved{},
+			wantType:  "TransferApproved",
+			wantError: false,
+		},
 		{
 			name:      "TransferBankDetailsErasedV1",
 			event:     v1.TransferBankDetailsErased{},
@@ -72,6 +85,18 @@ func TestEventTypeOf(t *testing.T) {
 			wantError: false,
 		},
 		{
+			name:      "TransferInitiatedV2",
+			event:     v2.TransferInitiated{},
+			wantType:  "TransferInitiated",
+			wantError: false,
+		},
+		{
+			name:      "TransferInitiatedV2Pointer",
+			event:     &v2.TransferInitiated{},
+			wantType:  "TransferInitiated",
+			wantError: false,
+		},
+		{
 			name:      "TransferPostingConfirmedV1",
 			event:     v1.TransferPostingConfirmed{},
 			wantType:  "TransferPostingConfirmed",
@@ -81,6 +106,42 @@ func TestEventTypeOf(t *testing.T) {
 			name:      "TransferPostingConfirmedV1Pointer",
 			event:     &v1.TransferPostingConfirmed{},
 			wantType:  "TransferPostingConfirmed",
+			wantError: false,
+		},
+		{
+			name:      "TransferRejectedV1",
+			event:     v1.TransferRejected{},
+			wantType:  "TransferRejected",
+			wantError: false,
+		},
+		{
+			name:      "TransferRejectedV1Pointer",
+			event:     &v1.TransferRejected{},
+			wantType:  "TransferRejected",
+			wantError: false,
+		},
+		{
+			name:      "TransferReversalConfirmedV1",
+			event:     v1.TransferReversalConfirmed{},
+			wantType:  "TransferReversalConfirmed",
+			wantError: false,
+		},
+		{
+			name:      "TransferReversalConfirmedV1Pointer",
+			event:     &v1.TransferReversalConfirmed{},
+			wantType:  "TransferReversalConfirmed",
+			wantError: false,
+		},
+		{
+			name:      "TransferReversedV1",
+			event:     v1.TransferReversed{},
+			wantType:  "TransferReversed",
+			wantError: false,
+		},
+		{
+			name:      "TransferReversedV1Pointer",
+			event:     &v1.TransferReversed{},
+			wantType:  "TransferReversed",
 			wantError: false,
 		},
 		{
@@ -119,12 +180,12 @@ func TestEventTypeOf(t *testing.T) {
 
 // TestMarshalEvent tests the MarshalEvent function.
 func TestMarshalEvent(t *testing.T) {
-	eventType, version, payload, err := MarshalEvent(v1.TransferBankDetailsErased{})
+	eventType, version, payload, err := MarshalEvent(v1.TransferApproved{})
 	if err != nil {
 		t.Fatalf("MarshalEvent() failed: %v", err)
 	}
-	if eventType != "TransferBankDetailsErased" {
-		t.Errorf("EventType = %s, want %s", eventType, "TransferBankDetailsErased")
+	if eventType != "TransferApproved" {
+		t.Errorf("EventType = %s, want %s", eventType, "TransferApproved")
 	}
 	if version != 1 {
 		t.Errorf("EventVersion = %d, want %d", version, 1)
@@ -144,10 +205,10 @@ func TestToESEvents(t *testing.T) {
 	streamID := uuid.New().String()
 
 	// Create a domain event
-	domainEvent := v1.TransferBankDetailsErased{}
+	domainEvent := v1.TransferApproved{}
 
 	// Test with slice of specific type (not []any)
-	events := []v1.TransferBankDetailsErased{domainEvent}
+	events := []v1.TransferApproved{domainEvent}
 
 	esEvents, err := ToESEvents(streamType, streamID, events)
 	if err != nil {
@@ -167,8 +228,8 @@ func TestToESEvents(t *testing.T) {
 	if esEvent.StreamID != streamID {
 		t.Errorf("StreamID = %s, want %s", esEvent.StreamID, streamID)
 	}
-	if esEvent.EventType != "TransferBankDetailsErased" {
-		t.Errorf("EventType = %s, want %s", esEvent.EventType, "TransferBankDetailsErased")
+	if esEvent.EventType != "TransferApproved" {
+		t.Errorf("EventType = %s, want %s", esEvent.EventType, "TransferApproved")
 	}
 	if esEvent.EventVersion != 1 {
 		t.Errorf("EventVersion = %d, want %d", esEvent.EventVersion, 1)
@@ -187,7 +248,7 @@ func TestFromESEvents(t *testing.T) {
 	persistedEvent := store.PersistedEvent{
 		CreatedAt:      time.Now(),
 		StreamType:     "TestStream",
-		EventType:      "TransferBankDetailsErased",
+		EventType:      "TransferApproved",
 		StreamID:       uuid.New().String(),
 		Payload:        []byte("{}"),
 		Metadata:       []byte("{}"),
@@ -208,9 +269,9 @@ func TestFromESEvents(t *testing.T) {
 	}
 
 	// Verify type
-	_, ok := domainEvents[0].(v1.TransferBankDetailsErased)
+	_, ok := domainEvents[0].(v1.TransferApproved)
 	if !ok {
-		t.Errorf("Expected %T, got %T", v1.TransferBankDetailsErased{}, domainEvents[0])
+		t.Errorf("Expected %T, got %T", v1.TransferApproved{}, domainEvents[0])
 	}
 }
 
@@ -219,7 +280,7 @@ func TestFromESEventAs(t *testing.T) {
 	pe := store.PersistedEvent{
 		CreatedAt:      time.Now(),
 		StreamType:     "TestStream",
-		EventType:      "TransferBankDetailsErased",
+		EventType:      "TransferApproved",
 		StreamID:       uuid.New().String(),
 		Payload:        []byte("{}"),
 		Metadata:       []byte("{}"),
@@ -229,7 +290,7 @@ func TestFromESEventAs(t *testing.T) {
 		EventID:        uuid.New(),
 	}
 
-	typed, err := FromESEventAs[v1.TransferBankDetailsErased](pe)
+	typed, err := FromESEventAs[v1.TransferApproved](pe)
 	if err != nil {
 		t.Fatalf("FromESEventAs concrete type failed: %v", err)
 	}
@@ -239,8 +300,8 @@ func TestFromESEventAs(t *testing.T) {
 	if err != nil {
 		t.Fatalf("FromESEventAs[any] failed: %v", err)
 	}
-	if _, ok := anyEvent.(v1.TransferBankDetailsErased); !ok {
-		t.Errorf("Expected %T, got %T", v1.TransferBankDetailsErased{}, anyEvent)
+	if _, ok := anyEvent.(v1.TransferApproved); !ok {
+		t.Errorf("Expected %T, got %T", v1.TransferApproved{}, anyEvent)
 	}
 
 	type wrongEvent struct{}
@@ -254,13 +315,13 @@ func TestOptions(t *testing.T) {
 	streamType := "TestStream"
 	streamID := uuid.New().String()
 
-	domainEvent := v1.TransferBankDetailsErased{}
+	domainEvent := v1.TransferApproved{}
 
 	// Use options
 	esEvents, err := ToESEvents(
 		streamType,
 		streamID,
-		[]v1.TransferBankDetailsErased{domainEvent},
+		[]v1.TransferApproved{domainEvent},
 		WithCausationID("causation-123"),
 		WithTraceID("trace-789"),
 		WithMetadata([]byte("{\"key\":\"value\"}")),
@@ -292,16 +353,16 @@ func TestTypeHelpers(t *testing.T) {
 	streamType := "TestStream"
 	streamID := uuid.New().String()
 
-	domainEvent := v1.TransferBankDetailsErased{}
+	domainEvent := v1.TransferApproved{}
 
 	// Test To helper
-	esEvent, err := ToTransferBankDetailsErasedV1(streamType, streamID, domainEvent)
+	esEvent, err := ToTransferApprovedV1(streamType, streamID, domainEvent)
 	if err != nil {
-		t.Fatalf("ToTransferBankDetailsErasedV1() failed: %v", err)
+		t.Fatalf("ToTransferApprovedV1() failed: %v", err)
 	}
 
-	if esEvent.EventType != "TransferBankDetailsErased" {
-		t.Errorf("EventType = %s, want %s", esEvent.EventType, "TransferBankDetailsErased")
+	if esEvent.EventType != "TransferApproved" {
+		t.Errorf("EventType = %s, want %s", esEvent.EventType, "TransferApproved")
 	}
 	if esEvent.EventVersion != 1 {
 		t.Errorf("EventVersion = %d, want %d", esEvent.EventVersion, 1)
@@ -324,9 +385,9 @@ func TestTypeHelpers(t *testing.T) {
 	}
 
 	// Test From helper
-	restored, err := FromTransferBankDetailsErasedV1(persistedEvent)
+	restored, err := FromTransferApprovedV1(persistedEvent)
 	if err != nil {
-		t.Fatalf("FromTransferBankDetailsErasedV1() failed: %v", err)
+		t.Fatalf("FromTransferApprovedV1() failed: %v", err)
 	}
 
 	// Verify type
@@ -371,12 +432,48 @@ func TestLegacyHelpersFailClosedOnCustomEvents(t *testing.T) {
 			t.Error("FromTransferInitiatedV1 expected error for customized event")
 		}
 	})
+	t.Run("TransferInitiatedV2", func(t *testing.T) {
+		dEv := v2.TransferInitiated{}
+		if _, _, _, err := MarshalEvent(dEv); err == nil {
+			t.Error("MarshalEvent expected error for customized event")
+		}
+		if _, err := ToESEvents("TestStream", "id-1", []v2.TransferInitiated{dEv}); err == nil {
+			t.Error("ToESEvents expected error for customized event")
+		}
+		if _, err := ToTransferInitiatedV2("TestStream", "id-1", dEv); err == nil {
+			t.Error("ToTransferInitiatedV2 expected error for customized event")
+		}
+		pe := store.PersistedEvent{
+			CreatedAt:      time.Now(),
+			StreamType:     "TestStream",
+			EventType:      "TransferInitiated",
+			StreamID:       uuid.New().String(),
+			Payload:        []byte("{}"),
+			Metadata:       []byte("{}"),
+			GlobalPosition: 1,
+			StreamVersion:  1,
+			EventVersion:   2,
+			EventID:        uuid.New(),
+		}
+		if _, err := FromESEvent(pe); err == nil {
+			t.Error("FromESEvent expected error for customized event")
+		}
+		if _, err := FromESEvents[any]([]store.PersistedEvent{pe}); err == nil {
+			t.Error("FromESEvents expected error for customized event")
+		}
+		if _, err := FromESEventAs[v2.TransferInitiated](pe); err == nil {
+			t.Error("FromESEventAs expected error for customized event")
+		}
+		if _, err := FromTransferInitiatedV2(pe); err == nil {
+			t.Error("FromTransferInitiatedV2 expected error for customized event")
+		}
+	})
 }
 
 // TestCodec tests NewCodec validation and pass-through Encode/Decode/DecodeAs behavior.
 func TestCodec(t *testing.T) {
-	if _, err := NewCodec(CustomCodecs[struct{}]{}); err == nil {
-		t.Fatal("NewCodec expected error when field codec callbacks are nil")
+	if _, err := NewCodec(CustomCodecs[struct{}]{}, Upcasters{}); err == nil {
+		t.Fatal("NewCodec expected error when field codec or upcast callbacks are nil")
 	}
 
 	custom := CustomCodecs[struct{}]{
@@ -404,9 +501,37 @@ func TestCodec(t *testing.T) {
 				return val, nil
 			},
 		},
+		TransferInitiatedV2DestinationAccountNumber: FieldCodec[struct{}, v2.TransferInitiated, string]{
+			Encode: func(_ context.Context, _ struct{}, _, _ string, _ v2.TransferInitiated, val string) (json.RawMessage, error) {
+				return json.Marshal(val)
+			},
+			Decode: func(_ context.Context, _ struct{}, _ store.PersistedEvent, raw json.RawMessage) (string, error) {
+				var val string
+				if err := json.Unmarshal(raw, &val); err != nil {
+					return val, err
+				}
+				return val, nil
+			},
+		},
+		TransferInitiatedV2DestinationRoutingNumber: FieldCodec[struct{}, v2.TransferInitiated, string]{
+			Encode: func(_ context.Context, _ struct{}, _, _ string, _ v2.TransferInitiated, val string) (json.RawMessage, error) {
+				return json.Marshal(val)
+			},
+			Decode: func(_ context.Context, _ struct{}, _ store.PersistedEvent, raw json.RawMessage) (string, error) {
+				var val string
+				if err := json.Unmarshal(raw, &val); err != nil {
+					return val, err
+				}
+				return val, nil
+			},
+		},
 	}
 
-	codec, err := NewCodec(custom)
+	upcasters := Upcasters{
+		TransferInitiatedV1ToV2: func(_ v1.TransferInitiated) (v2.TransferInitiated, error) { return v2.TransferInitiated{}, nil },
+	}
+
+	codec, err := NewCodec(custom, upcasters)
 	if err != nil {
 		t.Fatalf("NewCodec() failed: %v", err)
 	}
@@ -433,7 +558,64 @@ func TestCodec(t *testing.T) {
 			EventVersion:   esEv.EventVersion,
 			EventID:        esEv.EventID,
 		}
-		decoded, decErr := DecodeAs[v1.TransferInitiated](ctx, codec, struct{}{}, pe)
+		decoded, decErr := DecodeAs[v2.TransferInitiated](ctx, codec, struct{}{}, pe)
+		if decErr != nil {
+			t.Fatalf("DecodeAs() failed: %v", decErr)
+		}
+		want := v2.TransferInitiated{}
+		if !reflect.DeepEqual(decoded, want) {
+			t.Fatalf("DecodeAs() = %#v, want %#v", decoded, want)
+		}
+	})
+	t.Run("TransferInitiatedV2", func(t *testing.T) {
+		dEv := v2.TransferInitiated{}
+		esEv, encErr := codec.Encode(ctx, struct{}{}, streamType, uuid.New().String(), dEv, WithCausationID("c-1"), WithTraceID("t-1"))
+		if encErr != nil {
+			t.Fatalf("codec.Encode() failed: %v", encErr)
+		}
+		pe := store.PersistedEvent{
+			CreatedAt:      esEv.CreatedAt,
+			StreamType:     esEv.StreamType,
+			EventType:      esEv.EventType,
+			StreamID:       esEv.StreamID,
+			CausationID:    esEv.CausationID,
+			Metadata:       esEv.Metadata,
+			Payload:        esEv.Payload,
+			TraceID:        esEv.TraceID,
+			GlobalPosition: 1,
+			StreamVersion:  1,
+			EventVersion:   esEv.EventVersion,
+			EventID:        esEv.EventID,
+		}
+		decoded, decErr := DecodeAs[v2.TransferInitiated](ctx, codec, struct{}{}, pe)
+		if decErr != nil {
+			t.Fatalf("DecodeAs() failed: %v", decErr)
+		}
+		if !reflect.DeepEqual(decoded, dEv) {
+			t.Fatalf("DecodeAs() = %#v, want %#v", decoded, dEv)
+		}
+	})
+	t.Run("TransferApprovedV1", func(t *testing.T) {
+		dEv := v1.TransferApproved{}
+		esEv, encErr := codec.Encode(ctx, struct{}{}, streamType, uuid.New().String(), dEv, WithCausationID("c-1"), WithTraceID("t-1"))
+		if encErr != nil {
+			t.Fatalf("codec.Encode() failed: %v", encErr)
+		}
+		pe := store.PersistedEvent{
+			CreatedAt:      esEv.CreatedAt,
+			StreamType:     esEv.StreamType,
+			EventType:      esEv.EventType,
+			StreamID:       esEv.StreamID,
+			CausationID:    esEv.CausationID,
+			Metadata:       esEv.Metadata,
+			Payload:        esEv.Payload,
+			TraceID:        esEv.TraceID,
+			GlobalPosition: 1,
+			StreamVersion:  1,
+			EventVersion:   esEv.EventVersion,
+			EventID:        esEv.EventID,
+		}
+		decoded, decErr := DecodeAs[v1.TransferApproved](ctx, codec, struct{}{}, pe)
 		if decErr != nil {
 			t.Fatalf("DecodeAs() failed: %v", decErr)
 		}
@@ -553,6 +735,90 @@ func TestCodec(t *testing.T) {
 			t.Fatalf("DecodeAs() = %#v, want %#v", decoded, dEv)
 		}
 	})
+	t.Run("TransferRejectedV1", func(t *testing.T) {
+		dEv := v1.TransferRejected{}
+		esEv, encErr := codec.Encode(ctx, struct{}{}, streamType, uuid.New().String(), dEv, WithCausationID("c-1"), WithTraceID("t-1"))
+		if encErr != nil {
+			t.Fatalf("codec.Encode() failed: %v", encErr)
+		}
+		pe := store.PersistedEvent{
+			CreatedAt:      esEv.CreatedAt,
+			StreamType:     esEv.StreamType,
+			EventType:      esEv.EventType,
+			StreamID:       esEv.StreamID,
+			CausationID:    esEv.CausationID,
+			Metadata:       esEv.Metadata,
+			Payload:        esEv.Payload,
+			TraceID:        esEv.TraceID,
+			GlobalPosition: 1,
+			StreamVersion:  1,
+			EventVersion:   esEv.EventVersion,
+			EventID:        esEv.EventID,
+		}
+		decoded, decErr := DecodeAs[v1.TransferRejected](ctx, codec, struct{}{}, pe)
+		if decErr != nil {
+			t.Fatalf("DecodeAs() failed: %v", decErr)
+		}
+		if !reflect.DeepEqual(decoded, dEv) {
+			t.Fatalf("DecodeAs() = %#v, want %#v", decoded, dEv)
+		}
+	})
+	t.Run("TransferReversalConfirmedV1", func(t *testing.T) {
+		dEv := v1.TransferReversalConfirmed{}
+		esEv, encErr := codec.Encode(ctx, struct{}{}, streamType, uuid.New().String(), dEv, WithCausationID("c-1"), WithTraceID("t-1"))
+		if encErr != nil {
+			t.Fatalf("codec.Encode() failed: %v", encErr)
+		}
+		pe := store.PersistedEvent{
+			CreatedAt:      esEv.CreatedAt,
+			StreamType:     esEv.StreamType,
+			EventType:      esEv.EventType,
+			StreamID:       esEv.StreamID,
+			CausationID:    esEv.CausationID,
+			Metadata:       esEv.Metadata,
+			Payload:        esEv.Payload,
+			TraceID:        esEv.TraceID,
+			GlobalPosition: 1,
+			StreamVersion:  1,
+			EventVersion:   esEv.EventVersion,
+			EventID:        esEv.EventID,
+		}
+		decoded, decErr := DecodeAs[v1.TransferReversalConfirmed](ctx, codec, struct{}{}, pe)
+		if decErr != nil {
+			t.Fatalf("DecodeAs() failed: %v", decErr)
+		}
+		if !reflect.DeepEqual(decoded, dEv) {
+			t.Fatalf("DecodeAs() = %#v, want %#v", decoded, dEv)
+		}
+	})
+	t.Run("TransferReversedV1", func(t *testing.T) {
+		dEv := v1.TransferReversed{}
+		esEv, encErr := codec.Encode(ctx, struct{}{}, streamType, uuid.New().String(), dEv, WithCausationID("c-1"), WithTraceID("t-1"))
+		if encErr != nil {
+			t.Fatalf("codec.Encode() failed: %v", encErr)
+		}
+		pe := store.PersistedEvent{
+			CreatedAt:      esEv.CreatedAt,
+			StreamType:     esEv.StreamType,
+			EventType:      esEv.EventType,
+			StreamID:       esEv.StreamID,
+			CausationID:    esEv.CausationID,
+			Metadata:       esEv.Metadata,
+			Payload:        esEv.Payload,
+			TraceID:        esEv.TraceID,
+			GlobalPosition: 1,
+			StreamVersion:  1,
+			EventVersion:   esEv.EventVersion,
+			EventID:        esEv.EventID,
+		}
+		decoded, decErr := DecodeAs[v1.TransferReversed](ctx, codec, struct{}{}, pe)
+		if decErr != nil {
+			t.Fatalf("DecodeAs() failed: %v", decErr)
+		}
+		if !reflect.DeepEqual(decoded, dEv) {
+			t.Fatalf("DecodeAs() = %#v, want %#v", decoded, dEv)
+		}
+	})
 	t.Run("TransferSettledV1", func(t *testing.T) {
 		dEv := v1.TransferSettled{}
 		esEv, encErr := codec.Encode(ctx, struct{}{}, streamType, uuid.New().String(), dEv, WithCausationID("c-1"), WithTraceID("t-1"))
@@ -609,7 +875,7 @@ func TestErrorCases(t *testing.T) {
 		persistedEvent := store.PersistedEvent{
 			CreatedAt:      time.Now(),
 			StreamType:     "TestStream",
-			EventType:      "TransferBankDetailsErased",
+			EventType:      "TransferApproved",
 			StreamID:       uuid.New().String(),
 			Payload:        []byte("invalid json"),
 			Metadata:       []byte("{}"),

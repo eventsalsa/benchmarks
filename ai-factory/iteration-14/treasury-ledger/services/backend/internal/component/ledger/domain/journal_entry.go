@@ -7,6 +7,7 @@ import (
 	"time"
 
 	eventsv1 "github.com/example/treasury-ledger/services/backend/internal/component/ledger/domain/events/v1"
+	eventsv2 "github.com/example/treasury-ledger/services/backend/internal/component/ledger/domain/events/v2"
 	"github.com/example/treasury-ledger/services/backend/internal/shared"
 )
 
@@ -14,6 +15,8 @@ import (
 type JournalEntry struct {
 	ID               string
 	SourceTransferID string
+	EntryType        string
+	ReversesEntryID  string
 	IdempotencyKey   string
 	Currency         string
 	TotalMinor       int64
@@ -21,7 +24,7 @@ type JournalEntry struct {
 	PostedBy         string
 	PostedAt         time.Time
 	Posted           bool
-	Lines            []eventsv1.JournalLine
+	Lines            []eventsv2.JournalLine
 }
 
 // InitialJournalEntry returns the initial empty JournalEntry state.
@@ -29,14 +32,23 @@ func InitialJournalEntry(id string) JournalEntry {
 	return JournalEntry{ID: id}
 }
 
-// EvolveJournalEntry applies a JournalEntry domain event to produce the next state.
+// EvolveJournalEntry applies a JournalEntry domain event (v1 upcasted or v2) to produce the next state.
 func EvolveJournalEntry(state JournalEntry, ev any) JournalEntry {
-	if e, ok := ev.(eventsv1.JournalEntryPosted); ok {
+	switch e := ev.(type) {
+	case eventsv1.JournalEntryPosted:
+		return EvolveJournalEntry(state, eventsv2.UpcastJournalEntryPostedV1ToV2(e))
+	case eventsv2.JournalEntryPosted:
 		state.ID = e.EntryID
 		if e.SourceTransferID != nil {
 			state.SourceTransferID = *e.SourceTransferID
 		} else {
 			state.SourceTransferID = ""
+		}
+		state.EntryType = e.EntryType
+		if e.ReversesEntryID != nil {
+			state.ReversesEntryID = *e.ReversesEntryID
+		} else {
+			state.ReversesEntryID = ""
 		}
 		state.IdempotencyKey = e.IdempotencyKey
 		state.Currency = e.Currency
@@ -50,16 +62,30 @@ func EvolveJournalEntry(state JournalEntry, ev any) JournalEntry {
 	return state
 }
 
-// DecidePostJournalEntry validates double-entry balance, currency uniformity, and idempotency.
+// DecidePostJournalEntry validates double-entry balance, entry type metadata, currency uniformity, and idempotency.
 func DecidePostJournalEntry(state JournalEntry, cmd PostJournalEntry) ([]any, error) {
 	entryID := strings.TrimSpace(cmd.EntryID)
 	srcTransferID := strings.TrimSpace(cmd.SourceTransferID)
+	entryType := strings.TrimSpace(cmd.EntryType)
+	reversesEntryID := strings.TrimSpace(cmd.ReversesEntryID)
 	idempotencyKey := strings.TrimSpace(cmd.IdempotencyKey)
 	currency := strings.TrimSpace(cmd.Currency)
 	postedBy := strings.TrimSpace(cmd.PostedBy)
 
+	if entryType == "" {
+		if srcTransferID != "" {
+			entryType = EntryTypeSettlement
+		} else {
+			entryType = EntryTypeManual
+		}
+	}
+
 	if !shared.IsValidUUID(entryID) ||
 		(srcTransferID != "" && !shared.IsValidUUID(srcTransferID)) ||
+		!IsValidEntryType(entryType) ||
+		(reversesEntryID != "" && !shared.IsValidUUID(reversesEntryID)) ||
+		(entryType == EntryTypeReversal && reversesEntryID == "") ||
+		(entryType != EntryTypeReversal && reversesEntryID != "") ||
 		idempotencyKey == "" ||
 		!shared.IsValidCurrency(currency) ||
 		postedBy == "" ||
@@ -69,7 +95,7 @@ func DecidePostJournalEntry(state JournalEntry, cmd PostJournalEntry) ([]any, er
 	}
 
 	var debitTotal, creditTotal int64
-	normalized := make([]eventsv1.JournalLine, len(cmd.Lines))
+	normalized := make([]eventsv2.JournalLine, len(cmd.Lines))
 	for i, line := range cmd.Lines {
 		acctID := strings.TrimSpace(line.AccountID)
 		dir := strings.TrimSpace(line.Direction)
@@ -95,7 +121,7 @@ func DecidePostJournalEntry(state JournalEntry, cmd PostJournalEntry) ([]any, er
 			}
 			creditTotal += line.AmountMinor
 		}
-		normalized[i] = eventsv1.JournalLine{
+		normalized[i] = eventsv2.JournalLine{
 			AccountID:   acctID,
 			Direction:   dir,
 			AmountMinor: line.AmountMinor,
@@ -109,6 +135,8 @@ func DecidePostJournalEntry(state JournalEntry, cmd PostJournalEntry) ([]any, er
 
 	if state.Posted {
 		if state.SourceTransferID == srcTransferID &&
+			state.EntryType == entryType &&
+			state.ReversesEntryID == reversesEntryID &&
 			state.IdempotencyKey == idempotencyKey &&
 			state.Currency == currency &&
 			state.TotalMinor == debitTotal &&
@@ -123,11 +151,18 @@ func DecidePostJournalEntry(state JournalEntry, cmd PostJournalEntry) ([]any, er
 		v := srcTransferID
 		srcPtr = &v
 	}
+	var revPtr *string
+	if reversesEntryID != "" {
+		v := reversesEntryID
+		revPtr = &v
+	}
 
 	return []any{
-		eventsv1.JournalEntryPosted{
+		eventsv2.JournalEntryPosted{
 			EntryID:          entryID,
 			SourceTransferID: srcPtr,
+			EntryType:        entryType,
+			ReversesEntryID:  revPtr,
 			IdempotencyKey:   idempotencyKey,
 			Currency:         currency,
 			TotalMinor:       debitTotal,
@@ -139,13 +174,13 @@ func DecidePostJournalEntry(state JournalEntry, cmd PostJournalEntry) ([]any, er
 	}, nil
 }
 
-func equalLines(a, b []eventsv1.JournalLine) bool {
+func equalLines(a, b []eventsv2.JournalLine) bool {
 	if len(a) != len(b) {
 		return false
 	}
 	ac := slices.Clone(a)
 	bc := slices.Clone(b)
-	cmp := func(x, y eventsv1.JournalLine) int {
+	cmp := func(x, y eventsv2.JournalLine) int {
 		if c := strings.Compare(x.AccountID, y.AccountID); c != 0 {
 			return c
 		}

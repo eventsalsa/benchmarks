@@ -382,6 +382,10 @@ type ListJournalEntries struct {
 	Currency         string                 `protobuf:"bytes,2,opt,name=currency,proto3" json:"currency,omitempty"`
 	Limit            int32                  `protobuf:"varint,3,opt,name=limit,proto3" json:"limit,omitempty"`
 	Offset           int32                  `protobuf:"varint,4,opt,name=offset,proto3" json:"offset,omitempty"`
+	AccountId        string                 `protobuf:"bytes,5,opt,name=account_id,json=accountId,proto3" json:"account_id,omitempty"`
+	EntryType        string                 `protobuf:"bytes,6,opt,name=entry_type,json=entryType,proto3" json:"entry_type,omitempty"`
+	From             *timestamppb.Timestamp `protobuf:"bytes,7,opt,name=from,proto3" json:"from,omitempty"`
+	To               *timestamppb.Timestamp `protobuf:"bytes,8,opt,name=to,proto3" json:"to,omitempty"`
 	unknownFields    protoimpl.UnknownFields
 	sizeCache        protoimpl.SizeCache
 }
@@ -442,6 +446,34 @@ func (x *ListJournalEntries) GetOffset() int32 {
 		return x.Offset
 	}
 	return 0
+}
+
+func (x *ListJournalEntries) GetAccountId() string {
+	if x != nil {
+		return x.AccountId
+	}
+	return ""
+}
+
+func (x *ListJournalEntries) GetEntryType() string {
+	if x != nil {
+		return x.EntryType
+	}
+	return ""
+}
+
+func (x *ListJournalEntries) GetFrom() *timestamppb.Timestamp {
+	if x != nil {
+		return x.From
+	}
+	return nil
+}
+
+func (x *ListJournalEntries) GetTo() *timestamppb.Timestamp {
+	if x != nil {
+		return x.To
+	}
+	return nil
 }
 
 // JournalLine represents one leg of a posted journal entry.
@@ -525,6 +557,8 @@ type JournalEntrySummary struct {
 	PostedBy         string                 `protobuf:"bytes,7,opt,name=posted_by,json=postedBy,proto3" json:"posted_by,omitempty"`
 	PostedAt         *timestamppb.Timestamp `protobuf:"bytes,8,opt,name=posted_at,json=postedAt,proto3" json:"posted_at,omitempty"`
 	Lines            []*JournalLine         `protobuf:"bytes,9,rep,name=lines,proto3" json:"lines,omitempty"`
+	EntryType        string                 `protobuf:"bytes,10,opt,name=entry_type,json=entryType,proto3" json:"entry_type,omitempty"`
+	ReversesEntryId  string                 `protobuf:"bytes,11,opt,name=reverses_entry_id,json=reversesEntryId,proto3" json:"reverses_entry_id,omitempty"`
 	unknownFields    protoimpl.UnknownFields
 	sizeCache        protoimpl.SizeCache
 }
@@ -622,6 +656,20 @@ func (x *JournalEntrySummary) GetLines() []*JournalLine {
 	return nil
 }
 
+func (x *JournalEntrySummary) GetEntryType() string {
+	if x != nil {
+		return x.EntryType
+	}
+	return ""
+}
+
+func (x *JournalEntrySummary) GetReversesEntryId() string {
+	if x != nil {
+		return x.ReversesEntryId
+	}
+	return ""
+}
+
 // ListJournalEntriesResponse contains a page of posted journal entries.
 type ListJournalEntriesResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
@@ -711,18 +759,24 @@ const file_ledger_queries_v1_queries_proto_rawDesc = "" +
 	"\x05items\x18\x01 \x03(\v2!.ledger.queries.v1.AccountBalanceR\x05items\x12\x14\n" +
 	"\x05total\x18\x02 \x01(\x03R\x05total\",\n" +
 	"\x0fGetJournalEntry\x12\x19\n" +
-	"\bentry_id\x18\x01 \x01(\tR\aentryId\"\x8c\x01\n" +
+	"\bentry_id\x18\x01 \x01(\tR\aentryId\"\xa6\x02\n" +
 	"\x12ListJournalEntries\x12,\n" +
 	"\x12source_transfer_id\x18\x01 \x01(\tR\x10sourceTransferId\x12\x1a\n" +
 	"\bcurrency\x18\x02 \x01(\tR\bcurrency\x12\x14\n" +
 	"\x05limit\x18\x03 \x01(\x05R\x05limit\x12\x16\n" +
-	"\x06offset\x18\x04 \x01(\x05R\x06offset\"\x89\x01\n" +
+	"\x06offset\x18\x04 \x01(\x05R\x06offset\x12\x1d\n" +
+	"\n" +
+	"account_id\x18\x05 \x01(\tR\taccountId\x12\x1d\n" +
+	"\n" +
+	"entry_type\x18\x06 \x01(\tR\tentryType\x12.\n" +
+	"\x04from\x18\a \x01(\v2\x1a.google.protobuf.TimestampR\x04from\x12*\n" +
+	"\x02to\x18\b \x01(\v2\x1a.google.protobuf.TimestampR\x02to\"\x89\x01\n" +
 	"\vJournalLine\x12\x1d\n" +
 	"\n" +
 	"account_id\x18\x01 \x01(\tR\taccountId\x12\x1c\n" +
 	"\tdirection\x18\x02 \x01(\tR\tdirection\x12!\n" +
 	"\famount_minor\x18\x03 \x01(\x03R\vamountMinor\x12\x1a\n" +
-	"\bcurrency\x18\x04 \x01(\tR\bcurrency\"\xf2\x02\n" +
+	"\bcurrency\x18\x04 \x01(\tR\bcurrency\"\xbd\x03\n" +
 	"\x13JournalEntrySummary\x12\x19\n" +
 	"\bentry_id\x18\x01 \x01(\tR\aentryId\x12,\n" +
 	"\x12source_transfer_id\x18\x02 \x01(\tR\x10sourceTransferId\x12'\n" +
@@ -733,7 +787,11 @@ const file_ledger_queries_v1_queries_proto_rawDesc = "" +
 	"\vdescription\x18\x06 \x01(\tR\vdescription\x12\x1b\n" +
 	"\tposted_by\x18\a \x01(\tR\bpostedBy\x127\n" +
 	"\tposted_at\x18\b \x01(\v2\x1a.google.protobuf.TimestampR\bpostedAt\x124\n" +
-	"\x05lines\x18\t \x03(\v2\x1e.ledger.queries.v1.JournalLineR\x05lines\"p\n" +
+	"\x05lines\x18\t \x03(\v2\x1e.ledger.queries.v1.JournalLineR\x05lines\x12\x1d\n" +
+	"\n" +
+	"entry_type\x18\n" +
+	" \x01(\tR\tentryType\x12*\n" +
+	"\x11reverses_entry_id\x18\v \x01(\tR\x0freversesEntryId\"p\n" +
 	"\x1aListJournalEntriesResponse\x12<\n" +
 	"\x05items\x18\x01 \x03(\v2&.ledger.queries.v1.JournalEntrySummaryR\x05items\x12\x14\n" +
 	"\x05total\x18\x02 \x01(\x03R\x05totalBkZigithub.com/example/treasury-ledger/services/backend/internal/component/ledger/public/queries/v1;queriesv1b\x06proto3"
@@ -767,14 +825,16 @@ var file_ledger_queries_v1_queries_proto_depIdxs = []int32{
 	9, // 0: ledger.queries.v1.AccountBalance.created_at:type_name -> google.protobuf.Timestamp
 	9, // 1: ledger.queries.v1.AccountBalance.updated_at:type_name -> google.protobuf.Timestamp
 	2, // 2: ledger.queries.v1.ListAccountsResponse.items:type_name -> ledger.queries.v1.AccountBalance
-	9, // 3: ledger.queries.v1.JournalEntrySummary.posted_at:type_name -> google.protobuf.Timestamp
-	6, // 4: ledger.queries.v1.JournalEntrySummary.lines:type_name -> ledger.queries.v1.JournalLine
-	7, // 5: ledger.queries.v1.ListJournalEntriesResponse.items:type_name -> ledger.queries.v1.JournalEntrySummary
-	6, // [6:6] is the sub-list for method output_type
-	6, // [6:6] is the sub-list for method input_type
-	6, // [6:6] is the sub-list for extension type_name
-	6, // [6:6] is the sub-list for extension extendee
-	0, // [0:6] is the sub-list for field type_name
+	9, // 3: ledger.queries.v1.ListJournalEntries.from:type_name -> google.protobuf.Timestamp
+	9, // 4: ledger.queries.v1.ListJournalEntries.to:type_name -> google.protobuf.Timestamp
+	9, // 5: ledger.queries.v1.JournalEntrySummary.posted_at:type_name -> google.protobuf.Timestamp
+	6, // 6: ledger.queries.v1.JournalEntrySummary.lines:type_name -> ledger.queries.v1.JournalLine
+	7, // 7: ledger.queries.v1.ListJournalEntriesResponse.items:type_name -> ledger.queries.v1.JournalEntrySummary
+	8, // [8:8] is the sub-list for method output_type
+	8, // [8:8] is the sub-list for method input_type
+	8, // [8:8] is the sub-list for extension type_name
+	8, // [8:8] is the sub-list for extension extendee
+	0, // [0:8] is the sub-list for field type_name
 }
 
 func init() { file_ledger_queries_v1_queries_proto_init() }

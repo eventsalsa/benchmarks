@@ -19,12 +19,16 @@ import (
 // InitiateTransferHandler handles *cmdsv1.InitiateTransfer inside one explicit write transaction.
 // It creates the erasable subject DEK strictly inside InitiateTransfer before appending.
 type InitiateTransferHandler struct {
-	rt *TransferRuntime
+	rt                     *TransferRuntime
+	approvalThresholdMinor int64
 }
 
-// NewInitiateTransferHandler constructs an InitiateTransferHandler.
-func NewInitiateTransferHandler(rt *TransferRuntime) *InitiateTransferHandler {
-	return &InitiateTransferHandler{rt: rt}
+// NewInitiateTransferHandler constructs an InitiateTransferHandler using the given approval threshold.
+func NewInitiateTransferHandler(rt *TransferRuntime, approvalThresholdMinor int64) *InitiateTransferHandler {
+	return &InitiateTransferHandler{
+		rt:                     rt,
+		approvalThresholdMinor: approvalThresholdMinor,
+	}
 }
 
 // Handle validates and persists a new Transfer, creating its subject DEK atomically.
@@ -58,7 +62,7 @@ func (h *InitiateTransferHandler) Handle(ctx context.Context, pb *cmdsv1.Initiat
 		for _, ev := range history {
 			state = domain.EvolveTransfer(state, ev)
 		}
-		emitted, decideErr := domain.DecideInitiateTransfer(state, cmd)
+		emitted, decideErr := domain.DecideInitiateTransfer(state, cmd, h.approvalThresholdMinor)
 		if decideErr != nil || len(emitted) == 0 {
 			return decideErr
 		}

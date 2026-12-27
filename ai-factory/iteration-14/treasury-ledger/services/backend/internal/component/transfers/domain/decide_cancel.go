@@ -6,12 +6,12 @@ import (
 	eventsv1 "github.com/example/treasury-ledger/services/backend/internal/component/transfers/domain/events/v1"
 )
 
-// DecideCancelTransfer permits cancellation strictly while the transfer is pending_settlement.
+// DecideCancelTransfer permits cancellation while the transfer is pending_approval or pending_settlement.
 func DecideCancelTransfer(state Transfer, cmd CancelTransfer) ([]any, error) {
 	if state.Status == "" {
 		return nil, ErrTransferNotFound
 	}
-	if state.Status != StatusPendingSettlement {
+	if state.Status != StatusPendingApproval && state.Status != StatusPendingSettlement {
 		return nil, ErrTransferAlreadyFinalized
 	}
 

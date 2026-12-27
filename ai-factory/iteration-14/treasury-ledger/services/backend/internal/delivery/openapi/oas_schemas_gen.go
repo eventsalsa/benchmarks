@@ -239,6 +239,45 @@ func (s *AccountType) UnmarshalText(data []byte) error {
 	}
 }
 
+type ApproveTransferBadRequest ErrorResponse
+
+func (*ApproveTransferBadRequest) approveTransferRes() {}
+
+type ApproveTransferConflict ErrorResponse
+
+func (*ApproveTransferConflict) approveTransferRes() {}
+
+type ApproveTransferForbidden ErrorResponse
+
+func (*ApproveTransferForbidden) approveTransferRes() {}
+
+type ApproveTransferInternalServerError ErrorResponse
+
+func (*ApproveTransferInternalServerError) approveTransferRes() {}
+
+type ApproveTransferNotFound ErrorResponse
+
+func (*ApproveTransferNotFound) approveTransferRes() {}
+
+// Ref: #/components/schemas/ApproveTransferRequest
+type ApproveTransferRequest struct {
+	Reason OptString `json:"reason"`
+}
+
+// GetReason returns the value of Reason.
+func (s *ApproveTransferRequest) GetReason() OptString {
+	return s.Reason
+}
+
+// SetReason sets the value of Reason.
+func (s *ApproveTransferRequest) SetReason(val OptString) {
+	s.Reason = val
+}
+
+type ApproveTransferUnauthorized ErrorResponse
+
+func (*ApproveTransferUnauthorized) approveTransferRes() {}
+
 type BearerAuth struct {
 	Token string
 	Roles []string
@@ -341,6 +380,55 @@ func (s *CloseAccountRequest) SetReason(val string) {
 type CloseAccountUnauthorized ErrorResponse
 
 func (*CloseAccountUnauthorized) closeAccountRes() {}
+
+// Ref: #/components/schemas/EntryType
+type EntryType string
+
+const (
+	EntryTypeManual     EntryType = "manual"
+	EntryTypeSettlement EntryType = "settlement"
+	EntryTypeReversal   EntryType = "reversal"
+)
+
+// AllValues returns all EntryType values.
+func (EntryType) AllValues() []EntryType {
+	return []EntryType{
+		EntryTypeManual,
+		EntryTypeSettlement,
+		EntryTypeReversal,
+	}
+}
+
+// MarshalText implements encoding.TextMarshaler.
+func (s EntryType) MarshalText() ([]byte, error) {
+	switch s {
+	case EntryTypeManual:
+		return []byte(s), nil
+	case EntryTypeSettlement:
+		return []byte(s), nil
+	case EntryTypeReversal:
+		return []byte(s), nil
+	default:
+		return nil, errors.Errorf("invalid value: %q", s)
+	}
+}
+
+// UnmarshalText implements encoding.TextUnmarshaler.
+func (s *EntryType) UnmarshalText(data []byte) error {
+	switch EntryType(data) {
+	case EntryTypeManual:
+		*s = EntryTypeManual
+		return nil
+	case EntryTypeSettlement:
+		*s = EntryTypeSettlement
+		return nil
+	case EntryTypeReversal:
+		*s = EntryTypeReversal
+		return nil
+	default:
+		return errors.Errorf("invalid value: %q", data)
+	}
+}
 
 type EraseTransferBankDetailsBadRequest ErrorResponse
 
@@ -602,6 +690,8 @@ type JournalEntrySummary struct {
 	Description      string        `json:"description"`
 	PostedBy         string        `json:"posted_by"`
 	PostedAt         time.Time     `json:"posted_at"`
+	EntryType        OptEntryType  `json:"entry_type"`
+	ReversesEntryID  OptString     `json:"reverses_entry_id"`
 	Lines            []JournalLine `json:"lines"`
 }
 
@@ -643,6 +733,16 @@ func (s *JournalEntrySummary) GetPostedBy() string {
 // GetPostedAt returns the value of PostedAt.
 func (s *JournalEntrySummary) GetPostedAt() time.Time {
 	return s.PostedAt
+}
+
+// GetEntryType returns the value of EntryType.
+func (s *JournalEntrySummary) GetEntryType() OptEntryType {
+	return s.EntryType
+}
+
+// GetReversesEntryID returns the value of ReversesEntryID.
+func (s *JournalEntrySummary) GetReversesEntryID() OptString {
+	return s.ReversesEntryID
 }
 
 // GetLines returns the value of Lines.
@@ -688,6 +788,16 @@ func (s *JournalEntrySummary) SetPostedBy(val string) {
 // SetPostedAt sets the value of PostedAt.
 func (s *JournalEntrySummary) SetPostedAt(val time.Time) {
 	s.PostedAt = val
+}
+
+// SetEntryType sets the value of EntryType.
+func (s *JournalEntrySummary) SetEntryType(val OptEntryType) {
+	s.EntryType = val
+}
+
+// SetReversesEntryID sets the value of ReversesEntryID.
+func (s *JournalEntrySummary) SetReversesEntryID(val OptString) {
+	s.ReversesEntryID = val
 }
 
 // SetLines sets the value of Lines.
@@ -1050,6 +1160,190 @@ type OpenAccountUnprocessableEntity ErrorResponse
 
 func (*OpenAccountUnprocessableEntity) openAccountRes() {}
 
+// NewOptApproveTransferRequest returns new OptApproveTransferRequest with value set to v.
+func NewOptApproveTransferRequest(v ApproveTransferRequest) OptApproveTransferRequest {
+	return OptApproveTransferRequest{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptApproveTransferRequest is optional ApproveTransferRequest.
+type OptApproveTransferRequest struct {
+	Value ApproveTransferRequest
+	Set   bool
+}
+
+// IsSet returns true if OptApproveTransferRequest was set.
+func (o OptApproveTransferRequest) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptApproveTransferRequest) Reset() {
+	var v ApproveTransferRequest
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptApproveTransferRequest) SetTo(v ApproveTransferRequest) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptApproveTransferRequest) Get() (v ApproveTransferRequest, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptApproveTransferRequest) Or(d ApproveTransferRequest) ApproveTransferRequest {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewOptBool returns new OptBool with value set to v.
+func NewOptBool(v bool) OptBool {
+	return OptBool{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptBool is optional bool.
+type OptBool struct {
+	Value bool
+	Set   bool
+}
+
+// IsSet returns true if OptBool was set.
+func (o OptBool) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptBool) Reset() {
+	var v bool
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptBool) SetTo(v bool) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptBool) Get() (v bool, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptBool) Or(d bool) bool {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewOptDateTime returns new OptDateTime with value set to v.
+func NewOptDateTime(v time.Time) OptDateTime {
+	return OptDateTime{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptDateTime is optional time.Time.
+type OptDateTime struct {
+	Value time.Time
+	Set   bool
+}
+
+// IsSet returns true if OptDateTime was set.
+func (o OptDateTime) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptDateTime) Reset() {
+	var v time.Time
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptDateTime) SetTo(v time.Time) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptDateTime) Get() (v time.Time, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptDateTime) Or(d time.Time) time.Time {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewOptEntryType returns new OptEntryType with value set to v.
+func NewOptEntryType(v EntryType) OptEntryType {
+	return OptEntryType{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptEntryType is optional EntryType.
+type OptEntryType struct {
+	Value EntryType
+	Set   bool
+}
+
+// IsSet returns true if OptEntryType was set.
+func (o OptEntryType) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptEntryType) Reset() {
+	var v EntryType
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptEntryType) SetTo(v EntryType) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptEntryType) Get() (v EntryType, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptEntryType) Or(d EntryType) EntryType {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
 // NewOptInt returns new OptInt with value set to v.
 func NewOptInt(v int) OptInt {
 	return OptInt{
@@ -1090,6 +1384,52 @@ func (o OptInt) Get() (v int, ok bool) {
 
 // Or returns value if set, or given parameter if does not.
 func (o OptInt) Or(d int) int {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewOptRejectTransferRequest returns new OptRejectTransferRequest with value set to v.
+func NewOptRejectTransferRequest(v RejectTransferRequest) OptRejectTransferRequest {
+	return OptRejectTransferRequest{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptRejectTransferRequest is optional RejectTransferRequest.
+type OptRejectTransferRequest struct {
+	Value RejectTransferRequest
+	Set   bool
+}
+
+// IsSet returns true if OptRejectTransferRequest was set.
+func (o OptRejectTransferRequest) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptRejectTransferRequest) Reset() {
+	var v RejectTransferRequest
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptRejectTransferRequest) SetTo(v RejectTransferRequest) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptRejectTransferRequest) Get() (v RejectTransferRequest, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptRejectTransferRequest) Or(d RejectTransferRequest) RejectTransferRequest {
 	if v, ok := o.Get(); ok {
 		return v
 	}
@@ -1282,6 +1622,88 @@ type PostJournalEntryUnprocessableEntity ErrorResponse
 
 func (*PostJournalEntryUnprocessableEntity) postJournalEntryRes() {}
 
+type RejectTransferBadRequest ErrorResponse
+
+func (*RejectTransferBadRequest) rejectTransferRes() {}
+
+type RejectTransferConflict ErrorResponse
+
+func (*RejectTransferConflict) rejectTransferRes() {}
+
+type RejectTransferForbidden ErrorResponse
+
+func (*RejectTransferForbidden) rejectTransferRes() {}
+
+type RejectTransferInternalServerError ErrorResponse
+
+func (*RejectTransferInternalServerError) rejectTransferRes() {}
+
+type RejectTransferNotFound ErrorResponse
+
+func (*RejectTransferNotFound) rejectTransferRes() {}
+
+// Ref: #/components/schemas/RejectTransferRequest
+type RejectTransferRequest struct {
+	Reason OptString `json:"reason"`
+}
+
+// GetReason returns the value of Reason.
+func (s *RejectTransferRequest) GetReason() OptString {
+	return s.Reason
+}
+
+// SetReason sets the value of Reason.
+func (s *RejectTransferRequest) SetReason(val OptString) {
+	s.Reason = val
+}
+
+type RejectTransferUnauthorized ErrorResponse
+
+func (*RejectTransferUnauthorized) rejectTransferRes() {}
+
+type ReverseTransferBadRequest ErrorResponse
+
+func (*ReverseTransferBadRequest) reverseTransferRes() {}
+
+type ReverseTransferConflict ErrorResponse
+
+func (*ReverseTransferConflict) reverseTransferRes() {}
+
+type ReverseTransferForbidden ErrorResponse
+
+func (*ReverseTransferForbidden) reverseTransferRes() {}
+
+type ReverseTransferInternalServerError ErrorResponse
+
+func (*ReverseTransferInternalServerError) reverseTransferRes() {}
+
+type ReverseTransferNotFound ErrorResponse
+
+func (*ReverseTransferNotFound) reverseTransferRes() {}
+
+// Ref: #/components/schemas/ReverseTransferRequest
+type ReverseTransferRequest struct {
+	Reason string `json:"reason"`
+}
+
+// GetReason returns the value of Reason.
+func (s *ReverseTransferRequest) GetReason() string {
+	return s.Reason
+}
+
+// SetReason sets the value of Reason.
+func (s *ReverseTransferRequest) SetReason(val string) {
+	s.Reason = val
+}
+
+type ReverseTransferUnauthorized ErrorResponse
+
+func (*ReverseTransferUnauthorized) reverseTransferRes() {}
+
+type ReverseTransferUnprocessableEntity ErrorResponse
+
+func (*ReverseTransferUnprocessableEntity) reverseTransferRes() {}
+
 // Ref: #/components/schemas/TransferAcceptedResponse
 type TransferAcceptedResponse struct {
 	TransferID uuid.UUID `json:"transfer_id"`
@@ -1308,28 +1730,42 @@ func (s *TransferAcceptedResponse) SetStatus(val string) {
 	s.Status = val
 }
 
+func (*TransferAcceptedResponse) approveTransferRes()          {}
 func (*TransferAcceptedResponse) cancelTransferRes()           {}
 func (*TransferAcceptedResponse) eraseTransferBankDetailsRes() {}
 func (*TransferAcceptedResponse) initiateTransferRes()         {}
+func (*TransferAcceptedResponse) rejectTransferRes()           {}
+func (*TransferAcceptedResponse) reverseTransferRes()          {}
 
 // Ref: #/components/schemas/TransferSummary
 type TransferSummary struct {
-	TransferID              uuid.UUID `json:"transfer_id"`
-	SourceAccountID         uuid.UUID `json:"source_account_id"`
-	DestinationAccountID    uuid.UUID `json:"destination_account_id"`
-	DestinationAccountLast4 string    `json:"destination_account_last4"`
-	AmountMinor             int64     `json:"amount_minor"`
-	Currency                string    `json:"currency"`
-	IdempotencyKey          string    `json:"idempotency_key"`
-	Status                  string    `json:"status"`
-	ProviderRef             OptString `json:"provider_ref"`
-	FailureReasonCode       OptString `json:"failure_reason_code"`
-	JournalEntryID          OptString `json:"journal_entry_id"`
-	InitiatedBy             string    `json:"initiated_by"`
-	BankDetailsErased       bool      `json:"bank_details_erased"`
-	Version                 int64     `json:"version"`
-	CreatedAt               time.Time `json:"created_at"`
-	UpdatedAt               time.Time `json:"updated_at"`
+	TransferID              uuid.UUID   `json:"transfer_id"`
+	SourceAccountID         uuid.UUID   `json:"source_account_id"`
+	DestinationAccountID    uuid.UUID   `json:"destination_account_id"`
+	DestinationAccountLast4 string      `json:"destination_account_last4"`
+	AmountMinor             int64       `json:"amount_minor"`
+	Currency                string      `json:"currency"`
+	IdempotencyKey          string      `json:"idempotency_key"`
+	Status                  string      `json:"status"`
+	ProviderRef             OptString   `json:"provider_ref"`
+	FailureReasonCode       OptString   `json:"failure_reason_code"`
+	JournalEntryID          OptString   `json:"journal_entry_id"`
+	InitiatedBy             string      `json:"initiated_by"`
+	BankDetailsErased       bool        `json:"bank_details_erased"`
+	Version                 int64       `json:"version"`
+	CreatedAt               time.Time   `json:"created_at"`
+	UpdatedAt               time.Time   `json:"updated_at"`
+	RequiresApproval        OptBool     `json:"requires_approval"`
+	ApprovedBy              OptString   `json:"approved_by"`
+	ApprovalReason          OptString   `json:"approval_reason"`
+	ApprovedAt              OptDateTime `json:"approved_at"`
+	RejectedBy              OptString   `json:"rejected_by"`
+	RejectionReason         OptString   `json:"rejection_reason"`
+	RejectedAt              OptDateTime `json:"rejected_at"`
+	ReversedBy              OptString   `json:"reversed_by"`
+	ReversalReason          OptString   `json:"reversal_reason"`
+	ReversedAt              OptDateTime `json:"reversed_at"`
+	ReversalJournalEntryID  OptString   `json:"reversal_journal_entry_id"`
 }
 
 // GetTransferID returns the value of TransferID.
@@ -1412,6 +1848,61 @@ func (s *TransferSummary) GetUpdatedAt() time.Time {
 	return s.UpdatedAt
 }
 
+// GetRequiresApproval returns the value of RequiresApproval.
+func (s *TransferSummary) GetRequiresApproval() OptBool {
+	return s.RequiresApproval
+}
+
+// GetApprovedBy returns the value of ApprovedBy.
+func (s *TransferSummary) GetApprovedBy() OptString {
+	return s.ApprovedBy
+}
+
+// GetApprovalReason returns the value of ApprovalReason.
+func (s *TransferSummary) GetApprovalReason() OptString {
+	return s.ApprovalReason
+}
+
+// GetApprovedAt returns the value of ApprovedAt.
+func (s *TransferSummary) GetApprovedAt() OptDateTime {
+	return s.ApprovedAt
+}
+
+// GetRejectedBy returns the value of RejectedBy.
+func (s *TransferSummary) GetRejectedBy() OptString {
+	return s.RejectedBy
+}
+
+// GetRejectionReason returns the value of RejectionReason.
+func (s *TransferSummary) GetRejectionReason() OptString {
+	return s.RejectionReason
+}
+
+// GetRejectedAt returns the value of RejectedAt.
+func (s *TransferSummary) GetRejectedAt() OptDateTime {
+	return s.RejectedAt
+}
+
+// GetReversedBy returns the value of ReversedBy.
+func (s *TransferSummary) GetReversedBy() OptString {
+	return s.ReversedBy
+}
+
+// GetReversalReason returns the value of ReversalReason.
+func (s *TransferSummary) GetReversalReason() OptString {
+	return s.ReversalReason
+}
+
+// GetReversedAt returns the value of ReversedAt.
+func (s *TransferSummary) GetReversedAt() OptDateTime {
+	return s.ReversedAt
+}
+
+// GetReversalJournalEntryID returns the value of ReversalJournalEntryID.
+func (s *TransferSummary) GetReversalJournalEntryID() OptString {
+	return s.ReversalJournalEntryID
+}
+
 // SetTransferID sets the value of TransferID.
 func (s *TransferSummary) SetTransferID(val uuid.UUID) {
 	s.TransferID = val
@@ -1490,6 +1981,61 @@ func (s *TransferSummary) SetCreatedAt(val time.Time) {
 // SetUpdatedAt sets the value of UpdatedAt.
 func (s *TransferSummary) SetUpdatedAt(val time.Time) {
 	s.UpdatedAt = val
+}
+
+// SetRequiresApproval sets the value of RequiresApproval.
+func (s *TransferSummary) SetRequiresApproval(val OptBool) {
+	s.RequiresApproval = val
+}
+
+// SetApprovedBy sets the value of ApprovedBy.
+func (s *TransferSummary) SetApprovedBy(val OptString) {
+	s.ApprovedBy = val
+}
+
+// SetApprovalReason sets the value of ApprovalReason.
+func (s *TransferSummary) SetApprovalReason(val OptString) {
+	s.ApprovalReason = val
+}
+
+// SetApprovedAt sets the value of ApprovedAt.
+func (s *TransferSummary) SetApprovedAt(val OptDateTime) {
+	s.ApprovedAt = val
+}
+
+// SetRejectedBy sets the value of RejectedBy.
+func (s *TransferSummary) SetRejectedBy(val OptString) {
+	s.RejectedBy = val
+}
+
+// SetRejectionReason sets the value of RejectionReason.
+func (s *TransferSummary) SetRejectionReason(val OptString) {
+	s.RejectionReason = val
+}
+
+// SetRejectedAt sets the value of RejectedAt.
+func (s *TransferSummary) SetRejectedAt(val OptDateTime) {
+	s.RejectedAt = val
+}
+
+// SetReversedBy sets the value of ReversedBy.
+func (s *TransferSummary) SetReversedBy(val OptString) {
+	s.ReversedBy = val
+}
+
+// SetReversalReason sets the value of ReversalReason.
+func (s *TransferSummary) SetReversalReason(val OptString) {
+	s.ReversalReason = val
+}
+
+// SetReversedAt sets the value of ReversedAt.
+func (s *TransferSummary) SetReversedAt(val OptDateTime) {
+	s.ReversedAt = val
+}
+
+// SetReversalJournalEntryID sets the value of ReversalJournalEntryID.
+func (s *TransferSummary) SetReversalJournalEntryID(val OptString) {
+	s.ReversalJournalEntryID = val
 }
 
 func (*TransferSummary) getTransferRes() {}
