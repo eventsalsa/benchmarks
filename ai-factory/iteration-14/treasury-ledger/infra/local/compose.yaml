@@ -1,0 +1,121 @@
+name: iter14-treasury-ledger
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: "${POSTGRES_DB:-treasury_ledger}"
+      POSTGRES_USER: "${POSTGRES_USER:-postgres}"
+      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}"
+      APP_MIGRATOR_PASSWORD: "${APP_MIGRATOR_PASSWORD:?set APP_MIGRATOR_PASSWORD}"
+      APP_RW_PASSWORD: "${APP_RW_PASSWORD:?set APP_RW_PASSWORD}"
+      APP_RO_PASSWORD: "${APP_RO_PASSWORD:?set APP_RO_PASSWORD}"
+      TRANSFERS_WORKER_PASSWORD: "${TRANSFERS_WORKER_PASSWORD:?set TRANSFERS_WORKER_PASSWORD}"
+      LEDGER_WORKER_PASSWORD: "${LEDGER_WORKER_PASSWORD:?set LEDGER_WORKER_PASSWORD}"
+    ports:
+      - "${LOCAL_DB_PORT:-19200}:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./initdb:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres} -d ${POSTGRES_DB:-treasury_ledger}"]
+      interval: 2s
+      timeout: 2s
+      retries: 20
+
+  nats:
+    image: nats:2.14-alpine
+    command: ["-js", "-m", "8222", "-sd", "/data"]
+    ports:
+      - "${LOCAL_NATS_PORT:-19202}:4222"
+      - "${LOCAL_NATS_MONITOR_PORT:-19203}:8222"
+    volumes:
+      - nats_data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8222/healthz >/dev/null || exit 1"]
+      interval: 2s
+      timeout: 2s
+      retries: 20
+
+  payment-provider-stub:
+    build:
+      context: ./provider-stub
+      dockerfile: Dockerfile
+    environment:
+      STUB_ADDR: ":8090"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8090/healthz >/dev/null || exit 1"]
+      interval: 2s
+      timeout: 2s
+      retries: 20
+
+  migrate:
+    build:
+      context: ../..
+      dockerfile: services/backend/Dockerfile
+      target: runtime
+    command: ["/app/migrate", "up"]
+    environment:
+      LOG_LEVEL: "${LOG_LEVEL:-info}"
+      APP_MIGRATOR_DATABASE_URL: "postgres://app_migrator:${APP_MIGRATOR_PASSWORD:?set APP_MIGRATOR_PASSWORD}@postgres:5432/${POSTGRES_DB:-treasury_ledger}?sslmode=disable"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: "no"
+
+  api:
+    build:
+      context: ../..
+      dockerfile: services/backend/Dockerfile
+      target: runtime
+    command: ["/app/server"]
+    environment:
+      HTTP_ADDR: ":8080"
+      LOG_LEVEL: "${LOG_LEVEL:-info}"
+      APP_RW_DATABASE_URL: "postgres://app_rw:${APP_RW_PASSWORD:?set APP_RW_PASSWORD}@postgres:5432/${POSTGRES_DB:-treasury_ledger}?sslmode=disable"
+      APP_RO_DATABASE_URL: "postgres://app_ro:${APP_RO_PASSWORD:?set APP_RO_PASSWORD}@postgres:5432/${POSTGRES_DB:-treasury_ledger}?sslmode=disable"
+      NATS_URL: "nats://nats:4222"
+      AUTH_JWT_PUBLIC_KEY_PEM: "${AUTH_JWT_PUBLIC_KEY_PEM:?set AUTH_JWT_PUBLIC_KEY_PEM}"
+      PAYMENT_WEBHOOK_SECRET: "${PAYMENT_WEBHOOK_SECRET:?set PAYMENT_WEBHOOK_SECRET}"
+      ENCRYPTION_KEK_ID: "${ENCRYPTION_KEK_ID:?set ENCRYPTION_KEK_ID}"
+      ENCRYPTION_KEK_BASE64: "${ENCRYPTION_KEK_BASE64:?set ENCRYPTION_KEK_BASE64}"
+      ENCRYPTION_PREVIOUS_KEKS_JSON: "${ENCRYPTION_PREVIOUS_KEKS_JSON:-}"
+    ports:
+      - "${LOCAL_API_PORT:-19201}:8080"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      nats:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8080/readyz >/dev/null || exit 1"]
+      interval: 2s
+      timeout: 2s
+      retries: 20
+
+  worker:
+    build:
+      context: ../..
+      dockerfile: services/backend/Dockerfile
+      target: runtime
+    command: ["/app/worker"]
+    environment:
+      LOG_LEVEL: "${LOG_LEVEL:-info}"
+      TRANSFERS_WORKER_DATABASE_URL: "postgres://transfers_worker:${TRANSFERS_WORKER_PASSWORD:?set TRANSFERS_WORKER_PASSWORD}@postgres:5432/${POSTGRES_DB:-treasury_ledger}?sslmode=disable"
+      LEDGER_WORKER_DATABASE_URL: "postgres://ledger_worker:${LEDGER_WORKER_PASSWORD:?set LEDGER_WORKER_PASSWORD}@postgres:5432/${POSTGRES_DB:-treasury_ledger}?sslmode=disable"
+      NATS_URL: "nats://nats:4222"
+      ENCRYPTION_KEK_ID: "${ENCRYPTION_KEK_ID:?set ENCRYPTION_KEK_ID}"
+      ENCRYPTION_KEK_BASE64: "${ENCRYPTION_KEK_BASE64:?set ENCRYPTION_KEK_BASE64}"
+      ENCRYPTION_PREVIOUS_KEKS_JSON: "${ENCRYPTION_PREVIOUS_KEKS_JSON:-}"
+      PAYMENT_PROVIDER_URL: "${PAYMENT_PROVIDER_URL:-http://payment-provider-stub:8090}"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      nats:
+        condition: service_healthy
+      payment-provider-stub:
+        condition: service_healthy
+
+volumes:
+  postgres_data:
+  nats_data:

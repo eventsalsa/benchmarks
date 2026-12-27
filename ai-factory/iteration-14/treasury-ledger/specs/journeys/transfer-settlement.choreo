@@ -1,0 +1,8 @@
+scenario "transfer-settlement-posts-ledger-and-notifies" {
+  step transfers.InitiateTransfer by TreasuryOperator
+  step transfers.RecordSettlementCallback from PaymentProvider -> TransferSettled {
+    ledger.PostJournalEntry -> JournalEntryPosted
+    transfers.LedgerConfirmationPolicy when "linked to transfer"
+    transfers.ConfirmLedgerPosting -> TransferPostingConfirmed
+  }
+}

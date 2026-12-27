@@ -1,0 +1,57 @@
+# Thin E2E overlay layered on top of infra/local/compose.yaml.
+# Uses ephemeral tmpfs storage and non-overlapping host ports (19220-19224).
+
+services:
+  postgres:
+    ports: !override
+      - "${E2E_DB_PORT:-19220}:5432"
+    volumes: !override
+      - ../local/initdb:/docker-entrypoint-initdb.d:ro
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres} -d ${POSTGRES_DB:-treasury_ledger}"]
+      interval: 2s
+      timeout: 2s
+      retries: 20
+
+  nats:
+    command: ["-js", "-m", "8222", "-sd", "/tmp/nats-js"]
+    ports: !override
+      - "${E2E_NATS_PORT:-19222}:4222"
+      - "${E2E_NATS_MONITOR_PORT:-19223}:8222"
+    volumes: !override []
+    tmpfs:
+      - /tmp/nats-js
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8222/healthz >/dev/null || exit 1"]
+      interval: 2s
+      timeout: 2s
+      retries: 20
+
+  payment-provider-stub:
+    ports: !override
+      - "${E2E_STUB_PORT:-19224}:8090"
+
+  api:
+    ports: !override
+      - "${E2E_API_PORT:-19221}:8080"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      nats:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8080/readyz >/dev/null || exit 1"]
+      interval: 2s
+      timeout: 2s
+      retries: 20
+
+  worker:
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      nats:
+        condition: service_healthy
+      payment-provider-stub:
+        condition: service_healthy

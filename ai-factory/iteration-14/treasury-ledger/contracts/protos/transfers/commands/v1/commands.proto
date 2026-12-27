@@ -1,0 +1,54 @@
+syntax = "proto3";
+
+package transfers.commands.v1;
+
+option go_package = "github.com/example/treasury-ledger/services/backend/internal/component/transfers/public/commands/v1;commandsv1";
+
+import "google/protobuf/timestamp.proto";
+
+// InitiateTransfer requests initiation of a treasury transfer.
+message InitiateTransfer {
+  string transfer_id = 1;
+  string source_account_id = 2;
+  string destination_account_id = 3;
+  string destination_account_number = 4;
+  string destination_routing_number = 5;
+  int64 amount_minor = 6;
+  string currency = 7;
+  string idempotency_key = 8;
+  string initiated_by = 9;
+  google.protobuf.Timestamp initiated_at = 10;
+}
+
+// SettlementOutcome enumerates provider callback settlement outcomes.
+enum SettlementOutcome {
+  SETTLEMENT_OUTCOME_UNSPECIFIED = 0;
+  SETTLEMENT_OUTCOME_SETTLED = 1;
+  SETTLEMENT_OUTCOME_FAILED = 2;
+}
+
+// RecordSettlementCallback applies a verified payment-provider webhook callback.
+message RecordSettlementCallback {
+  string transfer_id = 1;
+  SettlementOutcome outcome = 2;
+  int64 amount_minor = 3;
+  string currency = 4;
+  string provider_ref = 5;
+  string reason_code = 6;
+  google.protobuf.Timestamp occurred_at = 7;
+}
+
+// CancelTransfer cancels a pending transfer before settlement.
+message CancelTransfer {
+  string transfer_id = 1;
+  string cancelled_by = 2;
+  string reason = 3;
+  google.protobuf.Timestamp cancelled_at = 4;
+}
+
+// EraseBankDetails crypto-shreds sensitive bank account and routing details.
+message EraseBankDetails {
+  string transfer_id = 1;
+  string erased_by = 2;
+  google.protobuf.Timestamp erased_at = 3;
+}

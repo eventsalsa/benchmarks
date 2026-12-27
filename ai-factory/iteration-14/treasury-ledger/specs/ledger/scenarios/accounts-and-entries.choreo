@@ -1,0 +1,18 @@
+scenario "open-and-close-zero-balance-account" {
+  step ledger.OpenAccount by TreasuryOperator
+  step ledger.CloseAccount by TreasuryOperator
+}
+
+scenario "manual-balanced-journal-entry" {
+  step ledger.OpenAccount by TreasuryOperator
+  step ledger.PostJournalEntry by TreasuryOperator
+}
+
+scenario "unbalanced-journal-entry-rejected" {
+  step ledger.PostJournalEntry by TreasuryOperator -> rejected
+}
+
+scenario "duplicate-journal-entry-noop" {
+  step ledger.PostJournalEntry by TreasuryOperator
+  step ledger.PostJournalEntry by TreasuryOperator -> noop
+}

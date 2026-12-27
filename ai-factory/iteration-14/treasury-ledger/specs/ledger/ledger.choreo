@@ -1,0 +1,90 @@
+context ledger {
+  aggregate Account {
+    snapshot every 10
+  }
+
+  aggregate JournalEntry {
+    snapshot every 5
+  }
+
+  projection account_balances {
+    delivery inline
+    on AccountOpened, AccountClosed, JournalEntryPosted
+  }
+
+  projection ledger_entries {
+    delivery inline
+    on JournalEntryPosted
+  }
+
+  contract ledger.integration.journal_entry_posted.v1
+
+  event AccountOpened v1 {
+    aggregate Account
+    fields {
+      account_id: uuid
+      code: string
+      name: string
+      account_type: string
+      currency: string
+      opened_by: string
+      opened_at: timestamp
+    }
+  }
+
+  event AccountClosed v1 {
+    aggregate Account
+    fields {
+      account_id: uuid
+      closed_by: string
+      reason: string
+      closed_at: timestamp
+    }
+  }
+
+  event JournalEntryPosted v1 {
+    aggregate JournalEntry
+    fields {
+      entry_id: uuid
+      source_transfer_id: uuid?
+      idempotency_key: string
+      currency: string
+      total_minor: int64
+      description: string
+      posted_by: string
+      posted_at: timestamp
+    }
+  }
+
+  command OpenAccount {
+    aggregate Account
+    rejects "invalid account request", "duplicate account code"
+    emits AccountOpened
+  }
+
+  command CloseAccount {
+    aggregate Account
+    rejects "account not found", "account already closed", "account balance non-zero"
+    emits AccountClosed
+  }
+
+  command PostJournalEntry {
+    aggregate JournalEntry
+    rejects "invalid journal entry", "unbalanced journal entry", "currency mismatch", "account not found or closed", "journal entry conflict"
+    emits JournalEntryPosted
+  }
+
+  actor TreasuryOperator {
+    dispatches OpenAccount, CloseAccount, PostJournalEntry
+  }
+
+  on JournalEntryPosted {
+    publishes ledger.integration.journal_entry_posted.v1 via "JournalEntryPosted Outbound ACL"
+  }
+
+  policy JournalPostingPolicy {
+    on contract transfers.integration.transfer_settled.v1 via "TransferSettled Inbound ACL" {
+      dispatches PostJournalEntry
+    }
+  }
+}

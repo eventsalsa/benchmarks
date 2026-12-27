@@ -1,0 +1,821 @@
+openapi: 3.0.3
+info:
+  title: Treasury Ledger API
+  version: 1.0.0
+  description: Contract-first REST API for treasury transfers and double-entry ledger management.
+
+servers:
+  - url: /
+
+security:
+  - bearerAuth: []
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  schemas:
+    ErrorResponse:
+      type: object
+      required: [code, message]
+      properties:
+        code:
+          type: string
+        message:
+          type: string
+
+    InitiateTransferRequest:
+      type: object
+      required:
+        - source_account_id
+        - destination_account_id
+        - destination_account_number
+        - destination_routing_number
+        - amount_minor
+        - currency
+        - idempotency_key
+      properties:
+        transfer_id:
+          type: string
+          format: uuid
+        source_account_id:
+          type: string
+          format: uuid
+        destination_account_id:
+          type: string
+          format: uuid
+        destination_account_number:
+          type: string
+          minLength: 1
+        destination_routing_number:
+          type: string
+          minLength: 1
+        amount_minor:
+          type: integer
+          format: int64
+          minimum: 1
+        currency:
+          type: string
+          pattern: "^[A-Z]{3}$"
+        idempotency_key:
+          type: string
+          minLength: 1
+
+    CancelTransferRequest:
+      type: object
+      required: [reason]
+      properties:
+        reason:
+          type: string
+          minLength: 1
+
+    TransferAcceptedResponse:
+      type: object
+      required: [transfer_id, status]
+      properties:
+        transfer_id:
+          type: string
+          format: uuid
+        status:
+          type: string
+
+    TransferSummary:
+      type: object
+      required:
+        - transfer_id
+        - source_account_id
+        - destination_account_id
+        - destination_account_last4
+        - amount_minor
+        - currency
+        - idempotency_key
+        - status
+        - initiated_by
+        - bank_details_erased
+        - version
+        - created_at
+        - updated_at
+      properties:
+        transfer_id:
+          type: string
+          format: uuid
+        source_account_id:
+          type: string
+          format: uuid
+        destination_account_id:
+          type: string
+          format: uuid
+        destination_account_last4:
+          type: string
+        amount_minor:
+          type: integer
+          format: int64
+        currency:
+          type: string
+        idempotency_key:
+          type: string
+        status:
+          type: string
+        provider_ref:
+          type: string
+        failure_reason_code:
+          type: string
+        journal_entry_id:
+          type: string
+        initiated_by:
+          type: string
+        bank_details_erased:
+          type: boolean
+        version:
+          type: integer
+          format: int64
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+
+    ListTransfersResponse:
+      type: object
+      required: [items, total]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/TransferSummary"
+        total:
+          type: integer
+          format: int64
+
+    AccountType:
+      type: string
+      enum: [asset, liability, equity, revenue, expense]
+
+    LineDirection:
+      type: string
+      enum: [debit, credit]
+
+    OpenAccountRequest:
+      type: object
+      required: [code, name, account_type, currency]
+      properties:
+        account_id:
+          type: string
+          format: uuid
+        code:
+          type: string
+          minLength: 1
+        name:
+          type: string
+          minLength: 1
+        account_type:
+          $ref: "#/components/schemas/AccountType"
+        currency:
+          type: string
+          pattern: "^[A-Z]{3}$"
+
+    CloseAccountRequest:
+      type: object
+      required: [reason]
+      properties:
+        reason:
+          type: string
+          minLength: 1
+
+    AccountAcceptedResponse:
+      type: object
+      required: [account_id, status]
+      properties:
+        account_id:
+          type: string
+          format: uuid
+        status:
+          type: string
+
+    AccountBalance:
+      type: object
+      required:
+        - account_id
+        - code
+        - name
+        - account_type
+        - currency
+        - status
+        - debit_total_minor
+        - credit_total_minor
+        - balance_minor
+        - version
+        - created_at
+        - updated_at
+      properties:
+        account_id:
+          type: string
+          format: uuid
+        code:
+          type: string
+        name:
+          type: string
+        account_type:
+          type: string
+        currency:
+          type: string
+        status:
+          type: string
+        debit_total_minor:
+          type: integer
+          format: int64
+        credit_total_minor:
+          type: integer
+          format: int64
+        balance_minor:
+          type: integer
+          format: int64
+        version:
+          type: integer
+          format: int64
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+
+    ListAccountsResponse:
+      type: object
+      required: [items, total]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/AccountBalance"
+        total:
+          type: integer
+          format: int64
+
+    JournalLineInput:
+      type: object
+      required: [account_id, direction, amount_minor, currency]
+      properties:
+        account_id:
+          type: string
+          format: uuid
+        direction:
+          $ref: "#/components/schemas/LineDirection"
+        amount_minor:
+          type: integer
+          format: int64
+          minimum: 1
+        currency:
+          type: string
+          pattern: "^[A-Z]{3}$"
+
+    PostJournalEntryRequest:
+      type: object
+      required: [idempotency_key, currency, lines]
+      properties:
+        entry_id:
+          type: string
+          format: uuid
+        source_transfer_id:
+          type: string
+          format: uuid
+        idempotency_key:
+          type: string
+          minLength: 1
+        currency:
+          type: string
+          pattern: "^[A-Z]{3}$"
+        description:
+          type: string
+        lines:
+          type: array
+          minItems: 2
+          items:
+            $ref: "#/components/schemas/JournalLineInput"
+
+    JournalEntryAcceptedResponse:
+      type: object
+      required: [entry_id, status]
+      properties:
+        entry_id:
+          type: string
+          format: uuid
+        status:
+          type: string
+
+    JournalLine:
+      type: object
+      required: [account_id, direction, amount_minor, currency]
+      properties:
+        account_id:
+          type: string
+          format: uuid
+        direction:
+          type: string
+        amount_minor:
+          type: integer
+          format: int64
+        currency:
+          type: string
+
+    JournalEntrySummary:
+      type: object
+      required:
+        - entry_id
+        - idempotency_key
+        - currency
+        - total_minor
+        - description
+        - posted_by
+        - posted_at
+        - lines
+      properties:
+        entry_id:
+          type: string
+          format: uuid
+        source_transfer_id:
+          type: string
+        idempotency_key:
+          type: string
+        currency:
+          type: string
+        total_minor:
+          type: integer
+          format: int64
+        description:
+          type: string
+        posted_by:
+          type: string
+        posted_at:
+          type: string
+          format: date-time
+        lines:
+          type: array
+          items:
+            $ref: "#/components/schemas/JournalLine"
+
+    ListJournalEntriesResponse:
+      type: object
+      required: [items, total]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/JournalEntrySummary"
+        total:
+          type: integer
+          format: int64
+
+  responses:
+    BadRequest:
+      description: Invalid request
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+    Unauthorized:
+      description: Authentication required
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+    Forbidden:
+      description: Forbidden
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+    NotFound:
+      description: Resource not found
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+    Conflict:
+      description: State conflict
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+    UnprocessableEntity:
+      description: Business rule violation
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+    InternalError:
+      description: Internal error
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+
+paths:
+  /v1/transfers:
+    post:
+      operationId: initiateTransfer
+      summary: Initiate a treasury transfer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/InitiateTransferRequest"
+      responses:
+        "202":
+          description: Transfer initiated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TransferAcceptedResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
+        "500":
+          $ref: "#/components/responses/InternalError"
+    get:
+      operationId: listTransfers
+      summary: List transfer summaries
+      parameters:
+        - name: status
+          in: query
+          schema:
+            type: string
+        - name: currency
+          in: query
+          schema:
+            type: string
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+        - name: offset
+          in: query
+          schema:
+            type: integer
+            minimum: 0
+            default: 0
+      responses:
+        "200":
+          description: Transfer list
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ListTransfersResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /v1/transfers/{transferId}:
+    get:
+      operationId: getTransfer
+      summary: Get transfer summary
+      parameters:
+        - name: transferId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Transfer summary
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TransferSummary"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /v1/transfers/{transferId}/cancel:
+    post:
+      operationId: cancelTransfer
+      summary: Cancel a pending transfer
+      parameters:
+        - name: transferId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CancelTransferRequest"
+      responses:
+        "200":
+          description: Transfer cancelled
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TransferAcceptedResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /v1/transfers/{transferId}/erase-bank-details:
+    post:
+      operationId: eraseTransferBankDetails
+      summary: Crypto-shred sensitive bank details for a transfer
+      parameters:
+        - name: transferId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Bank details erased
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TransferAcceptedResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /v1/ledger/accounts:
+    post:
+      operationId: openAccount
+      summary: Open a new ledger account
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/OpenAccountRequest"
+      responses:
+        "201":
+          description: Account opened
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AccountAcceptedResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
+        "500":
+          $ref: "#/components/responses/InternalError"
+    get:
+      operationId: listAccounts
+      summary: List ledger account balances
+      parameters:
+        - name: status
+          in: query
+          schema:
+            type: string
+        - name: currency
+          in: query
+          schema:
+            type: string
+        - name: account_type
+          in: query
+          schema:
+            type: string
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+        - name: offset
+          in: query
+          schema:
+            type: integer
+            minimum: 0
+            default: 0
+      responses:
+        "200":
+          description: Account list
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ListAccountsResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /v1/ledger/accounts/{accountId}:
+    get:
+      operationId: getAccount
+      summary: Get account balance summary
+      parameters:
+        - name: accountId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Account balance
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AccountBalance"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /v1/ledger/accounts/{accountId}/close:
+    post:
+      operationId: closeAccount
+      summary: Close a zero-balance ledger account
+      parameters:
+        - name: accountId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CloseAccountRequest"
+      responses:
+        "200":
+          description: Account closed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AccountAcceptedResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /v1/ledger/entries:
+    post:
+      operationId: postJournalEntry
+      summary: Post a balanced double-entry journal entry
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PostJournalEntryRequest"
+      responses:
+        "201":
+          description: Journal entry posted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/JournalEntryAcceptedResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
+        "500":
+          $ref: "#/components/responses/InternalError"
+    get:
+      operationId: listLedgerEntries
+      summary: List posted journal entries
+      parameters:
+        - name: source_transfer_id
+          in: query
+          schema:
+            type: string
+            format: uuid
+        - name: currency
+          in: query
+          schema:
+            type: string
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+        - name: offset
+          in: query
+          schema:
+            type: integer
+            minimum: 0
+            default: 0
+      responses:
+        "200":
+          description: Journal entry list
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ListJournalEntriesResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /v1/ledger/entries/{entryId}:
+    get:
+      operationId: getLedgerEntry
+      summary: Get posted journal entry with legs
+      parameters:
+        - name: entryId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Journal entry
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/JournalEntrySummary"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/InternalError"

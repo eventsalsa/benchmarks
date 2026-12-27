@@ -1,0 +1,37 @@
+scenario "transfer-invalid-request-rejected" {
+  step transfers.InitiateTransfer by TreasuryOperator -> rejected
+}
+
+scenario "transfer-duplicate-callback-noop" {
+  step transfers.InitiateTransfer by TreasuryOperator
+  step transfers.RecordSettlementCallback from PaymentProvider -> TransferSettled {
+    ledger.PostJournalEntry -> JournalEntryPosted
+    transfers.LedgerConfirmationPolicy when "linked to transfer"
+    transfers.ConfirmLedgerPosting -> TransferPostingConfirmed
+  }
+  step transfers.RecordSettlementCallback from PaymentProvider -> noop
+}
+
+scenario "transfer-settlement-failure" {
+  step transfers.InitiateTransfer by TreasuryOperator
+  step transfers.RecordSettlementCallback from PaymentProvider -> TransferFailed
+}
+
+scenario "transfer-cancel-before-settlement" {
+  step transfers.InitiateTransfer by TreasuryOperator
+  step transfers.CancelTransfer by TreasuryOperator
+  step transfers.RecordSettlementCallback from PaymentProvider -> rejected
+}
+
+scenario "transfer-bank-details-erasure" {
+  step transfers.InitiateTransfer by TreasuryOperator
+  step transfers.EraseBankDetails by ComplianceOfficer
+  step transfers.EraseBankDetails by ComplianceOfficer -> noop
+}
+
+scenario "payment-provider-submission-failure" {
+  step transfers.InitiateTransfer by TreasuryOperator {
+    transfers.PaymentSubmissionPolicy -> rejected
+    transfers.PaymentProvider -> rejected
+  }
+}
