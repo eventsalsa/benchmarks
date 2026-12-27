@@ -1,0 +1,396 @@
+name: Return Outcomes and Fines
+vars:
+  base_url: "http://127.0.0.1:19310"
+  lib_token: ""
+  auditor_token: ""
+  patron_id: ""
+
+testcases:
+  - name: all 4 return outcomes propagate independently via NATS JetStream
+    steps:
+      - type: http
+        method: POST
+        url: "{{.base_url}}/v1/books"
+        headers:
+          Authorization: "Bearer {{.lib_token}}"
+          Content-Type: "application/json"
+        body: '{"isbn":"978-E2E-RET","title":"Return Outcomes Book","author":"Eventsalsa","published_year":2025}'
+        vars:
+          book_id:
+            from: result.bodyjson.book_id
+        assertions:
+          - result.statuscode ShouldEqual 201
+
+      # Create 4 copies
+      - type: http
+        method: POST
+        url: "{{.base_url}}/v1/books/{{.book_id}}/copies"
+        headers: { Authorization: "Bearer {{.lib_token}}", Content-Type: "application/json" }
+        body: '{"barcode":"RET-INTACT-ONTIME"}'
+        vars: { c1: { from: result.bodyjson.copy_id } }
+        assertions: [ result.statuscode ShouldEqual 201 ]
+      - type: http
+        method: POST
+        url: "{{.base_url}}/v1/books/{{.book_id}}/copies"
+        headers: { Authorization: "Bearer {{.lib_token}}", Content-Type: "application/json" }
+        body: '{"barcode":"RET-DAMAGED-ONTIME"}'
+        vars: { c2: { from: result.bodyjson.copy_id } }
+        assertions: [ result.statuscode ShouldEqual 201 ]
+      - type: http
+        method: POST
+        url: "{{.base_url}}/v1/books/{{.book_id}}/copies"
+        headers: { Authorization: "Bearer {{.lib_token}}", Content-Type: "application/json" }
+        body: '{"barcode":"RET-INTACT-OVERDUE"}'
+        vars: { c3: { from: result.bodyjson.copy_id } }
+        assertions: [ result.statuscode ShouldEqual 201 ]
+      - type: http
+        method: POST
+        url: "{{.base_url}}/v1/books/{{.book_id}}/copies"
+        headers: { Authorization: "Bearer {{.lib_token}}", Content-Type: "application/json" }
+        body: '{"barcode":"RET-DAMAGED-OVERDUE"}'
+        vars: { c4: { from: result.bodyjson.copy_id } }
+        assertions: [ result.statuscode ShouldEqual 201 ]
+
+      # Compute deterministic timestamps using python3
+      - type: exec
+        script: |
+          python3 - <<'PY'
+          import datetime, json
+          now = datetime.datetime.now(datetime.timezone.utc)
+          print(json.dumps({
+              "due_soon": (now + datetime.timedelta(seconds=5)).isoformat().replace("+00:00", "Z"),
+              "late_3d": (now + datetime.timedelta(days=3, seconds=1)).isoformat().replace("+00:00", "Z"),
+              "late_2d": (now + datetime.timedelta(days=2, seconds=1)).isoformat().replace("+00:00", "Z"),
+              "on_time": (now + datetime.timedelta(seconds=2)).isoformat().replace("+00:00", "Z"),
+          }))
+          PY
+        vars:
+          due_soon: { from: result.systemoutjson.due_soon }
+          late_3d: { from: result.systemoutjson.late_3d }
+          late_2d: { from: result.systemoutjson.late_2d }
+          on_time: { from: result.systemoutjson.on_time }
+
+      # Checkout all 4 copies (polling until copy_added propagates to lending)
+      - type: http
+        method: POST
+        url: "{{.base_url}}/v1/loans"
+        headers: { Authorization: "Bearer {{.lib_token}}", Content-Type: "application/json" }
+        body: '{"patron_id":"{{.patron_id}}","copy_id":"{{.c1}}","due_at":"{{.due_soon}}"}'
+        retry: 20
+        delay: 1
+        vars: { l1: { from: result.bodyjson.loan_id } }
+        assertions: [ result.statuscode ShouldEqual 201 ]
+
+      - type: http
+        method: POST
+        url: "{{.base_url}}/v1/loans"
+        headers: { Authorization: "Bearer {{.lib_token}}", Content-Type: "application/json" }
+        body: '{"patron_id":"{{.patron_id}}","copy_id":"{{.c2}}","due_at":"{{.due_soon}}"}'
+        retry: 20
+        delay: 1
+        vars: { l2: { from: result.bodyjson.loan_id } }
+        assertions: [ result.statuscode ShouldEqual 201 ]
+
+      - type: http
+        method: POST
+        url: "{{.base_url}}/v1/loans"
+        headers: { Authorization: "Bearer {{.lib_token}}", Content-Type: "application/json" }
+        body: '{"patron_id":"{{.patron_id}}","copy_id":"{{.c3}}","due_at":"{{.due_soon}}"}'
+        retry: 20
+        delay: 1
+        vars: { l3: { from: result.bodyjson.loan_id } }
+        assertions: [ result.statuscode ShouldEqual 201 ]
+
+      - type: http
+        method: POST
+        url: "{{.base_url}}/v1/loans"
+        headers: { Authorization: "Bearer {{.lib_token}}", Content-Type: "application/json" }
+        body: '{"patron_id":"{{.patron_id}}","copy_id":"{{.c4}}","due_at":"{{.due_soon}}"}'
+        retry: 20
+        delay: 1
+        vars: { l4: { from: result.bodyjson.loan_id } }
+        assertions: [ result.statuscode ShouldEqual 201 ]
+
+      # Wait for catalog to mark copies checked_out before returning
+      - type: http
+        method: GET
+        url: "{{.base_url}}/v1/copies/{{.c1}}"
+        headers: { Authorization: "Bearer {{.lib_token}}" }
+        retry: 20
+        delay: 1
+        assertions: [ result.bodyjson.status ShouldEqual "checked_out" ]
+      - type: http
+        method: GET
+        url: "{{.base_url}}/v1/copies/{{.c2}}"
+        headers: { Authorization: "Bearer {{.lib_token}}" }
+        retry: 20
+        delay: 1
+        assertions: [ result.bodyjson.status ShouldEqual "checked_out" ]
+      - type: http
+        method: GET
+        url: "{{.base_url}}/v1/copies/{{.c3}}"
+        headers: { Authorization: "Bearer {{.lib_token}}" }
+        retry: 20
+        delay: 1
+        assertions: [ result.bodyjson.status ShouldEqual "checked_out" ]
+      - type: http
+        method: GET
+        url: "{{.base_url}}/v1/copies/{{.c4}}"
+        headers: { Authorization: "Bearer {{.lib_token}}" }
+        retry: 20
+        delay: 1
+        assertions: [ result.bodyjson.status ShouldEqual "checked_out" ]
+
+      # Return all 4 outcomes
+      - type: http
+        method: POST
+        url: "{{.base_url}}/v1/loans/{{.l1}}/return"
+        headers: { Authorization: "Bearer {{.lib_token}}", Content-Type: "application/json" }
+        body: '{"condition":"intact","returned_at":"{{.on_time}}"}'
+        assertions: [ result.statuscode ShouldEqual 200 ]
+
+      - type: http
+        method: POST
+        url: "{{.base_url}}/v1/loans/{{.l2}}/return"
+        headers: { Authorization: "Bearer {{.lib_token}}", Content-Type: "application/json" }
+        body: '{"condition":"damaged","notes":"torn spine","returned_at":"{{.on_time}}"}'
+        assertions: [ result.statuscode ShouldEqual 200 ]
+
+      - type: http
+        method: POST
+        url: "{{.base_url}}/v1/loans/{{.l3}}/return"
+        headers: { Authorization: "Bearer {{.lib_token}}", Content-Type: "application/json" }
+        body: '{"condition":"intact","returned_at":"{{.late_3d}}"}'
+        assertions:
+          - result.statuscode ShouldEqual 200
+          - result.bodyjson.overdue_days ShouldEqual 3
+
+      - type: http
+        method: POST
+        url: "{{.base_url}}/v1/loans/{{.l4}}/return"
+        headers: { Authorization: "Bearer {{.lib_token}}", Content-Type: "application/json" }
+        body: '{"condition":"damaged","notes":"coffee spill","returned_at":"{{.late_2d}}"}'
+        assertions:
+          - result.statuscode ShouldEqual 200
+          - result.bodyjson.overdue_days ShouldEqual 2
+
+      # Verify catalog outcomes (bounded polling)
+      - type: http
+        method: GET
+        url: "{{.base_url}}/v1/copies/{{.c1}}"
+        headers: { Authorization: "Bearer {{.lib_token}}" }
+        retry: 20
+        delay: 1
+        assertions: [ result.bodyjson.status ShouldEqual "available" ]
+      - type: http
+        method: GET
+        url: "{{.base_url}}/v1/copies/{{.c2}}"
+        headers: { Authorization: "Bearer {{.lib_token}}" }
+        retry: 20
+        delay: 1
+        assertions: [ result.bodyjson.status ShouldEqual "quarantined" ]
+      - type: http
+        method: GET
+        url: "{{.base_url}}/v1/copies/{{.c3}}"
+        headers: { Authorization: "Bearer {{.lib_token}}" }
+        retry: 20
+        delay: 1
+        assertions: [ result.bodyjson.status ShouldEqual "available" ]
+      - type: http
+        method: GET
+        url: "{{.base_url}}/v1/copies/{{.c4}}"
+        headers: { Authorization: "Bearer {{.lib_token}}" }
+        retry: 20
+        delay: 1
+        assertions: [ result.bodyjson.status ShouldEqual "quarantined" ]
+
+      # Verify audit recorded all 4 returns
+      - type: http
+        method: GET
+        url: "{{.base_url}}/v1/audit/returns?loan_id={{.l1}}"
+        headers: { Authorization: "Bearer {{.auditor_token}}" }
+        retry: 20
+        delay: 1
+        assertions: [ result.bodyjson.total ShouldEqual 1 ]
+      - type: http
+        method: GET
+        url: "{{.base_url}}/v1/audit/returns?loan_id={{.l2}}"
+        headers: { Authorization: "Bearer {{.auditor_token}}" }
+        retry: 20
+        delay: 1
+        assertions: [ result.bodyjson.total ShouldEqual 1 ]
+      - type: http
+        method: GET
+        url: "{{.base_url}}/v1/audit/returns?loan_id={{.l3}}"
+        headers: { Authorization: "Bearer {{.auditor_token}}" }
+        retry: 20
+        delay: 1
+        assertions: [ result.bodyjson.total ShouldEqual 1 ]
+      - type: http
+        method: GET
+        url: "{{.base_url}}/v1/audit/returns?loan_id={{.l4}}"
+        headers: { Authorization: "Bearer {{.auditor_token}}" }
+        retry: 20
+        delay: 1
+        assertions: [ result.bodyjson.total ShouldEqual 1 ]
+
+      # Verify billing fines: 0 for on-time, 450 cents for l3, 300 cents for l4
+      - type: http
+        method: GET
+        url: "{{.base_url}}/v1/fines?loan_id={{.l1}}"
+        headers: { Authorization: "Bearer {{.auditor_token}}" }
+        assertions: [ result.bodyjson.total ShouldEqual 0 ]
+      - type: http
+        method: GET
+        url: "{{.base_url}}/v1/fines?loan_id={{.l2}}"
+        headers: { Authorization: "Bearer {{.auditor_token}}" }
+        assertions: [ result.bodyjson.total ShouldEqual 0 ]
+      - type: http
+        method: GET
+        url: "{{.base_url}}/v1/fines?loan_id={{.l3}}"
+        headers: { Authorization: "Bearer {{.auditor_token}}" }
+        retry: 20
+        delay: 1
+        vars:
+          f3: { from: result.bodyjson.items.items0.fine_id }
+        assertions:
+          - result.bodyjson.total ShouldEqual 1
+          - result.bodyjson.items.items0.amount_cents ShouldEqual 450
+          - result.bodyjson.items.items0.currency ShouldEqual "USD"
+      - type: http
+        method: GET
+        url: "{{.base_url}}/v1/fines?loan_id={{.l4}}"
+        headers: { Authorization: "Bearer {{.auditor_token}}" }
+        retry: 20
+        delay: 1
+        vars:
+          f4: { from: result.bodyjson.items.items0.fine_id }
+        assertions:
+          - result.bodyjson.total ShouldEqual 1
+          - result.bodyjson.items.items0.amount_cents ShouldEqual 300
+
+      # Pay f3 & reject double pay / waive after pay
+      - type: http
+        method: POST
+        url: "{{.base_url}}/v1/fines/{{.f3}}/pay"
+        headers: { Authorization: "Bearer {{.lib_token}}" }
+        assertions:
+          - result.statuscode ShouldEqual 200
+          - result.bodyjson.status ShouldEqual "paid"
+      - type: http
+        method: POST
+        url: "{{.base_url}}/v1/fines/{{.f3}}/pay"
+        headers: { Authorization: "Bearer {{.lib_token}}" }
+        assertions: [ result.statuscode ShouldEqual 409 ]
+      - type: http
+        method: POST
+        url: "{{.base_url}}/v1/fines/{{.f3}}/waive"
+        headers: { Authorization: "Bearer {{.lib_token}}", Content-Type: "application/json" }
+        body: '{"reason":"late"}'
+        assertions: [ result.statuscode ShouldEqual 409 ]
+
+      # Waive f4 & reject double waive / pay after waive
+      - type: http
+        method: POST
+        url: "{{.base_url}}/v1/fines/{{.f4}}/waive"
+        headers: { Authorization: "Bearer {{.lib_token}}", Content-Type: "application/json" }
+        body: '{"reason":"goodwill"}'
+        assertions:
+          - result.statuscode ShouldEqual 200
+          - result.bodyjson.status ShouldEqual "waived"
+      - type: http
+        method: POST
+        url: "{{.base_url}}/v1/fines/{{.f4}}/pay"
+        headers: { Authorization: "Bearer {{.lib_token}}" }
+        assertions: [ result.statuscode ShouldEqual 409 ]
+      - type: http
+        method: POST
+        url: "{{.base_url}}/v1/fines/{{.f4}}/waive"
+        headers: { Authorization: "Bearer {{.lib_token}}", Content-Type: "application/json" }
+        body: '{"reason":"again"}'
+        assertions: [ result.statuscode ShouldEqual 409 ]
+
+      # Release quarantined copy c2 -> becomes available
+      - type: http
+        method: POST
+        url: "{{.base_url}}/v1/copies/{{.c2}}/release-quarantine"
+        headers: { Authorization: "Bearer {{.lib_token}}" }
+        assertions:
+          - result.statuscode ShouldEqual 200
+          - result.bodyjson.status ShouldEqual "available"
+
+      # DEFECT-R3-1 regression: c4 was returned damaged with future-dated returned_at (due_soon + 2d + 1s).
+      # Releasing quarantine must update BOTH catalog and lending.copy_availability so re-checkout succeeds.
+      - type: http
+        method: POST
+        url: "{{.base_url}}/v1/copies/{{.c4}}/release-quarantine"
+        headers: { Authorization: "Bearer {{.lib_token}}" }
+        assertions:
+          - result.statuscode ShouldEqual 200
+          - result.bodyjson.status ShouldEqual "available"
+
+      - type: http
+        method: POST
+        url: "{{.base_url}}/v1/loans"
+        headers: { Authorization: "Bearer {{.lib_token}}", Content-Type: "application/json" }
+        body: '{"patron_id":"{{.patron_id}}","copy_id":"{{.c4}}"}'
+        retry: 20
+        delay: 1
+        vars: { l4_reloan: { from: result.bodyjson.loan_id } }
+        assertions:
+          - result.statuscode ShouldEqual 201
+
+      - type: http
+        method: POST
+        url: "{{.base_url}}/v1/loans/{{.l4_reloan}}/return"
+        headers: { Authorization: "Bearer {{.lib_token}}", Content-Type: "application/json" }
+        body: '{"condition":"intact"}'
+        assertions:
+          - result.statuscode ShouldEqual 200
+
+      - type: http
+        method: GET
+        url: "{{.base_url}}/v1/copies/{{.c4}}"
+        headers: { Authorization: "Bearer {{.lib_token}}" }
+        retry: 20
+        delay: 1
+        assertions:
+          - result.bodyjson.status ShouldEqual "available"
+
+      # DEFECT-R4-1 regression: immediate re-checkout after intact return (without waiting for catalog restock)
+      # must transition catalog.copies to checked_out with active_loan_id == l4_reloan2.
+      - type: http
+        method: POST
+        url: "{{.base_url}}/v1/loans"
+        headers: { Authorization: "Bearer {{.lib_token}}", Content-Type: "application/json" }
+        body: '{"patron_id":"{{.patron_id}}","copy_id":"{{.c4}}"}'
+        vars: { l4_reloan2: { from: result.bodyjson.loan_id } }
+        assertions:
+          - result.statuscode ShouldEqual 201
+
+      - type: http
+        method: GET
+        url: "{{.base_url}}/v1/copies/{{.c4}}"
+        headers: { Authorization: "Bearer {{.lib_token}}" }
+        retry: 20
+        delay: 1
+        assertions:
+          - result.bodyjson.status ShouldEqual "checked_out"
+          - result.bodyjson.active_loan_id ShouldEqual "{{.l4_reloan2}}"
+
+      - type: http
+        method: POST
+        url: "{{.base_url}}/v1/loans/{{.l4_reloan2}}/return"
+        headers: { Authorization: "Bearer {{.lib_token}}", Content-Type: "application/json" }
+        body: '{"condition":"intact"}'
+        assertions:
+          - result.statuscode ShouldEqual 200
+
+      - type: http
+        method: GET
+        url: "{{.base_url}}/v1/copies/{{.c4}}"
+        headers: { Authorization: "Bearer {{.lib_token}}" }
+        retry: 20
+        delay: 1
+        assertions:
+          - result.bodyjson.status ShouldEqual "available"

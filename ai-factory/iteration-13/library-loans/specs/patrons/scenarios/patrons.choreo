@@ -1,0 +1,15 @@
+scenario "patron-lifecycle" {
+  step patrons.RegisterPatron by Librarian
+  step patrons.UpdatePatronContact by Librarian
+  step patrons.SuspendPatron by Librarian
+  step patrons.ReinstatePatron by Librarian
+  step patrons.ErasePatron by Librarian
+}
+
+scenario "duplicate-patron-rejected" {
+  step patrons.RegisterPatron by Librarian -> rejected
+}
+
+scenario "update-erased-patron-rejected" {
+  step patrons.UpdatePatronContact by Librarian -> rejected
+}

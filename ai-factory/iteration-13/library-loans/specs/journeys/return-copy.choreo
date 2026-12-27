@@ -1,0 +1,35 @@
+scenario "return-intact-on-time" {
+  step lending.ReturnCopy by Librarian {
+    audit.RecordLoanReturnAudit -> LoanReturnAudited
+    catalog.CopyReturnPolicy when "copy returned intact"
+    catalog.RestockCopy -> CopyRestocked
+  }
+}
+
+scenario "return-damaged-on-time" {
+  step lending.ReturnCopy by Librarian {
+    audit.RecordLoanReturnAudit -> LoanReturnAudited
+    catalog.CopyReturnPolicy when "copy returned damaged"
+    catalog.QuarantineCopy -> CopyQuarantined
+  }
+}
+
+scenario "return-intact-overdue" {
+  step lending.ReturnCopy by Librarian {
+    audit.RecordLoanReturnAudit -> LoanReturnAudited
+    catalog.CopyReturnPolicy when "copy returned intact"
+    catalog.RestockCopy -> CopyRestocked
+    billing.LateFeePolicy when "loan returned overdue"
+    billing.AssessLateFee -> LateFeeAssessed
+  }
+}
+
+scenario "return-damaged-and-overdue" {
+  step lending.ReturnCopy by Librarian {
+    audit.RecordLoanReturnAudit -> LoanReturnAudited
+    catalog.CopyReturnPolicy when "copy returned damaged"
+    catalog.QuarantineCopy -> CopyQuarantined
+    billing.LateFeePolicy when "loan returned overdue"
+    billing.AssessLateFee -> LateFeeAssessed
+  }
+}

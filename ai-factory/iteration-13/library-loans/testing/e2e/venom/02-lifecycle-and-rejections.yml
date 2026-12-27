@@ -1,0 +1,274 @@
+name: Lifecycle and Rejections
+vars:
+  base_url: "http://127.0.0.1:19310"
+  lib_token: ""
+  patron_token: ""
+  other_patron_token: ""
+  patron_id: ""
+  other_patron_id: ""
+
+testcases:
+  - name: register patron, verify own access, reject duplicates
+    steps:
+      - type: http
+        method: POST
+        url: "{{.base_url}}/v1/patrons"
+        headers:
+          Authorization: "Bearer {{.lib_token}}"
+          Content-Type: "application/json"
+        body: |
+          {
+            "patron_id": "{{.patron_id}}",
+            "membership_number": "E2E-MEM-001",
+            "full_name": "Ada Lovelace",
+            "email": "ada.e2e@example.org",
+            "phone": "555-0101",
+            "address": "10 Analytical Way"
+          }
+        assertions:
+          - result.statuscode ShouldEqual 201
+          - result.bodyjson.status ShouldEqual "active"
+
+      - type: http
+        method: GET
+        url: "{{.base_url}}/v1/patrons/{{.patron_id}}"
+        headers:
+          Authorization: "Bearer {{.patron_token}}"
+        assertions:
+          - result.statuscode ShouldEqual 200
+          - result.bodyjson.email ShouldEqual "ada.e2e@example.org"
+
+      - type: http
+        method: GET
+        url: "{{.base_url}}/v1/patrons/{{.patron_id}}"
+        headers:
+          Authorization: "Bearer {{.other_patron_token}}"
+        assertions:
+          - result.statuscode ShouldEqual 403
+
+      - type: http
+        method: POST
+        url: "{{.base_url}}/v1/patrons"
+        headers:
+          Authorization: "Bearer {{.lib_token}}"
+          Content-Type: "application/json"
+        body: |
+          {
+            "membership_number": "E2E-MEM-DUP",
+            "full_name": "Dup Email",
+            "email": "ADA.E2E@EXAMPLE.ORG",
+            "phone": "555-0102",
+            "address": "11 Analytical Way"
+          }
+        assertions:
+          - result.statuscode ShouldEqual 409
+          - result.body ShouldNotContainSubstring "SQL"
+          - result.body ShouldNotContainSubstring "23505"
+
+      - type: http
+        method: POST
+        url: "{{.base_url}}/v1/patrons"
+        headers:
+          Authorization: "Bearer {{.lib_token}}"
+          Content-Type: "application/json"
+        body: |
+          {
+            "membership_number": "E2E-MEM-001",
+            "full_name": "Dup Membership",
+            "email": "other.e2e@example.org",
+            "phone": "555-0103",
+            "address": "12 Analytical Way"
+          }
+        assertions:
+          - result.statuscode ShouldEqual 409
+
+  - name: book, copy, suspend/reinstate, retired copy and loan rejections
+    steps:
+      - type: http
+        method: POST
+        url: "{{.base_url}}/v1/books"
+        headers:
+          Authorization: "Bearer {{.lib_token}}"
+          Content-Type: "application/json"
+        body: '{"isbn":"978-E2E-001","title":"Designing Data-Intensive Apps","author":"Martin Kleppmann","published_year":2017}'
+        vars:
+          book_id:
+            from: result.bodyjson.book_id
+        assertions:
+          - result.statuscode ShouldEqual 201
+
+      - type: http
+        method: POST
+        url: "{{.base_url}}/v1/books"
+        headers:
+          Authorization: "Bearer {{.lib_token}}"
+          Content-Type: "application/json"
+        body: '{"isbn":"978-E2E-001","title":"Dup","author":"X","published_year":2020}'
+        assertions:
+          - result.statuscode ShouldEqual 409
+
+      - type: http
+        method: POST
+        url: "{{.base_url}}/v1/books/{{.book_id}}/copies"
+        headers:
+          Authorization: "Bearer {{.lib_token}}"
+          Content-Type: "application/json"
+        body: '{"barcode":"E2E-BC-RET"}'
+        vars:
+          ret_copy_id:
+            from: result.bodyjson.copy_id
+        assertions:
+          - result.statuscode ShouldEqual 201
+
+      - type: http
+        method: POST
+        url: "{{.base_url}}/v1/books/{{.book_id}}/copies"
+        headers:
+          Authorization: "Bearer {{.lib_token}}"
+          Content-Type: "application/json"
+        body: '{"barcode":"E2E-BC-RET"}'
+        assertions:
+          - result.statuscode ShouldEqual 409
+
+      - type: http
+        method: POST
+        url: "{{.base_url}}/v1/copies/{{.ret_copy_id}}/retire"
+        headers:
+          Authorization: "Bearer {{.lib_token}}"
+          Content-Type: "application/json"
+        body: '{"reason":"damaged beyond repair"}'
+        assertions:
+          - result.statuscode ShouldEqual 200
+          - result.bodyjson.status ShouldEqual "retired"
+
+      # Wait for retired event to propagate to lending asynchronously
+      - type: http
+        method: POST
+        url: "{{.base_url}}/v1/loans"
+        headers:
+          Authorization: "Bearer {{.lib_token}}"
+          Content-Type: "application/json"
+        body: '{"patron_id":"{{.patron_id}}","copy_id":"{{.ret_copy_id}}"}'
+        retry: 20
+        delay: 1
+        assertions:
+          - result.statuscode ShouldEqual 409
+
+      # Unknown loan return returns opaque 404
+      - type: http
+        method: POST
+        url: "{{.base_url}}/v1/loans/00000000-0000-4000-8000-000000000099/return"
+        headers:
+          Authorization: "Bearer {{.lib_token}}"
+          Content-Type: "application/json"
+        body: '{"condition":"intact"}'
+        assertions:
+          - result.statuscode ShouldEqual 404
+
+      # Suspend patron and verify checkout rejected
+      - type: http
+        method: POST
+        url: "{{.base_url}}/v1/books/{{.book_id}}/copies"
+        headers:
+          Authorization: "Bearer {{.lib_token}}"
+          Content-Type: "application/json"
+        body: '{"barcode":"E2E-BC-SUSP"}'
+        vars:
+          susp_copy_id:
+            from: result.bodyjson.copy_id
+        assertions:
+          - result.statuscode ShouldEqual 201
+
+      - type: http
+        method: POST
+        url: "{{.base_url}}/v1/patrons/{{.patron_id}}/suspend"
+        headers:
+          Authorization: "Bearer {{.lib_token}}"
+          Content-Type: "application/json"
+        body: '{"reason":"temporary hold"}'
+        assertions:
+          - result.statuscode ShouldEqual 200
+          - result.bodyjson.status ShouldEqual "suspended"
+
+      - type: http
+        method: POST
+        url: "{{.base_url}}/v1/loans"
+        headers:
+          Authorization: "Bearer {{.lib_token}}"
+          Content-Type: "application/json"
+        body: '{"patron_id":"{{.patron_id}}","copy_id":"{{.susp_copy_id}}"}'
+        retry: 20
+        delay: 1
+        assertions:
+          - result.statuscode ShouldEqual 409
+
+      - type: http
+        method: POST
+        url: "{{.base_url}}/v1/patrons/{{.patron_id}}/reinstate"
+        headers:
+          Authorization: "Bearer {{.lib_token}}"
+          Content-Type: "application/json"
+        assertions:
+          - result.statuscode ShouldEqual 200
+          - result.bodyjson.status ShouldEqual "active"
+
+      # Use a dedicated fresh copy for post-reinstate double checkout & double return
+      # so an early Attempt-1 mutation during the suspend probe can never taint it.
+      - type: http
+        method: POST
+        url: "{{.base_url}}/v1/books/{{.book_id}}/copies"
+        headers:
+          Authorization: "Bearer {{.lib_token}}"
+          Content-Type: "application/json"
+        body: '{"barcode":"E2E-BC-LOAN"}'
+        vars:
+          loan_copy_id:
+            from: result.bodyjson.copy_id
+        assertions:
+          - result.statuscode ShouldEqual 201
+
+      # Double checkout & double return rejected
+      - type: http
+        method: POST
+        url: "{{.base_url}}/v1/loans"
+        headers:
+          Authorization: "Bearer {{.lib_token}}"
+          Content-Type: "application/json"
+        body: '{"patron_id":"{{.patron_id}}","copy_id":"{{.loan_copy_id}}"}'
+        retry: 20
+        delay: 1
+        vars:
+          loan_id:
+            from: result.bodyjson.loan_id
+        assertions:
+          - result.statuscode ShouldEqual 201
+
+      - type: http
+        method: POST
+        url: "{{.base_url}}/v1/loans"
+        headers:
+          Authorization: "Bearer {{.lib_token}}"
+          Content-Type: "application/json"
+        body: '{"patron_id":"{{.patron_id}}","copy_id":"{{.loan_copy_id}}"}'
+        assertions:
+          - result.statuscode ShouldEqual 409
+
+      - type: http
+        method: POST
+        url: "{{.base_url}}/v1/loans/{{.loan_id}}/return"
+        headers:
+          Authorization: "Bearer {{.lib_token}}"
+          Content-Type: "application/json"
+        body: '{"condition":"intact"}'
+        assertions:
+          - result.statuscode ShouldEqual 200
+
+      - type: http
+        method: POST
+        url: "{{.base_url}}/v1/loans/{{.loan_id}}/return"
+        headers:
+          Authorization: "Bearer {{.lib_token}}"
+          Content-Type: "application/json"
+        body: '{"condition":"intact"}'
+        assertions:
+          - result.statuscode ShouldEqual 409

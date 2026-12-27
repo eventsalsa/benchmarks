@@ -1,0 +1,33 @@
+syntax = "proto3";
+
+package catalog.events.v1;
+
+option go_package = "github.com/example/library-loans/services/backend/internal/component/catalog/public/events/v1;events";
+
+import "google/protobuf/timestamp.proto";
+
+message CopyAdded {
+  string copy_id = 1;
+  string book_id = 2;
+  string barcode = 3;
+  google.protobuf.Timestamp added_at = 4;
+}
+
+message CopyRestocked {
+  string copy_id = 1;
+  string loan_id = 2;
+  google.protobuf.Timestamp restocked_at = 3;
+}
+
+message CopyQuarantined {
+  string copy_id = 1;
+  string loan_id = 2;
+  string reason = 3;
+  google.protobuf.Timestamp quarantined_at = 4;
+}
+
+message CopyRetired {
+  string copy_id = 1;
+  string reason = 2;
+  google.protobuf.Timestamp retired_at = 3;
+}

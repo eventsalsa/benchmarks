@@ -1,0 +1,67 @@
+context billing {
+  aggregate Fine
+
+  projection patron_fines {
+    delivery inline
+    on LateFeeAssessed, FinePaid, FineWaived
+  }
+
+  event LateFeeAssessed v1 frozen {
+    aggregate Fine
+    fields {
+      fine_id: uuid
+      loan_id: uuid
+      patron_id: uuid
+      copy_id: uuid
+      overdue_days: int64
+      amount_cents: int64
+      currency: string
+      assessed_at: timestamp
+    }
+  }
+
+  event FinePaid v1 frozen {
+    aggregate Fine
+    fields {
+      fine_id: uuid
+      paid_at: timestamp
+    }
+  }
+
+  event FineWaived v1 frozen {
+    aggregate Fine
+    fields {
+      fine_id: uuid
+      reason: string
+      waived_at: timestamp
+    }
+  }
+
+  command AssessLateFee {
+    aggregate Fine
+    rejects "invalid fine input"
+    emits LateFeeAssessed
+  }
+
+  command PayFine {
+    aggregate Fine
+    rejects "fine not found", "fine is not unpaid"
+    emits FinePaid
+  }
+
+  command WaiveFine {
+    aggregate Fine
+    rejects "fine not found", "fine is not unpaid", "invalid waiver reason"
+    emits FineWaived
+  }
+
+  actor Librarian {
+    dispatches PayFine, WaiveFine
+  }
+
+  policy LateFeePolicy {
+    on contract lending.integration.loan_returned.v1 via "LoanReturned Billing Inbound ACL" when "loan returned overdue" {
+      dispatches AssessLateFee
+    }
+  }
+}

@@ -1,0 +1,161 @@
+name: Auth and RBAC
+vars:
+  base_url: "http://127.0.0.1:19310"
+  lib_token: ""
+  patron_token: ""
+  other_patron_token: ""
+  auditor_token: ""
+  patron_id: ""
+  other_patron_id: ""
+
+testcases:
+  - name: healthz and readyz are unauthenticated
+    steps:
+      - type: http
+        method: GET
+        url: "{{.base_url}}/healthz"
+        assertions:
+          - result.statuscode ShouldEqual 200
+      - type: http
+        method: GET
+        url: "{{.base_url}}/readyz"
+        assertions:
+          - result.statuscode ShouldEqual 200
+
+  - name: unauthenticated requests return opaque 401
+    steps:
+      - type: http
+        method: GET
+        url: "{{.base_url}}/v1/books"
+        assertions:
+          - result.statuscode ShouldEqual 401
+          - result.body ShouldNotContainSubstring "SQL"
+          - result.body ShouldNotContainSubstring "stack"
+          - result.bodyjson.error.code ShouldEqual "unauthorized"
+      - type: http
+        method: GET
+        url: "{{.base_url}}/v1/patrons"
+        assertions:
+          - result.statuscode ShouldEqual 401
+      - type: http
+        method: GET
+        url: "{{.base_url}}/v1/audit/returns"
+        assertions:
+          - result.statuscode ShouldEqual 401
+      - type: http
+        method: POST
+        url: "{{.base_url}}/v1/books"
+        headers:
+          Content-Type: "application/json"
+        body: '{"isbn":"978-0000000001","title":"NoAuth","author":"Anon","published_year":2024}'
+        assertions:
+          - result.statuscode ShouldEqual 401
+
+  - name: patron role denied on writes, audit logs, and patron list
+    steps:
+      - type: http
+        method: GET
+        url: "{{.base_url}}/v1/books"
+        headers:
+          Authorization: "Bearer {{.patron_token}}"
+        assertions:
+          - result.statuscode ShouldEqual 200
+      - type: http
+        method: POST
+        url: "{{.base_url}}/v1/books"
+        headers:
+          Authorization: "Bearer {{.patron_token}}"
+          Content-Type: "application/json"
+        body: '{"isbn":"978-0000000002","title":"Denied","author":"Anon","published_year":2024}'
+        assertions:
+          - result.statuscode ShouldEqual 403
+          - result.bodyjson.error.code ShouldEqual "forbidden"
+      - type: http
+        method: GET
+        url: "{{.base_url}}/v1/patrons"
+        headers:
+          Authorization: "Bearer {{.patron_token}}"
+        assertions:
+          - result.statuscode ShouldEqual 403
+      - type: http
+        method: GET
+        url: "{{.base_url}}/v1/audit/returns"
+        headers:
+          Authorization: "Bearer {{.patron_token}}"
+        assertions:
+          - result.statuscode ShouldEqual 403
+      - type: http
+        method: GET
+        url: "{{.base_url}}/v1/patrons/{{.other_patron_id}}"
+        headers:
+          Authorization: "Bearer {{.patron_token}}"
+        assertions:
+          - result.statuscode ShouldEqual 403
+      - type: http
+        method: GET
+        url: "{{.base_url}}/v1/loans?patron_id={{.other_patron_id}}"
+        headers:
+          Authorization: "Bearer {{.patron_token}}"
+        assertions:
+          - result.statuscode ShouldEqual 403
+      - type: http
+        method: GET
+        url: "{{.base_url}}/v1/fines?patron_id={{.other_patron_id}}"
+        headers:
+          Authorization: "Bearer {{.patron_token}}"
+        assertions:
+          - result.statuscode ShouldEqual 403
+
+  - name: auditor role read-only and blocked from patron contact PII
+    steps:
+      - type: http
+        method: GET
+        url: "{{.base_url}}/v1/books"
+        headers:
+          Authorization: "Bearer {{.auditor_token}}"
+        assertions:
+          - result.statuscode ShouldEqual 200
+      - type: http
+        method: GET
+        url: "{{.base_url}}/v1/loans"
+        headers:
+          Authorization: "Bearer {{.auditor_token}}"
+        assertions:
+          - result.statuscode ShouldEqual 200
+      - type: http
+        method: GET
+        url: "{{.base_url}}/v1/fines"
+        headers:
+          Authorization: "Bearer {{.auditor_token}}"
+        assertions:
+          - result.statuscode ShouldEqual 200
+      - type: http
+        method: GET
+        url: "{{.base_url}}/v1/audit/returns"
+        headers:
+          Authorization: "Bearer {{.auditor_token}}"
+        assertions:
+          - result.statuscode ShouldEqual 200
+      - type: http
+        method: GET
+        url: "{{.base_url}}/v1/patrons"
+        headers:
+          Authorization: "Bearer {{.auditor_token}}"
+        assertions:
+          - result.statuscode ShouldEqual 403
+      - type: http
+        method: GET
+        url: "{{.base_url}}/v1/patrons/{{.patron_id}}"
+        headers:
+          Authorization: "Bearer {{.auditor_token}}"
+        assertions:
+          - result.statuscode ShouldEqual 403
+      - type: http
+        method: POST
+        url: "{{.base_url}}/v1/books"
+        headers:
+          Authorization: "Bearer {{.auditor_token}}"
+          Content-Type: "application/json"
+        body: '{"isbn":"978-0000000003","title":"Denied","author":"Anon","published_year":2024}'
+        assertions:
+          - result.statuscode ShouldEqual 403

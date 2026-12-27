@@ -1,0 +1,11 @@
+scenario "fine-paid" {
+  step billing.PayFine by Librarian
+}
+
+scenario "fine-waived" {
+  step billing.WaiveFine by Librarian
+}
+
+scenario "pay-already-settled-fine-rejected" {
+  step billing.PayFine by Librarian -> rejected
+}

@@ -1,0 +1,29 @@
+# Binaries & build artifacts
+/bin/
+services/backend/api
+services/backend/worker
+services/backend/dlq
+*.exe
+*.out
+*.test
+
+# Coverage & temp files
+coverage.*
+*.tmp
+
+# Choreography trace & PR diff artifacts (never commit generated outputs)
+choreo-trace*.json
+choreo-diff*.json
+choreo-diff*.md
+choreo-diff*.html
+*.png
+
+# Local environment overrides
+.env
+.env.local
+*.env
+
+# OS & editor files
+.DS_Store
+.idea/
+.vscode/

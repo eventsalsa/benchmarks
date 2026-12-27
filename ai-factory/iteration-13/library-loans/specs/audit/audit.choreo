@@ -1,0 +1,35 @@
+context audit {
+  aggregate AuditEntry
+
+  projection return_audit_log {
+    delivery inline
+    on LoanReturnAudited
+  }
+
+  event LoanReturnAudited v1 frozen {
+    aggregate AuditEntry
+    fields {
+      audit_id: uuid
+      loan_id: uuid
+      patron_id: uuid
+      copy_id: uuid
+      condition: string
+      overdue_days: int64
+      returned_at: timestamp
+      due_at: timestamp
+      recorded_at: timestamp
+    }
+  }
+
+  command RecordLoanReturnAudit {
+    aggregate AuditEntry
+    rejects "invalid audit input"
+    emits LoanReturnAudited
+  }
+
+  policy LoanReturnAuditPolicy {
+    on contract lending.integration.loan_returned.v1 via "LoanReturned Audit Inbound ACL" {
+      dispatches RecordLoanReturnAudit
+    }
+  }
+}

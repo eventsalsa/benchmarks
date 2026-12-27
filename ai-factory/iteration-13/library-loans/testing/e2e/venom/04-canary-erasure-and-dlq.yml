@@ -1,0 +1,305 @@
+name: Canary Secrecy, Erasure and DLQ Durability
+vars:
+  base_url: "http://127.0.0.1:19310"
+  admin_db_dsn: ""
+  broker_url: "nats://127.0.0.1:19312"
+  compose_project: "iter13-library-loans-e2e"
+  compose_file_local: ""
+  compose_file_override: ""
+  lib_token: ""
+  canary: ""
+  other_patron_id: ""
+
+testcases:
+  - name: plaintext canary never leaks in DB, NATS stream, or container logs
+    steps:
+      - type: http
+        method: POST
+        url: "{{.base_url}}/v1/patrons"
+        headers:
+          Authorization: "Bearer {{.lib_token}}"
+          Content-Type: "application/json"
+        body: |
+          {
+            "patron_id": "{{.other_patron_id}}",
+            "membership_number": "E2E-CANARY-MEM",
+            "full_name": "Canary Patron",
+            "email": "{{.canary}}@secret.example",
+            "phone": "PHONE-{{.canary}}",
+            "address": "ADDR-{{.canary}}-Vault-St"
+          }
+        assertions:
+          - result.statuscode ShouldEqual 201
+
+      # Scan every table across all 5 PostgreSQL schemas for plaintext canary bytes
+      - type: exec
+        script: |
+          bash -euo pipefail -c '
+          CANARY="{{.canary}}"
+          OUT=$(docker compose -p "{{.compose_project}}" -f "{{.compose_file_local}}" -f "{{.compose_file_override}}" \
+            exec -T postgres psql -U postgres -d library_loans -tAc "
+              SELECT string_agg(schemaname || '\''.'\'' || tablename, '\'','\'')
+              FROM pg_tables
+              WHERE schemaname IN ('\''patrons'\'','\''catalog'\'','\''lending'\'','\''billing'\'','\''audit'\'')
+            ")
+          IFS="," read -ra TABLES <<< "$OUT"
+          for tbl in "${TABLES[@]}"; do
+            [[ -z "$tbl" ]] && continue
+            MATCH=$(docker compose -p "{{.compose_project}}" -f "{{.compose_file_local}}" -f "{{.compose_file_override}}" \
+              exec -T postgres psql -U postgres -d library_loans -tAc \
+              "SELECT count(*) FROM ${tbl} t WHERE position(lower('\''${CANARY}'\'') IN lower(t::text)) > 0")
+            if [[ "$MATCH" != "0" ]]; then
+              echo "LEAKED CANARY in table ${tbl}: ${MATCH} rows" >&2
+              exit 1
+            fi
+          done
+          echo "DB_CANARY_CLEAN"
+          '
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "DB_CANARY_CLEAN"
+
+      # Scan all container logs for plaintext canary
+      - type: exec
+        script: |
+          bash -euo pipefail -c '
+          LOGS=$(docker compose -p "{{.compose_project}}" -f "{{.compose_file_local}}" -f "{{.compose_file_override}}" logs --no-color)
+          if echo "$LOGS" | grep -qiF "{{.canary}}"; then
+            echo "LEAKED CANARY in container logs!" >&2
+            exit 1
+          fi
+          echo "LOGS_CANARY_CLEAN"
+          '
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "LOGS_CANARY_CLEAN"
+
+      # Scan NATS JetStream stream messages for plaintext canary
+      - type: exec
+        script: |
+          python3 - "{{.broker_url}}" "{{.canary}}" <<'PY'
+          import base64, json, socket, sys, urllib.parse
+          url, canary = sys.argv[1], sys.argv[2].lower().encode()
+          u = urllib.parse.urlparse(url)
+          s = socket.create_connection((u.hostname, u.port or 4222), timeout=5)
+          def recv_line():
+              buf = b""
+              while not buf.endswith(b"\r\n"):
+                  ch = s.recv(1)
+                  if not ch: raise EOFError("closed")
+                  buf += ch
+              return buf[:-2].decode()
+          recv_line() # INFO
+          s.sendall(b"CONNECT {\"verbose\":false,\"pedantic\":false}\r\nSUB _INBOX.canary 1\r\nPING\r\n")
+          while recv_line() != "PONG":
+              pass
+          def req(subj, body):
+              payload = json.dumps(body).encode()
+              s.sendall(f"PUB {subj} _INBOX.canary {len(payload)}\r\n".encode() + payload + b"\r\n")
+              hdr = recv_line()
+              while not hdr.startswith("MSG "):
+                  hdr = recv_line()
+              n = int(hdr.split()[-1])
+              data = b""
+              while len(data) < n:
+                  data += s.recv(n - len(data))
+              recv_line()
+              return json.loads(data.decode())
+          info = req("$JS.API.STREAM.INFO.LIBRARY_LOANS", {})
+          last_seq = info.get("state", {}).get("last_seq", 0)
+          first_seq = info.get("state", {}).get("first_seq", 1)
+          for seq in range(first_seq, last_seq + 1):
+              m = req("$JS.API.STREAM.MSG.GET.LIBRARY_LOANS", {"seq": seq})
+              raw_data = base64.b64decode(m.get("message", {}).get("data", "")).lower()
+              raw_hdrs = base64.b64decode(m.get("message", {}).get("hdrs", "")).lower()
+              if canary in raw_data or canary in raw_hdrs:
+                  print(f"LEAKED CANARY in NATS seq {seq}", file=sys.stderr)
+                  sys.exit(1)
+          s.close()
+          print(f"NATS_CANARY_CLEAN seqs={first_seq}..{last_seq}")
+          PY
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "NATS_CANARY_CLEAN"
+
+      # Erase patron and verify tombstone + redacted read + nulled columns
+      - type: http
+        method: POST
+        url: "{{.base_url}}/v1/patrons/{{.other_patron_id}}/erase"
+        headers:
+          Authorization: "Bearer {{.lib_token}}"
+        assertions:
+          - result.statuscode ShouldEqual 200
+          - result.bodyjson.status ShouldEqual "erased"
+          - result.bodyjson.email ShouldEqual ""
+          - result.bodyjson.phone ShouldEqual ""
+          - result.bodyjson.address ShouldEqual ""
+
+      - type: exec
+        script: |
+          bash -euo pipefail -c '
+          TOMB=$(docker compose -p "{{.compose_project}}" -f "{{.compose_file_local}}" -f "{{.compose_file_override}}" \
+            exec -T postgres psql -U postgres -d library_loans -tAc \
+            "SELECT count(*) FROM patrons.encryption_keys_tombstones WHERE scope_id = '\''{{.other_patron_id}}'\''")
+          NULLS=$(docker compose -p "{{.compose_project}}" -f "{{.compose_file_local}}" -f "{{.compose_file_override}}" \
+            exec -T postgres psql -U postgres -d library_loans -tAc \
+            "SELECT count(*) FROM patrons.patrons WHERE patron_id = '\''{{.other_patron_id}}'\'' AND email_enc IS NULL AND phone_enc IS NULL AND address_enc IS NULL AND email_bidx IS NULL")
+          test "$TOMB" = "1"
+          test "$NULLS" = "1"
+          echo "ERASURE_VERIFIED"
+          '
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "ERASURE_VERIFIED"
+
+  - name: rapid checkout-return bursts settle cleanly with zero spurious DLQ rows
+    steps:
+      - type: exec
+        script: |
+          python3 - "{{.base_url}}" "{{.lib_token}}" <<'PY'
+          import concurrent.futures, json, sys, time, urllib.error, urllib.request, uuid
+          base, tok = sys.argv[1], sys.argv[2]
+          def call(method, path, body=None):
+              data = json.dumps(body).encode() if body is not None else None
+              req = urllib.request.Request(base + path, data=data, method=method, headers={
+                  "Authorization": "Bearer " + tok,
+                  "Content-Type": "application/json",
+              })
+              try:
+                  with urllib.request.urlopen(req, timeout=10) as r:
+                      return r.status, json.loads(r.read().decode())
+              except urllib.error.HTTPError as e:
+                  return e.code, e.read().decode()
+
+          # Register fresh active patron + book + 12 copies
+          pid = str(uuid.uuid4())
+          st, p = call("POST", "/v1/patrons", {
+              "patron_id": pid, "membership_number": "BURST-" + pid[:8],
+              "full_name": "Burst Patron", "email": f"burst-{pid[:8]}@example.org",
+              "phone": "555-9999", "address": "1 Burst Ave",
+          })
+          assert st == 201, (st, p)
+          st, b = call("POST", "/v1/books", {
+              "isbn": "978-BURST-" + pid[:8], "title": "Race Test",
+              "author": "QA", "published_year": 2025,
+          })
+          assert st == 201, (st, b)
+          copies = []
+          for i in range(12):
+              st, c = call("POST", f"/v1/books/{b['book_id']}/copies", {"barcode": f"BURST-BC-{i}-{pid[:6]}"})
+              assert st == 201, (st, c)
+              copies.append(c["copy_id"])
+
+          # Run 2 consecutive zero-sleep checkout->return rounds per copy concurrently (24 total loans)
+          # to exercise both return-before-checkout AND L1-return-vs-L2-checkout races.
+          def fast_cycles(cid):
+              loan_ids = []
+              for _ in range(2):
+                  created = False
+                  for _attempt in range(40):
+                      st, l = call("POST", "/v1/loans", {"patron_id": pid, "copy_id": cid})
+                      if st == 201:
+                          rst, rb = call("POST", f"/v1/loans/{l['loan_id']}/return", {"condition": "intact"})
+                          assert rst == 200, (rst, rb)
+                          loan_ids.append(l["loan_id"])
+                          created = True
+                          break
+                      time.sleep(0.25)
+                  if not created:
+                      raise AssertionError(f"checkout never succeeded for {cid}")
+              return loan_ids
+
+          with concurrent.futures.ThreadPoolExecutor(max_workers=12) as pool:
+              loans = [lid for sub in pool.map(fast_cycles, copies) for lid in sub]
+
+          # Poll until every copy is available with empty active_loan_id, and check no regression after settle
+          deadline = time.time() + 20
+          while time.time() < deadline:
+              stuck = []
+              for cid in copies:
+                  st, c = call("GET", f"/v1/copies/{cid}")
+                  assert st == 200
+                  if c["status"] != "available" or c.get("active_loan_id"):
+                      stuck.append((cid, c))
+              if not stuck:
+                  break
+              time.sleep(0.25)
+          else:
+              raise AssertionError(f"copies stuck after burst: {stuck}")
+
+          # Wait for all async audit entries to confirm all loan_returned/loan_checked_out messages drained
+          deadline = time.time() + 20
+          while time.time() < deadline:
+              missing = [lid for lid in loans if call("GET", f"/v1/audit/returns?loan_id={lid}")[1]["total"] != 1]
+              if not missing:
+                  break
+              time.sleep(0.25)
+          else:
+              raise AssertionError(f"audit entries missing: {missing}")
+
+          # Re-verify no copy regressed back to checked_out after full drain
+          for cid in copies:
+              st, c = call("GET", f"/v1/copies/{cid}")
+              assert st == 200 and c["status"] == "available" and not c.get("active_loan_id"), c
+          print(f"BURST_CLEAN copies={len(copies)}")
+          PY
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "BURST_CLEAN"
+
+      - type: exec
+        script: |
+          bash -euo pipefail -c '
+          for bc in catalog billing audit lending patrons; do
+            CNT=$(docker compose -p "{{.compose_project}}" -f "{{.compose_file_local}}" -f "{{.compose_file_override}}" \
+              exec -T postgres psql -U postgres -d library_loans -tAc \
+              "SELECT count(*) FROM ${bc}.dlq_entries")
+            if [[ "$CNT" != "0" ]]; then
+              echo "SPURIOUS DLQ rows in ${bc}.dlq_entries: ${CNT}" >&2
+              exit 1
+            fi
+          done
+          echo "ZERO_SPURIOUS_DLQ"
+          '
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "ZERO_SPURIOUS_DLQ"
+
+  - name: malformed poison message lands durably in consumer DLQs without crashing worker
+    steps:
+      - type: exec
+        script: |
+          python3 - "{{.broker_url}}" <<'PY'
+          import socket, sys, urllib.parse
+          u = urllib.parse.urlparse(sys.argv[1])
+          s = socket.create_connection((u.hostname, u.port or 4222), timeout=5)
+          s.recv(4096)
+          payload = b"<<<MALFORMED-POISON-PAYLOAD>>>"
+          s.sendall(b"CONNECT {\"verbose\":false,\"pedantic\":false}\r\n")
+          s.sendall(f"PUB lending.integration.loan_returned.v1 {len(payload)}\r\n".encode() + payload + b"\r\nPING\r\n")
+          s.recv(1024)
+          s.close()
+          print("POISON_PUBLISHED")
+          PY
+        assertions:
+          - result.code ShouldEqual 0
+
+      - type: exec
+        retry: 20
+        delay: 1
+        script: |
+          bash -euo pipefail -c '
+          for bc in catalog billing audit; do
+            CNT=$(docker compose -p "{{.compose_project}}" -f "{{.compose_file_local}}" -f "{{.compose_file_override}}" \
+              exec -T postgres psql -U postgres -d library_loans -tAc \
+              "SELECT count(*) FROM ${bc}.dlq_entries WHERE error_class = '\''PermanentFailure'\''")
+            if [[ "$CNT" -lt 1 ]]; then
+              echo "waiting for ${bc}.dlq_entries (got ${CNT})" >&2
+              exit 1
+            fi
+          done
+          echo "DLQ_DURABLE_ALL_3"
+          '
+        assertions:
+          - result.code ShouldEqual 0
+          - result.systemout ShouldContainSubstring "DLQ_DURABLE_ALL_3"

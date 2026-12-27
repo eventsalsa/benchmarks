@@ -1,0 +1,188 @@
+context catalog {
+  aggregate Book
+
+  aggregate Copy
+
+  projection book_catalog {
+    delivery inline
+    on BookAdded, BookUpdated
+  }
+
+  projection copy_inventory {
+    delivery inline
+    on CopyAdded, CopyCheckedOut, CopyRestocked, CopyQuarantined, CopyQuarantineReleased, CopyRetired
+  }
+
+  contract catalog.integration.copy_added.v1
+
+  contract catalog.integration.copy_restocked.v1
+
+  contract catalog.integration.copy_quarantined.v1
+
+  contract catalog.integration.copy_retired.v1
+
+  event BookAdded v1 frozen {
+    aggregate Book
+    fields {
+      book_id: uuid
+      isbn: string
+      title: string
+      author: string
+      published_year: int64
+      added_at: timestamp
+    }
+  }
+
+  event BookUpdated v1 frozen {
+    aggregate Book
+    fields {
+      book_id: uuid
+      title: string
+      author: string
+      published_year: int64
+      updated_at: timestamp
+    }
+  }
+
+  event CopyAdded v1 frozen {
+    aggregate Copy
+    fields {
+      copy_id: uuid
+      book_id: uuid
+      barcode: string
+      added_at: timestamp
+    }
+  }
+
+  event CopyCheckedOut v1 frozen {
+    aggregate Copy
+    fields {
+      copy_id: uuid
+      loan_id: uuid
+      checked_at: timestamp
+    }
+  }
+
+  event CopyRestocked v1 frozen {
+    aggregate Copy
+    fields {
+      copy_id: uuid
+      loan_id: uuid?
+      restocked_at: timestamp
+    }
+  }
+
+  event CopyQuarantined v1 frozen {
+    aggregate Copy
+    fields {
+      copy_id: uuid
+      loan_id: uuid?
+      reason: string
+      quarantined_at: timestamp
+    }
+  }
+
+  event CopyQuarantineReleased v1 frozen {
+    aggregate Copy
+    fields {
+      copy_id: uuid
+      released_at: timestamp
+    }
+  }
+
+  event CopyRetired v1 frozen {
+    aggregate Copy
+    fields {
+      copy_id: uuid
+      reason: string
+      retired_at: timestamp
+    }
+  }
+
+  command AddBook {
+    aggregate Book
+    rejects "isbn already exists", "invalid book input"
+    emits BookAdded
+  }
+
+  command UpdateBook {
+    aggregate Book
+    rejects "book not found", "invalid book input"
+    emits BookUpdated
+  }
+
+  command AddCopy {
+    aggregate Copy
+    rejects "book not found", "barcode already exists", "invalid copy input"
+    emits CopyAdded
+  }
+
+  command MarkCopyCheckedOut {
+    aggregate Copy
+    rejects "copy not found", "copy cannot be checked out"
+    emits CopyCheckedOut
+  }
+
+  command RestockCopy {
+    aggregate Copy
+    rejects "copy not found", "copy is retired"
+    emits CopyRestocked
+  }
+
+  command QuarantineCopy {
+    aggregate Copy
+    rejects "copy not found", "copy is retired"
+    emits CopyQuarantined
+  }
+
+  command ReleaseQuarantine {
+    aggregate Copy
+    rejects "copy not found", "copy is not quarantined"
+    emits CopyQuarantineReleased
+  }
+
+  command RetireCopy {
+    aggregate Copy
+    rejects "copy not found", "copy already retired"
+    emits CopyRetired
+  }
+
+  actor Librarian {
+    dispatches AddBook, UpdateBook, AddCopy, ReleaseQuarantine, RetireCopy
+  }
+
+  on CopyAdded {
+    publishes catalog.integration.copy_added.v1 via "CopyAdded Outbound ACL"
+  }
+
+  on CopyRestocked {
+    publishes catalog.integration.copy_restocked.v1 via "CopyRestocked Outbound ACL"
+  }
+
+  on CopyQuarantined {
+    publishes catalog.integration.copy_quarantined.v1 via "CopyQuarantined Outbound ACL"
+  }
+
+  on CopyQuarantineReleased {
+    publishes catalog.integration.copy_restocked.v1 via "CopyQuarantineReleased Outbound ACL"
+  }
+
+  on CopyRetired {
+    publishes catalog.integration.copy_retired.v1 via "CopyRetired Outbound ACL"
+  }
+
+  policy CopyCheckoutSyncPolicy {
+    on contract lending.integration.loan_checked_out.v1 via "LoanCheckedOut Catalog Inbound ACL" {
+      dispatches MarkCopyCheckedOut
+    }
+  }
+
+  policy CopyReturnPolicy {
+    on contract lending.integration.loan_returned.v1 via "LoanReturned Catalog Inbound ACL" when "copy returned intact" {
+      dispatches RestockCopy
+    }
+    on contract lending.integration.loan_returned.v1 via "LoanReturned Catalog Inbound ACL" when "copy returned damaged" {
+      dispatches QuarantineCopy
+    }
+  }
+}

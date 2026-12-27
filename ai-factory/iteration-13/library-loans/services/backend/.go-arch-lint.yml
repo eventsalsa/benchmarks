@@ -1,0 +1,126 @@
+version: 3
+allow:
+  depOnAnyVendor: false
+excludeFiles:
+  - _test\.go$
+
+components:
+  shared-auth:        { in: internal/shared/auth/** }
+  shared-infra:       { in: internal/shared/infra/** }
+  config:             { in: internal/config/** }
+  delivery:           { in: internal/delivery/** }
+  bootstrap:          { in: internal/bootstrap/** }
+  entrypoints:        { in: cmd/** }
+
+  patrons-domain:     { in: internal/component/patrons/domain/** }
+  patrons-public:     { in: internal/component/patrons/public/** }
+  patrons-migrations: { in: internal/component/patrons/infra/migrations/** }
+  patrons-infra:      { in: internal/component/patrons/infra/** }
+
+  catalog-domain:     { in: internal/component/catalog/domain/** }
+  catalog-public:     { in: internal/component/catalog/public/** }
+  catalog-migrations: { in: internal/component/catalog/infra/migrations/** }
+  catalog-infra:      { in: internal/component/catalog/infra/** }
+
+  lending-domain:     { in: internal/component/lending/domain/** }
+  lending-public:     { in: internal/component/lending/public/** }
+  lending-migrations: { in: internal/component/lending/infra/migrations/** }
+  lending-infra:      { in: internal/component/lending/infra/** }
+
+  billing-domain:     { in: internal/component/billing/domain/** }
+  billing-public:     { in: internal/component/billing/public/** }
+  billing-migrations: { in: internal/component/billing/infra/migrations/** }
+  billing-infra:      { in: internal/component/billing/infra/** }
+
+  audit-domain:       { in: internal/component/audit/domain/** }
+  audit-public:       { in: internal/component/audit/public/** }
+  audit-migrations:   { in: internal/component/audit/infra/migrations/** }
+  audit-infra:        { in: internal/component/audit/infra/** }
+
+deps:
+  # Zero-dep stdlib components (shared-auth, config, *-migrations) are omitted from deps:
+  # because go-arch-lint v3 rejects empty mayDependOn: [] entries.
+
+  shared-infra:
+    mayDependOn: [shared-auth]
+    anyVendorDeps: true
+
+  patrons-domain:
+    mayDependOn: [patrons-domain]
+  patrons-public:
+    mayDependOn: [patrons-public]
+    anyVendorDeps: true
+  patrons-infra:
+    mayDependOn: [patrons-domain, patrons-public, patrons-infra, shared-auth, shared-infra]
+    anyVendorDeps: true
+
+  catalog-domain:
+    mayDependOn: [catalog-domain]
+  catalog-public:
+    mayDependOn: [catalog-public]
+    anyVendorDeps: true
+  catalog-infra:
+    mayDependOn: [catalog-domain, catalog-public, catalog-infra, lending-public, shared-auth, shared-infra]
+    anyVendorDeps: true
+
+  lending-domain:
+    mayDependOn: [lending-domain]
+  lending-public:
+    mayDependOn: [lending-public]
+    anyVendorDeps: true
+  lending-infra:
+    mayDependOn: [lending-domain, lending-public, lending-infra, patrons-public, catalog-public, shared-auth, shared-infra]
+    anyVendorDeps: true
+
+  billing-domain:
+    mayDependOn: [billing-domain]
+  billing-public:
+    mayDependOn: [billing-public]
+    anyVendorDeps: true
+  billing-infra:
+    mayDependOn: [billing-domain, billing-public, billing-infra, lending-public, shared-auth, shared-infra]
+    anyVendorDeps: true
+
+  audit-domain:
+    mayDependOn: [audit-domain]
+  audit-public:
+    mayDependOn: [audit-public]
+    anyVendorDeps: true
+  audit-infra:
+    mayDependOn: [audit-domain, audit-public, audit-infra, lending-public, shared-auth, shared-infra]
+    anyVendorDeps: true
+
+  delivery:
+    mayDependOn: [shared-auth, patrons-public, catalog-public, lending-public, billing-public, audit-public, delivery]
+    anyVendorDeps: true
+
+  bootstrap:
+    mayDependOn:
+      - config
+      - shared-auth
+      - shared-infra
+      - patrons-domain
+      - patrons-public
+      - patrons-infra
+      - patrons-migrations
+      - catalog-domain
+      - catalog-public
+      - catalog-infra
+      - catalog-migrations
+      - lending-domain
+      - lending-public
+      - lending-infra
+      - lending-migrations
+      - billing-domain
+      - billing-public
+      - billing-infra
+      - billing-migrations
+      - audit-domain
+      - audit-public
+      - audit-infra
+      - audit-migrations
+    anyVendorDeps: true
+
+  entrypoints:
+    mayDependOn: [bootstrap, delivery, config, shared-auth, shared-infra, patrons-public, catalog-public, lending-public, billing-public, audit-public]
+    anyVendorDeps: true

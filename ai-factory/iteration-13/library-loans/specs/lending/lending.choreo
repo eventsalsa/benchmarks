@@ -1,0 +1,187 @@
+context lending {
+  aggregate Loan
+
+  aggregate PatronStanding
+
+  aggregate CopyAvailability
+
+  projection patron_loans {
+    delivery inline
+    on LoanCheckedOut, LoanReturned
+  }
+
+  contract lending.integration.loan_checked_out.v1
+
+  contract lending.integration.loan_returned.v1
+
+  event LoanCheckedOut v1 frozen {
+    aggregate Loan
+    fields {
+      loan_id: uuid
+      patron_id: uuid
+      copy_id: uuid
+      checked_out_at: timestamp
+      due_at: timestamp
+    }
+  }
+
+  event LoanReturned v1 frozen {
+    aggregate Loan
+    fields {
+      loan_id: uuid
+      patron_id: uuid
+      copy_id: uuid
+      returned_at: timestamp
+      due_at: timestamp
+      condition: string
+      overdue_days: int64
+      notes: string?
+    }
+  }
+
+  event PatronStandingRegistered v1 frozen {
+    aggregate PatronStanding
+    fields {
+      patron_id: uuid
+      registered_at: timestamp
+    }
+  }
+
+  event PatronStandingSuspended v1 frozen {
+    aggregate PatronStanding
+    fields {
+      patron_id: uuid
+      suspended_at: timestamp
+    }
+  }
+
+  event PatronStandingReinstated v1 frozen {
+    aggregate PatronStanding
+    fields {
+      patron_id: uuid
+      reinstated_at: timestamp
+    }
+  }
+
+  event PatronStandingClosed v1 frozen {
+    aggregate PatronStanding
+    fields {
+      patron_id: uuid
+      closed_at: timestamp
+    }
+  }
+
+  event CopyRegisteredAvailable v1 frozen {
+    aggregate CopyAvailability
+    fields {
+      copy_id: uuid
+      updated_at: timestamp
+    }
+  }
+
+  event CopyMarkedAvailable v1 frozen {
+    aggregate CopyAvailability
+    fields {
+      copy_id: uuid
+      updated_at: timestamp
+    }
+  }
+
+  event CopyMarkedUnavailable v1 frozen {
+    aggregate CopyAvailability
+    fields {
+      copy_id: uuid
+      reason: string
+      updated_at: timestamp
+    }
+  }
+
+  command CheckoutCopy {
+    aggregate Loan
+    rejects "patron not eligible to borrow", "copy not available for checkout", "copy already checked out", "invalid loan input"
+    emits LoanCheckedOut
+  }
+
+  command ReturnCopy {
+    aggregate Loan
+    rejects "loan not found", "loan already returned", "invalid return condition"
+    emits LoanReturned
+  }
+
+  command RegisterPatronStanding {
+    aggregate PatronStanding
+    emits PatronStandingRegistered
+  }
+
+  command SuspendPatronStanding {
+    aggregate PatronStanding
+    emits PatronStandingSuspended
+  }
+
+  command ReinstatePatronStanding {
+    aggregate PatronStanding
+    emits PatronStandingReinstated
+  }
+
+  command ClosePatronStanding {
+    aggregate PatronStanding
+    emits PatronStandingClosed
+  }
+
+  command RegisterAvailableCopy {
+    aggregate CopyAvailability
+    emits CopyRegisteredAvailable
+  }
+
+  command MarkCopyAvailable {
+    aggregate CopyAvailability
+    emits CopyMarkedAvailable
+  }
+
+  command MarkCopyUnavailable {
+    aggregate CopyAvailability
+    emits CopyMarkedUnavailable
+  }
+
+  actor Librarian {
+    dispatches CheckoutCopy, ReturnCopy
+  }
+
+  on LoanCheckedOut {
+    publishes lending.integration.loan_checked_out.v1 via "LoanCheckedOut Outbound ACL"
+  }
+
+  on LoanReturned {
+    publishes lending.integration.loan_returned.v1 via "LoanReturned Outbound ACL"
+  }
+
+  policy PatronSyncPolicy {
+    on contract patrons.integration.patron_registered.v1 via "PatronRegistered Lending Inbound ACL" {
+      dispatches RegisterPatronStanding
+    }
+    on contract patrons.integration.patron_suspended.v1 via "PatronSuspended Lending Inbound ACL" {
+      dispatches SuspendPatronStanding
+    }
+    on contract patrons.integration.patron_reinstated.v1 via "PatronReinstated Lending Inbound ACL" {
+      dispatches ReinstatePatronStanding
+    }
+    on contract patrons.integration.patron_erased.v1 via "PatronErased Lending Inbound ACL" {
+      dispatches ClosePatronStanding
+    }
+  }
+
+  policy CopySyncPolicy {
+    on contract catalog.integration.copy_added.v1 via "CopyAdded Lending Inbound ACL" {
+      dispatches RegisterAvailableCopy
+    }
+    on contract catalog.integration.copy_restocked.v1 via "CopyRestocked Lending Inbound ACL" {
+      dispatches MarkCopyAvailable
+    }
+    on contract catalog.integration.copy_quarantined.v1 via "CopyQuarantined Lending Inbound ACL" {
+      dispatches MarkCopyUnavailable
+    }
+    on contract catalog.integration.copy_retired.v1 via "CopyRetired Lending Inbound ACL" {
+      dispatches MarkCopyUnavailable
+    }
+  }
+}
