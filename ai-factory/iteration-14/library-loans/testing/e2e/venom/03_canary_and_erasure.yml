@@ -1,0 +1,120 @@
+name: Canary secrecy across PostgreSQL, NATS JetStream, and logs plus patron erasure
+
+testcases:
+  - name: Plaintext PII canaries never appear in PostgreSQL tables or outbox
+    steps:
+      - type: exec
+        script: |
+          set -eu
+          DUMP="$(docker compose -p "{{.compose_project}}" exec -T postgres psql -U postgres -d library_loans -t -A -c "
+            SELECT COALESCE(encode(email_ciphertext,'escape'),'') || '|' ||
+                   COALESCE(encode(phone_ciphertext,'escape'),'') || '|' ||
+                   COALESCE(encode(address_ciphertext,'escape'),'') || '|' ||
+                   COALESCE(email_bidx,'') FROM patrons.patrons;
+            SELECT COALESCE(encode(email_ciphertext,'escape'),'') || '|' ||
+                   COALESCE(encode(phone_ciphertext,'escape'),'') || '|' ||
+                   COALESCE(encode(address_ciphertext,'escape'),'') FROM patrons.patron_profiles;
+            SELECT COALESCE(encode(payload,'escape'),'') || '|' || COALESCE(metadata::text,'') FROM patrons.outbox;
+            SELECT encode(encrypted_dek,'escape') FROM patrons.encryption_keys;
+          ")"
+          for c in "{{.canary_email}}" "$(echo '{{.canary_email}}' | tr '[:upper:]' '[:lower:]')" "{{.canary_phone}}" "{{.canary_address}}"; do
+            if printf '%s' "$DUMP" | grep -qF "$c"; then
+              echo "LEAK: found plaintext canary $c in PostgreSQL!"
+              exit 1
+            fi
+          done
+          echo "ok: zero plaintext canaries in PostgreSQL"
+        assertions:
+          - result.code ShouldEqual 0
+
+  - name: Plaintext PII canaries never appear in API or worker container logs
+    steps:
+      - type: exec
+        script: |
+          set -eu
+          LOGS="$(docker compose -p "{{.compose_project}}" logs --no-color api worker)"
+          for c in "{{.canary_email}}" "$(echo '{{.canary_email}}' | tr '[:upper:]' '[:lower:]')" "{{.canary_phone}}" "{{.canary_address}}"; do
+            if printf '%s' "$LOGS" | grep -qF "$c"; then
+              echo "LEAK: found plaintext canary $c in container logs!"
+              exit 1
+            fi
+          done
+          echo "ok: zero plaintext canaries in container logs"
+        assertions:
+          - result.code ShouldEqual 0
+
+  - name: Plaintext PII canaries never appear in NATS JetStream stream payloads
+    steps:
+      - type: exec
+        script: |
+          set -eu
+          cd "{{.backend_dir}}"
+          cat <<'EOF' > /tmp/e2e_nats_canary.go
+          package main
+
+          import (
+              "bytes"
+              "fmt"
+              "os"
+              "strings"
+              "time"
+              "github.com/nats-io/nats.go"
+          )
+
+          func main() {
+              nc, err := nats.Connect(os.Args[1], nats.Timeout(5*time.Second))
+              if err != nil { panic(err) }
+              defer nc.Close()
+              js, err := nc.JetStream()
+              if err != nil { panic(err) }
+              info, err := js.StreamInfo("LIBRARY_LOANS")
+              if err != nil { panic(err) }
+              canaries := os.Args[2:]
+              for seq := uint64(1); seq <= info.State.LastSeq; seq++ {
+                  msg, err := js.GetMsg("LIBRARY_LOANS", seq)
+                  if err != nil { continue }
+                  for _, c := range canaries {
+                      if bytes.Contains(bytes.ToLower(msg.Data), []byte(strings.ToLower(c))) {
+                          fmt.Fprintf(os.Stderr, "LEAK: canary %q found in NATS seq %d (%s)\n", c, seq, msg.Subject)
+                          os.Exit(1)
+                      }
+                  }
+              }
+              fmt.Printf("ok: scanned %d JetStream messages, zero canary leaks\n", info.State.Msgs)
+          }
+          EOF
+          go run /tmp/e2e_nats_canary.go "{{.broker_url}}" "{{.canary_email}}" "{{.canary_phone}}" "{{.canary_address}}"
+          rm -f /tmp/e2e_nats_canary.go
+        assertions:
+          - result.code ShouldEqual 0
+
+  - name: ErasePatronData shreds DEK and returns redacted empty contact fields
+    steps:
+      - type: http
+        method: DELETE
+        url: "{{.base_url}}/v1/patrons/{{.patron_a_id}}/data"
+        headers:
+          Authorization: "Bearer {{.librarian_token}}"
+        assertions:
+          - result.statuscode ShouldEqual 200
+          - result.bodyjson.status ShouldEqual erased
+          - result.bodyjson.email ShouldEqual ""
+      - type: http
+        method: GET
+        url: "{{.base_url}}/v1/patrons/{{.patron_a_id}}"
+        headers:
+          Authorization: "Bearer {{.librarian_token}}"
+        assertions:
+          - result.statuscode ShouldEqual 200
+          - result.bodyjson.status ShouldEqual erased
+          - result.bodyjson.email ShouldEqual ""
+      - type: exec
+        script: |
+          set -eu
+          CNT="$(docker compose -p "{{.compose_project}}" exec -T postgres psql -U postgres -d library_loans -t -A -c "
+            SELECT COUNT(*) FROM patrons.encryption_keys_tombstones WHERE scope = 'patron_pii' AND scope_id = '{{.patron_a_id}}';
+          ")"
+          test "$CNT" = "1"
+          echo "ok: tombstone recorded for erased patron"
+        assertions:
+          - result.code ShouldEqual 0

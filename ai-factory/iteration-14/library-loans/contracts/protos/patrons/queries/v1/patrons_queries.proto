@@ -1,0 +1,37 @@
+syntax = "proto3";
+
+package patrons.queries.v1;
+
+import "google/protobuf/timestamp.proto";
+
+option go_package = "github.com/example/library-loans/services/backend/internal/component/patrons/public/queries/v1;queriesv1";
+
+message GetPatron {
+  string patron_id = 1;
+}
+
+message ListPatrons {
+  int32 limit = 1;
+  int32 offset = 2;
+}
+
+message PatronProfile {
+  string patron_id = 1;
+  string full_name = 2;
+  string status = 3;
+  string email = 4;
+  optional string phone = 5;
+  optional string address = 6;
+  string suspension_reason = 7;
+  google.protobuf.Timestamp registered_at = 8;
+  google.protobuf.Timestamp updated_at = 9;
+  int64 version = 10;
+  optional string last_override_reason = 11;
+  optional string last_overridden_by = 12;
+  google.protobuf.Timestamp last_overridden_at = 13;
+}
+
+message ListPatronsResponse {
+  repeated PatronProfile patrons = 1;
+  int32 total = 2;
+}

@@ -1,0 +1,62 @@
+name: Auth and RBAC opaque error contracts
+
+testcases:
+  - name: Health and readiness probes
+    steps:
+      - type: http
+        method: GET
+        url: "{{.base_url}}/healthz"
+        assertions:
+          - result.statuscode ShouldEqual 200
+          - result.bodyjson.status ShouldEqual ok
+      - type: http
+        method: GET
+        url: "{{.base_url}}/readyz"
+        assertions:
+          - result.statuscode ShouldEqual 200
+          - result.bodyjson.status ShouldEqual ok
+
+  - name: Unauthenticated request returns 401 opaque error
+    steps:
+      - type: http
+        method: GET
+        url: "{{.base_url}}/v1/patrons"
+        assertions:
+          - result.statuscode ShouldEqual 401
+          - result.bodyjson.error.code ShouldEqual unauthenticated
+          - result.body ShouldNotContainSubstring sqlstate
+          - result.body ShouldNotContainSubstring panic
+          - result.body ShouldNotContainSubstring goroutine
+
+  - name: Invalid bearer token returns 401 opaque error
+    steps:
+      - type: http
+        method: GET
+        url: "{{.base_url}}/v1/copies"
+        headers:
+          Authorization: "Bearer invalid.jwt.token"
+        assertions:
+          - result.statuscode ShouldEqual 401
+          - result.bodyjson.error.code ShouldEqual unauthenticated
+
+  - name: Patron cannot access librarian-only endpoints (403 distinct from 401)
+    steps:
+      - type: http
+        method: POST
+        url: "{{.base_url}}/v1/patrons"
+        headers:
+          Authorization: "Bearer {{.patron_a_token}}"
+          Content-Type: "application/json"
+        body: '{"full_name":"Nope","email":"nope@example.com"}'
+        assertions:
+          - result.statuscode ShouldEqual 403
+          - result.bodyjson.error.code ShouldEqual forbidden
+          - result.body ShouldNotContainSubstring sqlstate
+      - type: http
+        method: GET
+        url: "{{.base_url}}/v1/audit-records"
+        headers:
+          Authorization: "Bearer {{.patron_a_token}}"
+        assertions:
+          - result.statuscode ShouldEqual 403
+          - result.bodyjson.error.code ShouldEqual forbidden

@@ -1,0 +1,38 @@
+syntax = "proto3";
+
+package fines.queries.v1;
+
+import "google/protobuf/timestamp.proto";
+
+option go_package = "github.com/example/library-loans/services/backend/internal/component/fines/public/queries/v1;queriesv1";
+
+message GetFine {
+  string fine_id = 1;
+}
+
+message ListPatronFines {
+  string patron_id = 1;
+  optional string status = 2;
+  int32 limit = 3;
+  int32 offset = 4;
+}
+
+message FineView {
+  string fine_id = 1;
+  string loan_id = 2;
+  string patron_id = 3;
+  string copy_id = 4;
+  int64 overdue_days = 5;
+  int64 amount_cents = 6;
+  string currency = 7;
+  string status = 8;
+  optional string waive_reason = 9;
+  google.protobuf.Timestamp assessed_at = 10;
+  google.protobuf.Timestamp settled_at = 11;
+  int64 version = 12;
+}
+
+message ListPatronFinesResponse {
+  repeated FineView fines = 1;
+  int32 total = 2;
+}

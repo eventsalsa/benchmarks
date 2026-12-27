@@ -1,0 +1,19 @@
+syntax = "proto3";
+
+package fines.events.v1;
+
+import "google/protobuf/timestamp.proto";
+
+option go_package = "github.com/example/library-loans/services/backend/internal/component/fines/public/events/v1;eventsv1";
+
+// Non-PII integration contract published when a late fee is newly assessed.
+
+message FineAssessed {
+  string fine_id = 1;
+  string loan_id = 2;
+  string patron_id = 3;
+  int64 amount_cents = 4;
+  int64 total_unpaid_cents = 5;
+  string currency = 6;
+  google.protobuf.Timestamp assessed_at = 7;
+}

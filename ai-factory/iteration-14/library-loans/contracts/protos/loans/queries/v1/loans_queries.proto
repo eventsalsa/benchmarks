@@ -1,0 +1,36 @@
+syntax = "proto3";
+
+package loans.queries.v1;
+
+import "google/protobuf/timestamp.proto";
+
+option go_package = "github.com/example/library-loans/services/backend/internal/component/loans/public/queries/v1;queriesv1";
+
+message GetLoan {
+  string loan_id = 1;
+}
+
+message ListPatronLoans {
+  string patron_id = 1;
+  optional string status = 2;
+  int32 limit = 3;
+  int32 offset = 4;
+}
+
+message LoanView {
+  string loan_id = 1;
+  string patron_id = 2;
+  string copy_id = 3;
+  string status = 4;
+  google.protobuf.Timestamp checked_out_at = 5;
+  google.protobuf.Timestamp due_at = 6;
+  google.protobuf.Timestamp returned_at = 7;
+  int64 overdue_days = 8;
+  bool damaged = 9;
+  int64 version = 10;
+}
+
+message ListPatronLoansResponse {
+  repeated LoanView loans = 1;
+  int32 total = 2;
+}

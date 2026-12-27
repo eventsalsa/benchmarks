@@ -1,0 +1,38 @@
+syntax = "proto3";
+
+package catalog.queries.v1;
+
+import "google/protobuf/timestamp.proto";
+
+option go_package = "github.com/example/library-loans/services/backend/internal/component/catalog/public/queries/v1;queriesv1";
+
+message GetCopy {
+  string copy_id = 1;
+}
+
+message ListCopies {
+  optional string status = 1;
+  optional string isbn = 2;
+  optional string branch = 3;
+  int32 limit = 4;
+  int32 offset = 5;
+}
+
+message CopyView {
+  string copy_id = 1;
+  string isbn = 2;
+  string title = 3;
+  string author = 4;
+  string branch = 5;
+  string status = 6;
+  optional string current_loan_id = 7;
+  optional string reason = 8;
+  google.protobuf.Timestamp registered_at = 9;
+  google.protobuf.Timestamp updated_at = 10;
+  int64 version = 11;
+}
+
+message ListCopiesResponse {
+  repeated CopyView copies = 1;
+  int32 total = 2;
+}

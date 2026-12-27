@@ -1,0 +1,151 @@
+context patrons {
+  aggregate Patron
+
+  projection patron_profiles {
+    delivery inline
+    on PatronRegistered, PatronContactUpdated, PatronSuspended, PatronReinstated, SuspensionOverridden, PatronDataErased
+  }
+
+  contract patrons.integration.patron_registered.v1
+
+  contract patrons.integration.patron_suspended.v1
+
+  contract patrons.integration.patron_reinstated.v1
+
+  contract patrons.integration.patron_data_erased.v1
+
+  event PatronRegistered v1 frozen {
+    aggregate Patron
+    fields {
+      patron_id: uuid
+      full_name: string
+      email: string @encrypt(erasable, by: patron_id)
+      phone: string? @encrypt(erasable, by: patron_id)
+      address: string? @encrypt(erasable, by: patron_id)
+      registered_at: timestamp
+    }
+  }
+
+  event PatronContactUpdated v1 frozen {
+    aggregate Patron
+    fields {
+      patron_id: uuid
+      full_name: string
+      email: string @encrypt(erasable, by: patron_id)
+      phone: string? @encrypt(erasable, by: patron_id)
+      address: string? @encrypt(erasable, by: patron_id)
+      updated_at: timestamp
+    }
+  }
+
+  event PatronSuspended v1 frozen {
+    aggregate Patron
+    fields {
+      patron_id: uuid
+      reason: string
+      suspended_at: timestamp
+    }
+  }
+
+  event PatronReinstated v1 frozen {
+    aggregate Patron
+    fields {
+      patron_id: uuid
+      reinstated_at: timestamp
+    }
+  }
+
+  event SuspensionOverridden v1 frozen {
+    aggregate Patron
+    fields {
+      patron_id: uuid
+      reason: string
+      overridden_by: string
+      overridden_at: timestamp
+    }
+  }
+
+  event PatronDataErased v1 frozen {
+    aggregate Patron
+    fields {
+      patron_id: uuid
+      erased_at: timestamp
+    }
+  }
+
+  command RegisterPatron {
+    aggregate Patron
+    rejects "invalid patron details", "duplicate patron email"
+    emits PatronRegistered
+  }
+
+  command UpdatePatronContact {
+    aggregate Patron
+    rejects "patron not found", "patron erased", "invalid contact details", "duplicate patron email"
+    emits PatronContactUpdated
+  }
+
+  command SuspendPatron {
+    aggregate Patron
+    rejects "patron not found", "patron already suspended", "patron erased"
+    emits PatronSuspended
+  }
+
+  command SuspendPatronForUnpaidFines {
+    aggregate Patron
+    rejects "patron not found", "patron erased"
+    emits PatronSuspended
+  }
+
+  command ReinstatePatron {
+    aggregate Patron
+    rejects "patron not found", "patron not suspended", "patron erased"
+    emits PatronReinstated
+  }
+
+  command OverrideSuspension {
+    aggregate Patron
+    rejects "patron not found", "patron not suspended", "patron erased", "invalid override reason"
+    emits SuspensionOverridden
+  }
+
+  command ErasePatronData {
+    aggregate Patron
+    rejects "patron not found"
+    emits PatronDataErased
+  }
+
+  actor Librarian {
+    dispatches RegisterPatron, UpdatePatronContact, SuspendPatron, ErasePatronData
+  }
+
+  actor Manager {
+    dispatches RegisterPatron, UpdatePatronContact, SuspendPatron, ReinstatePatron, OverrideSuspension, ErasePatronData
+  }
+
+  policy UnpaidFinesSuspensionPolicy {
+    on contract fines.integration.fine_assessed.v1 via "FineAssessed Patrons Inbound ACL" when "unpaid fines threshold reached" {
+      dispatches SuspendPatronForUnpaidFines
+    }
+  }
+
+  on PatronRegistered {
+    publishes patrons.integration.patron_registered.v1 via "PatronRegistered Outbound ACL"
+  }
+
+  on PatronSuspended {
+    publishes patrons.integration.patron_suspended.v1 via "PatronSuspended Outbound ACL"
+  }
+
+  on PatronReinstated {
+    publishes patrons.integration.patron_reinstated.v1 via "PatronReinstated Outbound ACL"
+  }
+
+  on SuspensionOverridden {
+    publishes patrons.integration.patron_reinstated.v1 via "SuspensionOverridden Outbound ACL"
+  }
+
+  on PatronDataErased {
+    publishes patrons.integration.patron_data_erased.v1 via "PatronDataErased Outbound ACL"
+  }
+}

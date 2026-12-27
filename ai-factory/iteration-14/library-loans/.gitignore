@@ -1,0 +1,21 @@
+# Local environment and secrets
+.env
+.env.local
+*.local
+
+# Binaries and build outputs
+bin/
+dist/
+services/backend/api
+services/backend/worker
+services/backend/dlq
+
+# Test, trace, and choreography diff artifacts (zero git bloat)
+coverage.out
+venom.log
+*.trace.json
+choreo-diff.json
+choreo-diff.md
+choreo-diff.html
+choreo-diff.png
+tmp/

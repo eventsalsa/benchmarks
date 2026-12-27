@@ -1,0 +1,15 @@
+scenario "fine-paid" {
+  step fines.PayFine by Librarian
+}
+
+scenario "fine-paid-by-manager" {
+  step fines.PayFine by Manager
+}
+
+scenario "fine-waived-by-manager" {
+  step fines.WaiveFine by Manager
+}
+
+scenario "fine-pay-non-open-rejected" {
+  step fines.PayFine by Librarian -> rejected
+}

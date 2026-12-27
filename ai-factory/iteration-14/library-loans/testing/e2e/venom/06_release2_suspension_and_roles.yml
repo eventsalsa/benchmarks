@@ -1,0 +1,478 @@
+name: Release 2 manager RBAC, cumulative fine auto-suspension, override, and patrons DLQ
+
+vars:
+  r2_patron_thresh: "77777777-7777-4777-8777-777777777701"
+  r2_patron_reset: "77777777-7777-4777-8777-777777777702"
+  r2_copy_1: "88888888-8888-4888-8888-888888888801"
+  r2_copy_2: "88888888-8888-4888-8888-888888888802"
+  r2_copy_3: "88888888-8888-4888-8888-888888888803"
+  r2_copy_4: "88888888-8888-4888-8888-888888888804"
+  r2_copy_5: "88888888-8888-4888-8888-888888888805"
+  r2_loan_t1: "99999999-9999-4999-8999-999999999901"
+  r2_loan_t2: "99999999-9999-4999-8999-999999999902"
+  r2_loan_t3: "99999999-9999-4999-8999-999999999903"
+  r2_loan_r1: "99999999-9999-4999-8999-999999999904"
+  r2_loan_r2: "99999999-9999-4999-8999-999999999905"
+  missing_uuid: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
+
+testcases:
+  - name: Librarian is denied (403 opaque) on ReinstatePatron, OverrideSuspension, and WaiveFine
+    steps:
+      - type: http
+        method: POST
+        url: "{{.base_url}}/v1/patrons/{{.missing_uuid}}/reinstate"
+        headers:
+          Authorization: "Bearer {{.librarian_token}}"
+        assertions:
+          - result.statuscode ShouldEqual 403
+          - result.bodyjson.error.code ShouldEqual forbidden
+          - result.body ShouldNotContainSubstring sqlstate
+          - result.body ShouldNotContainSubstring panic
+      - type: http
+        method: POST
+        url: "{{.base_url}}/v1/patrons/{{.missing_uuid}}/override-suspension"
+        headers:
+          Authorization: "Bearer {{.librarian_token}}"
+          Content-Type: "application/json"
+        body: '{"reason":"trying without manager role"}'
+        assertions:
+          - result.statuscode ShouldEqual 403
+          - result.bodyjson.error.code ShouldEqual forbidden
+          - result.body ShouldNotContainSubstring sqlstate
+      - type: http
+        method: POST
+        url: "{{.base_url}}/v1/fines/{{.missing_uuid}}/waive"
+        headers:
+          Authorization: "Bearer {{.librarian_token}}"
+          Content-Type: "application/json"
+        body: '{"reason":"trying without manager role"}'
+        assertions:
+          - result.statuscode ShouldEqual 403
+          - result.bodyjson.error.code ShouldEqual forbidden
+          - result.body ShouldNotContainSubstring sqlstate
+
+  - name: Accumulating $6.00 + $4.00 triggers auto-suspension, blocks checkout, stays suspended after pay, and manager override unlocks
+    steps:
+      - type: http
+        method: POST
+        url: "{{.base_url}}/v1/patrons"
+        headers:
+          Authorization: "Bearer {{.librarian_token}}"
+          Content-Type: "application/json"
+        body: '{"patron_id":"{{.r2_patron_thresh}}","full_name":"Threshold Patron","email":"r2-thresh@example.com"}'
+        assertions:
+          - result.statuscode ShouldEqual 201
+      - type: http
+        method: POST
+        url: "{{.base_url}}/v1/copies"
+        headers:
+          Authorization: "Bearer {{.librarian_token}}"
+          Content-Type: "application/json"
+        body: '{"copy_id":"{{.r2_copy_1}}","isbn":"978-2001","title":"R2 Book 1","author":"A","branch":"main"}'
+        assertions:
+          - result.statuscode ShouldEqual 201
+      - type: http
+        method: POST
+        url: "{{.base_url}}/v1/copies"
+        headers:
+          Authorization: "Bearer {{.librarian_token}}"
+          Content-Type: "application/json"
+        body: '{"copy_id":"{{.r2_copy_2}}","isbn":"978-2002","title":"R2 Book 2","author":"A","branch":"main"}'
+        assertions:
+          - result.statuscode ShouldEqual 201
+      - type: http
+        method: POST
+        url: "{{.base_url}}/v1/copies"
+        headers:
+          Authorization: "Bearer {{.librarian_token}}"
+          Content-Type: "application/json"
+        body: '{"copy_id":"{{.r2_copy_3}}","isbn":"978-2003","title":"R2 Book 3","author":"A","branch":"main"}'
+        assertions:
+          - result.statuscode ShouldEqual 201
+      - type: http
+        method: POST
+        url: "{{.base_url}}/v1/loans"
+        retry: 20
+        delay: 1
+        headers:
+          Authorization: "Bearer {{.librarian_token}}"
+          Content-Type: "application/json"
+        body: '{"loan_id":"{{.r2_loan_t1}}","patron_id":"{{.r2_patron_thresh}}","copy_id":"{{.r2_copy_1}}","checked_out_at":"2026-11-01T10:00:00Z"}'
+        assertions:
+          - result.statuscode ShouldEqual 201
+      - type: http
+        method: POST
+        url: "{{.base_url}}/v1/loans"
+        retry: 20
+        delay: 1
+        headers:
+          Authorization: "Bearer {{.librarian_token}}"
+          Content-Type: "application/json"
+        body: '{"loan_id":"{{.r2_loan_t2}}","patron_id":"{{.r2_patron_thresh}}","copy_id":"{{.r2_copy_2}}","checked_out_at":"2026-11-01T10:00:00Z"}'
+        assertions:
+          - result.statuscode ShouldEqual 201
+      # Return t1 6 days overdue ($6.00) -> remains active
+      - type: http
+        method: POST
+        url: "{{.base_url}}/v1/loans/{{.r2_loan_t1}}/return"
+        headers:
+          Authorization: "Bearer {{.librarian_token}}"
+          Content-Type: "application/json"
+        body: '{"damaged":false,"returned_at":"2026-11-21T10:00:00Z"}'
+        assertions:
+          - result.statuscode ShouldEqual 200
+          - result.bodyjson.overdue_days ShouldEqual 6
+      - type: http
+        method: GET
+        url: "{{.base_url}}/v1/patrons/{{.r2_patron_thresh}}/fines?status=open"
+        retry: 20
+        delay: 1
+        headers:
+          Authorization: "Bearer {{.librarian_token}}"
+        assertions:
+          - result.statuscode ShouldEqual 200
+          - result.bodyjson.total ShouldEqual 1
+          - result.bodyjson.fines.fines0.amount_cents ShouldEqual 600
+        vars:
+          t1_fine_id:
+            from: result.bodyjson.fines.fines0.fine_id
+      - type: http
+        method: GET
+        url: "{{.base_url}}/v1/patrons/{{.r2_patron_thresh}}"
+        headers:
+          Authorization: "Bearer {{.librarian_token}}"
+        assertions:
+          - result.statuscode ShouldEqual 200
+          - result.bodyjson.status ShouldEqual active
+      # Return t2 4 days overdue ($4.00) -> cumulative $10.00 -> auto-suspended!
+      - type: http
+        method: POST
+        url: "{{.base_url}}/v1/loans/{{.r2_loan_t2}}/return"
+        headers:
+          Authorization: "Bearer {{.librarian_token}}"
+          Content-Type: "application/json"
+        body: '{"damaged":false,"returned_at":"2026-11-19T10:00:00Z"}'
+        assertions:
+          - result.statuscode ShouldEqual 200
+          - result.bodyjson.overdue_days ShouldEqual 4
+      - type: http
+        method: GET
+        url: "{{.base_url}}/v1/patrons/{{.r2_patron_thresh}}"
+        retry: 25
+        delay: 1
+        headers:
+          Authorization: "Bearer {{.librarian_token}}"
+        assertions:
+          - result.statuscode ShouldEqual 200
+          - result.bodyjson.status ShouldEqual suspended
+          - result.bodyjson.suspension_reason ShouldContainSubstring "$10.00"
+      - type: http
+        method: GET
+        url: "{{.base_url}}/v1/patrons/{{.r2_patron_thresh}}/fines?status=open"
+        retry: 20
+        delay: 1
+        headers:
+          Authorization: "Bearer {{.librarian_token}}"
+        assertions:
+          - result.statuscode ShouldEqual 200
+          - result.bodyjson.total ShouldEqual 2
+        vars:
+          t2_fine_id:
+            from: result.bodyjson.fines.fines0.fine_id
+          t_other_fine_id:
+            from: result.bodyjson.fines.fines1.fine_id
+      # Wait until loans asynchronously receives patron_suspended.v1 (bounded polling)
+      - type: exec
+        retry: 25
+        delay: 1
+        script: |
+          set -eu
+          ST="$(docker compose -p "{{.compose_project}}" exec -T postgres psql -U postgres -d library_loans -t -A -c "
+            SELECT status FROM loans.patron_eligibility WHERE patron_id = '{{.r2_patron_thresh}}';
+          ")"
+          echo "loans.patron_eligibility status=$ST"
+          test "$ST" = "suspended"
+        assertions:
+          - result.code ShouldEqual 0
+      # Checkout blocked (409) on first attempt and loan is never created (GET -> 404)
+      - type: http
+        method: POST
+        url: "{{.base_url}}/v1/loans"
+        headers:
+          Authorization: "Bearer {{.librarian_token}}"
+          Content-Type: "application/json"
+        body: '{"loan_id":"{{.r2_loan_t3}}","patron_id":"{{.r2_patron_thresh}}","copy_id":"{{.r2_copy_3}}","checked_out_at":"2026-11-22T10:00:00Z"}'
+        assertions:
+          - result.statuscode ShouldEqual 409
+          - result.bodyjson.error.code ShouldEqual conflict
+      - type: http
+        method: GET
+        url: "{{.base_url}}/v1/loans/{{.r2_loan_t3}}"
+        headers:
+          Authorization: "Bearer {{.librarian_token}}"
+        assertions:
+          - result.statuscode ShouldEqual 404
+      # Paying both fines as librarian succeeds, but patron REMAINS suspended!
+      - type: http
+        method: POST
+        url: "{{.base_url}}/v1/fines/{{.t2_fine_id}}/pay"
+        headers:
+          Authorization: "Bearer {{.librarian_token}}"
+        assertions:
+          - result.statuscode ShouldEqual 200
+          - result.bodyjson.status ShouldEqual paid
+      - type: http
+        method: POST
+        url: "{{.base_url}}/v1/fines/{{.t_other_fine_id}}/pay"
+        headers:
+          Authorization: "Bearer {{.librarian_token}}"
+        assertions:
+          - result.statuscode ShouldEqual 200
+          - result.bodyjson.status ShouldEqual paid
+      - type: http
+        method: GET
+        url: "{{.base_url}}/v1/patrons/{{.r2_patron_thresh}}"
+        headers:
+          Authorization: "Bearer {{.librarian_token}}"
+        assertions:
+          - result.statuscode ShouldEqual 200
+          - result.bodyjson.status ShouldEqual suspended
+      - type: http
+        method: POST
+        url: "{{.base_url}}/v1/loans"
+        headers:
+          Authorization: "Bearer {{.librarian_token}}"
+          Content-Type: "application/json"
+        body: '{"loan_id":"{{.r2_loan_t3}}","patron_id":"{{.r2_patron_thresh}}","copy_id":"{{.r2_copy_3}}","checked_out_at":"2026-11-22T10:00:00Z"}'
+        assertions:
+          - result.statuscode ShouldEqual 409
+      # Librarian still gets 403 on reinstate and override-suspension
+      - type: http
+        method: POST
+        url: "{{.base_url}}/v1/patrons/{{.r2_patron_thresh}}/reinstate"
+        headers:
+          Authorization: "Bearer {{.librarian_token}}"
+        assertions:
+          - result.statuscode ShouldEqual 403
+      - type: http
+        method: POST
+        url: "{{.base_url}}/v1/patrons/{{.r2_patron_thresh}}/override-suspension"
+        headers:
+          Authorization: "Bearer {{.librarian_token}}"
+          Content-Type: "application/json"
+        body: '{"reason":"nope"}'
+        assertions:
+          - result.statuscode ShouldEqual 403
+      # Manager override with blank reason -> 400
+      - type: http
+        method: POST
+        url: "{{.base_url}}/v1/patrons/{{.r2_patron_thresh}}/override-suspension"
+        headers:
+          Authorization: "Bearer {{.manager_token}}"
+          Content-Type: "application/json"
+        body: '{"reason":"   "}'
+        assertions:
+          - result.statuscode ShouldEqual 400
+          - result.bodyjson.error.code ShouldEqual invalid_request
+      # Manager override with valid reason -> 200 active + overridden_by recorded from JWT sub
+      - type: http
+        method: POST
+        url: "{{.base_url}}/v1/patrons/{{.r2_patron_thresh}}/override-suspension"
+        headers:
+          Authorization: "Bearer {{.manager_token}}"
+          Content-Type: "application/json"
+        body: '{"reason":"paid in full, approved override"}'
+        assertions:
+          - result.statuscode ShouldEqual 200
+          - result.bodyjson.status ShouldEqual active
+          - result.bodyjson.last_overridden_by ShouldEqual "{{.manager_id}}"
+          - result.bodyjson.last_override_reason ShouldEqual "paid in full, approved override"
+      # Checkout succeeds again once synced via bounded polling
+      - type: http
+        method: POST
+        url: "{{.base_url}}/v1/loans"
+        retry: 25
+        delay: 1
+        headers:
+          Authorization: "Bearer {{.librarian_token}}"
+          Content-Type: "application/json"
+        body: '{"loan_id":"{{.r2_loan_t3}}","patron_id":"{{.r2_patron_thresh}}","copy_id":"{{.r2_copy_3}}","checked_out_at":"2026-11-23T10:00:00Z"}'
+        assertions:
+          - result.statuscode ShouldEqual 201
+
+  - name: Cumulative balance resets after payment ($6 paid then $5 assessed remains active) and manager can waive
+    steps:
+      - type: http
+        method: POST
+        url: "{{.base_url}}/v1/patrons"
+        headers:
+          Authorization: "Bearer {{.librarian_token}}"
+          Content-Type: "application/json"
+        body: '{"patron_id":"{{.r2_patron_reset}}","full_name":"Reset Patron","email":"r2-reset@example.com"}'
+        assertions:
+          - result.statuscode ShouldEqual 201
+      - type: http
+        method: POST
+        url: "{{.base_url}}/v1/copies"
+        headers:
+          Authorization: "Bearer {{.librarian_token}}"
+          Content-Type: "application/json"
+        body: '{"copy_id":"{{.r2_copy_4}}","isbn":"978-2004","title":"R2 Book 4","author":"A","branch":"main"}'
+        assertions:
+          - result.statuscode ShouldEqual 201
+      - type: http
+        method: POST
+        url: "{{.base_url}}/v1/copies"
+        headers:
+          Authorization: "Bearer {{.librarian_token}}"
+          Content-Type: "application/json"
+        body: '{"copy_id":"{{.r2_copy_5}}","isbn":"978-2005","title":"R2 Book 5","author":"A","branch":"main"}'
+        assertions:
+          - result.statuscode ShouldEqual 201
+      - type: http
+        method: POST
+        url: "{{.base_url}}/v1/loans"
+        retry: 20
+        delay: 1
+        headers:
+          Authorization: "Bearer {{.librarian_token}}"
+          Content-Type: "application/json"
+        body: '{"loan_id":"{{.r2_loan_r1}}","patron_id":"{{.r2_patron_reset}}","copy_id":"{{.r2_copy_4}}","checked_out_at":"2026-11-01T10:00:00Z"}'
+        assertions:
+          - result.statuscode ShouldEqual 201
+      - type: http
+        method: POST
+        url: "{{.base_url}}/v1/loans"
+        retry: 20
+        delay: 1
+        headers:
+          Authorization: "Bearer {{.librarian_token}}"
+          Content-Type: "application/json"
+        body: '{"loan_id":"{{.r2_loan_r2}}","patron_id":"{{.r2_patron_reset}}","copy_id":"{{.r2_copy_5}}","checked_out_at":"2026-11-01T10:00:00Z"}'
+        assertions:
+          - result.statuscode ShouldEqual 201
+      # Assess $6.00 overdue fine and pay it immediately
+      - type: http
+        method: POST
+        url: "{{.base_url}}/v1/loans/{{.r2_loan_r1}}/return"
+        headers:
+          Authorization: "Bearer {{.librarian_token}}"
+          Content-Type: "application/json"
+        body: '{"damaged":false,"returned_at":"2026-11-21T10:00:00Z"}'
+        assertions:
+          - result.statuscode ShouldEqual 200
+          - result.bodyjson.overdue_days ShouldEqual 6
+      - type: http
+        method: GET
+        url: "{{.base_url}}/v1/patrons/{{.r2_patron_reset}}/fines?status=open"
+        retry: 20
+        delay: 1
+        headers:
+          Authorization: "Bearer {{.librarian_token}}"
+        assertions:
+          - result.statuscode ShouldEqual 200
+          - result.bodyjson.total ShouldEqual 1
+        vars:
+          r1_fine_id:
+            from: result.bodyjson.fines.fines0.fine_id
+      - type: http
+        method: POST
+        url: "{{.base_url}}/v1/fines/{{.r1_fine_id}}/pay"
+        headers:
+          Authorization: "Bearer {{.librarian_token}}"
+        assertions:
+          - result.statuscode ShouldEqual 200
+          - result.bodyjson.status ShouldEqual paid
+      # Assess $5.00 overdue fine -> open balance is $5.00 (< $10.00), MUST remain active!
+      - type: http
+        method: POST
+        url: "{{.base_url}}/v1/loans/{{.r2_loan_r2}}/return"
+        headers:
+          Authorization: "Bearer {{.librarian_token}}"
+          Content-Type: "application/json"
+        body: '{"damaged":false,"returned_at":"2026-11-20T10:00:00Z"}'
+        assertions:
+          - result.statuscode ShouldEqual 200
+          - result.bodyjson.overdue_days ShouldEqual 5
+      - type: http
+        method: GET
+        url: "{{.base_url}}/v1/patrons/{{.r2_patron_reset}}/fines?status=open"
+        retry: 20
+        delay: 1
+        headers:
+          Authorization: "Bearer {{.librarian_token}}"
+        assertions:
+          - result.statuscode ShouldEqual 200
+          - result.bodyjson.total ShouldEqual 1
+          - result.bodyjson.fines.fines0.amount_cents ShouldEqual 500
+        vars:
+          r2_fine_id:
+            from: result.bodyjson.fines.fines0.fine_id
+      # Wait briefly for async fine_assessed consumer to finish processing, verify still active.
+      - type: exec
+        script: "sleep 2"
+      - type: http
+        method: GET
+        url: "{{.base_url}}/v1/patrons/{{.r2_patron_reset}}"
+        headers:
+          Authorization: "Bearer {{.librarian_token}}"
+        assertions:
+          - result.statuscode ShouldEqual 200
+          - result.bodyjson.status ShouldEqual active
+      # Manager waives the $5.00 fine -> 200 waived
+      - type: http
+        method: POST
+        url: "{{.base_url}}/v1/fines/{{.r2_fine_id}}/waive"
+        headers:
+          Authorization: "Bearer {{.manager_token}}"
+          Content-Type: "application/json"
+        body: '{"reason":"manager waiver ok"}'
+        assertions:
+          - result.statuscode ShouldEqual 200
+          - result.bodyjson.status ShouldEqual waived
+
+  - name: Malformed fines.integration.fine_assessed.v1 lands durably in patrons.dlq_entries
+    steps:
+      - type: exec
+        script: |
+          set -eu
+          cd "{{.backend_dir}}"
+          cat <<'EOF' > /tmp/e2e_poison_fine_assessed.go
+          package main
+
+          import (
+              "fmt"
+              "os"
+              "time"
+              "github.com/nats-io/nats.go"
+          )
+
+          func main() {
+              nc, err := nats.Connect(os.Args[1], nats.Timeout(5*time.Second))
+              if err != nil { panic(err) }
+              defer nc.Close()
+              js, err := nc.JetStream()
+              if err != nil { panic(err) }
+              msg := nats.NewMsg("fines.integration.fine_assessed.v1")
+              msg.Header.Set("_watermill_message_uuid", "poison-fine-assessed-e2e-001")
+              msg.Data = []byte("MALFORMED-FINE-ASSESSED-\xff\xfe")
+              if _, err := js.PublishMsg(msg); err != nil { panic(err) }
+              fmt.Println("published poison fine_assessed message")
+          }
+          EOF
+          go run /tmp/e2e_poison_fine_assessed.go "{{.broker_url}}"
+          rm -f /tmp/e2e_poison_fine_assessed.go
+        assertions:
+          - result.code ShouldEqual 0
+      - type: exec
+        retry: 20
+        delay: 1
+        script: |
+          set -eu
+          CNT="$(docker compose -p "{{.compose_project}}" exec -T postgres psql -U postgres -d library_loans -t -A -c "
+            SELECT COUNT(*) FROM patrons.dlq_entries WHERE original_id = 'poison-fine-assessed-e2e-001';
+          ")"
+          echo "patrons dlq count=$CNT"
+          test "$CNT" -ge 1
+        assertions:
+          - result.code ShouldEqual 0

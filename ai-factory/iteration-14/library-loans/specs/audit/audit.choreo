@@ -1,0 +1,40 @@
+context audit {
+  aggregate AuditRecord
+
+  projection audit_records {
+    delivery inline
+    on AuditEntryRecorded
+  }
+
+  event AuditEntryRecorded v1 frozen {
+    aggregate AuditRecord
+    fields {
+      record_id: uuid
+      action: string
+      loan_id: uuid
+      patron_id: uuid
+      copy_id: uuid
+      damaged: bool
+      overdue_days: int64
+      occurred_at: timestamp
+    }
+  }
+
+  command RecordAuditEntry {
+    aggregate AuditRecord
+    rejects "invalid audit entry"
+    emits AuditEntryRecorded
+  }
+
+  policy CheckoutAuditPolicy {
+    on contract loans.integration.copy_checked_out.v1 via "CopyCheckedOut Audit Inbound ACL" {
+      dispatches RecordAuditEntry
+    }
+  }
+
+  policy ReturnAuditPolicy {
+    on contract loans.integration.copy_returned.v1 via "CopyReturned Audit Inbound ACL" {
+      dispatches RecordAuditEntry
+    }
+  }
+}

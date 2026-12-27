@@ -1,0 +1,52 @@
+scenario "patron-lifecycle" {
+  step patrons.RegisterPatron by Librarian {
+    loans.SyncPatronEligibility -> PatronEligibilitySynced
+  }
+  step patrons.UpdatePatronContact by Librarian
+  step patrons.SuspendPatron by Librarian {
+    loans.SyncPatronEligibility -> PatronEligibilitySynced
+  }
+  step patrons.ReinstatePatron by Manager {
+    loans.SyncPatronEligibility -> PatronEligibilitySynced
+  }
+  step patrons.ErasePatronData by Librarian {
+    loans.SyncPatronEligibility -> PatronEligibilitySynced
+  }
+}
+
+scenario "patron-suspension-overridden-by-manager" {
+  step patrons.SuspendPatron by Librarian {
+    loans.SyncPatronEligibility -> PatronEligibilitySynced
+  }
+  step patrons.OverrideSuspension by Manager {
+    loans.SyncPatronEligibility -> PatronEligibilitySynced
+  }
+}
+
+scenario "patron-duplicate-email-rejected" {
+  step patrons.RegisterPatron by Librarian -> rejected
+}
+
+scenario "patron-erased-update-rejected" {
+  step patrons.UpdatePatronContact by Librarian -> rejected
+}
+
+scenario "patron-override-blank-reason-rejected" {
+  step patrons.OverrideSuspension by Manager -> rejected
+}
+
+scenario "patron-manager-lifecycle" {
+  step patrons.RegisterPatron by Manager {
+    loans.SyncPatronEligibility -> PatronEligibilitySynced
+  }
+  step patrons.UpdatePatronContact by Manager
+  step patrons.SuspendPatron by Manager {
+    loans.SyncPatronEligibility -> PatronEligibilitySynced
+  }
+  step patrons.OverrideSuspension by Manager {
+    loans.SyncPatronEligibility -> PatronEligibilitySynced
+  }
+  step patrons.ErasePatronData by Manager {
+    loans.SyncPatronEligibility -> PatronEligibilitySynced
+  }
+}

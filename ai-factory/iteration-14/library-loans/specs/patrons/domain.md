@@ -1,0 +1,15 @@
+# Patrons Domain Rules
+
+1. Every patron is identified by a unique `patron_id` (UUID) and begins in status `active` upon registration.
+2. `full_name` and `email` are required and must be non-empty after trimming whitespace; `email` is normalized to lowercase and must be unique across all non-erased patrons (duplicate emails are rejected).
+3. `phone` and `address` are optional contact fields; when provided, they must be non-empty after trimming whitespace.
+4. `email`, `phone`, and `address` are sensitive personal data encrypted at rest under a subject-scoped erasable key bound to `patron_id`. Plaintext values must never appear in database rows, outbox/broker payloads, dead-letter records, or logs.
+5. Cross-context integration contracts (`patrons.integration.*`) never carry `email`, `phone`, or `address`.
+6. Only `active` patrons may have contact details updated or be manually suspended (`SuspendPatron`).
+7. When `fines.integration.fine_assessed.v1` reports `total_unpaid_cents >= 1000` (`$10.00 USD`), `UnpaidFinesSuspensionPolicy` dispatches `SuspendPatronForUnpaidFines`. If the patron is `active`, it emits `PatronSuspended` with a reason noting the `$10.00` unpaid fine threshold and publishes `patrons.integration.patron_suspended.v1` so new checkouts are blocked. If the patron is already `suspended`, `SuspendPatronForUnpaidFines` is an idempotent no-op (zero duplicate `PatronSuspended` events). Erased or unknown patrons are rejected.
+8. Paying down fines does **not** automatically lift a suspension; lifting or overriding any suspension requires a `Manager`.
+9. Routine `Librarian` callers cannot reinstate patrons or override suspensions (`403 forbidden`). Only `Manager` callers may invoke `ReinstatePatron` (routine lift of a `suspended` patron back to `active`) or `OverrideSuspension` (explicit override of any `suspended` patron back to `active` requiring a non-empty `reason` and recording `overridden_by` from the authenticated manager's `sub`).
+10. `OverrideSuspension` emits `SuspensionOverridden v1` (retaining `reason`, `overridden_by`, and `overridden_at`) and publishes `patrons.integration.patron_reinstated.v1` so `loans` unlocks checkouts for the patron. Both `ReinstatePatron` and `OverrideSuspension` reject missing, non-`suspended`, or `erased` patrons; `OverrideSuspension` also rejects blank `reason`.
+11. `ErasePatronData` permanently transitions the patron to `erased`, shreds the patron's subject encryption key, clears the email uniqueness index so future registrations are not blocked, and leaves subsequent updates, suspensions, reinstatements, or overrides rejected. Reads on an erased patron return redacted/empty contact fields rather than failing.
+12. `ErasePatronData` is rejected when `patron_id` does not exist; re-erasing an already-erased patron emits `PatronDataErased` idempotently without resurrecting erased data.
+13. Read queries expose patron profiles via the `patron_profiles` inline projection (`GET /v1/patrons`, `GET /v1/patrons/{patron_id}`), decrypting contact fields only on authorized read responses.

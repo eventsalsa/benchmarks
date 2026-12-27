@@ -1,0 +1,27 @@
+syntax = "proto3";
+
+package catalog.commands.v1;
+
+import "google/protobuf/timestamp.proto";
+
+option go_package = "github.com/example/library-loans/services/backend/internal/component/catalog/public/commands/v1;commandsv1";
+
+message RegisterCopy {
+  string copy_id = 1;
+  string isbn = 2;
+  string title = 3;
+  string author = 4;
+  string branch = 5;
+  google.protobuf.Timestamp registered_at = 6;
+}
+
+message ReleaseCopyFromQuarantine {
+  string copy_id = 1;
+  google.protobuf.Timestamp occurred_at = 2;
+}
+
+message RetireCopy {
+  string copy_id = 1;
+  string reason = 2;
+  google.protobuf.Timestamp occurred_at = 3;
+}

@@ -1,0 +1,30 @@
+syntax = "proto3";
+
+package patrons.events.v1;
+
+import "google/protobuf/timestamp.proto";
+
+option go_package = "github.com/example/library-loans/services/backend/internal/component/patrons/public/events/v1;eventsv1";
+
+// Non-PII integration contracts only: email, phone, and address are intentionally omitted.
+
+message PatronRegistered {
+  string patron_id = 1;
+  google.protobuf.Timestamp registered_at = 2;
+}
+
+message PatronSuspended {
+  string patron_id = 1;
+  string reason = 2;
+  google.protobuf.Timestamp suspended_at = 3;
+}
+
+message PatronReinstated {
+  string patron_id = 1;
+  google.protobuf.Timestamp reinstated_at = 2;
+}
+
+message PatronDataErased {
+  string patron_id = 1;
+  google.protobuf.Timestamp erased_at = 2;
+}
