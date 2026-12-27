@@ -1,0 +1,115 @@
+context patrons {
+  aggregate Patron
+
+  projection patron_summaries {
+    delivery inline
+    on PatronRegistered, PatronContactUpdated, PatronSuspended, PatronReinstated, PatronErased
+  }
+
+  contract patrons.integration.patron_registered.v1
+
+  contract patrons.integration.patron_suspended.v1
+
+  contract patrons.integration.patron_reinstated.v1
+
+  contract patrons.integration.patron_erased.v1
+
+  event PatronRegistered v1 frozen {
+    aggregate Patron
+    fields {
+      patron_id: uuid
+      membership_number: string
+      full_name: string
+      email: string @encrypt(erasable)
+      phone: string @encrypt(erasable)
+      address: string @encrypt(erasable)
+      registered_at: timestamp
+    }
+  }
+
+  event PatronContactUpdated v1 frozen {
+    aggregate Patron
+    fields {
+      patron_id: uuid
+      email: string @encrypt(erasable)
+      phone: string @encrypt(erasable)
+      address: string @encrypt(erasable)
+      updated_at: timestamp
+    }
+  }
+
+  event PatronSuspended v1 frozen {
+    aggregate Patron
+    fields {
+      patron_id: uuid
+      reason: string
+      suspended_at: timestamp
+    }
+  }
+
+  event PatronReinstated v1 frozen {
+    aggregate Patron
+    fields {
+      patron_id: uuid
+      reinstated_at: timestamp
+    }
+  }
+
+  event PatronErased v1 frozen {
+    aggregate Patron
+    fields {
+      patron_id: uuid
+      erased_at: timestamp
+    }
+  }
+
+  command RegisterPatron {
+    aggregate Patron
+    rejects "membership number or email already registered", "invalid patron input"
+    emits PatronRegistered
+  }
+
+  command UpdatePatronContact {
+    aggregate Patron
+    rejects "patron not found", "patron is erased", "email already registered", "invalid contact input"
+    emits PatronContactUpdated
+  }
+
+  command SuspendPatron {
+    aggregate Patron
+    rejects "patron not found", "patron is erased", "patron already suspended"
+    emits PatronSuspended
+  }
+
+  command ReinstatePatron {
+    aggregate Patron
+    rejects "patron not found", "patron is erased", "patron is not suspended"
+    emits PatronReinstated
+  }
+
+  command ErasePatron {
+    aggregate Patron
+    rejects "patron not found", "patron already erased"
+    emits PatronErased
+  }
+
+  actor Librarian {
+    dispatches RegisterPatron, UpdatePatronContact, SuspendPatron, ReinstatePatron, ErasePatron
+  }
+
+  on PatronRegistered {
+    publishes patrons.integration.patron_registered.v1 via "PatronRegistered Outbound ACL"
+  }
+
+  on PatronSuspended {
+    publishes patrons.integration.patron_suspended.v1 via "PatronSuspended Outbound ACL"
+  }
+
+  on PatronReinstated {
+    publishes patrons.integration.patron_reinstated.v1 via "PatronReinstated Outbound ACL"
+  }
+
+  on PatronErased {
+    publishes patrons.integration.patron_erased.v1 via "PatronErased Outbound ACL"
+  }
+}

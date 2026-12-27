@@ -1,0 +1,86 @@
+name: iter13-library-loans-e2e
+
+services:
+  postgres:
+    ports: !override
+      - "${E2E_DB_PORT:-19311}:5432"
+    volumes: !override
+      - ../local/postgres/roles.sql:/opt/db-init/roles.sql:ro
+      - ../local/postgres/init-roles.sh:/docker-entrypoint-initdb.d/10-init-roles.sh:ro
+    tmpfs:
+      - /var/lib/postgresql/data
+
+  nats:
+    ports: !override
+      - "${E2E_NATS_PORT:-19312}:4222"
+      - "${E2E_NATS_MONITOR_PORT:-19313}:8222"
+    volumes: !override []
+    tmpfs:
+      - /data
+
+  migrate:
+    build:
+      context: ../..
+      dockerfile: services/backend/Dockerfile
+      target: runtime
+    entrypoint: ["/app/migrate"]
+    environment:
+      APP_ENV: "e2e"
+      DATABASE_MIGRATOR_URL: "postgres://app_migrator:${APP_MIGRATOR_PASSWORD:-localdev-migrator}@postgres:5432/${POSTGRES_DB:-library_loans}?sslmode=disable"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: "no"
+
+  api:
+    build:
+      context: ../..
+      dockerfile: services/backend/Dockerfile
+      target: runtime
+    entrypoint: ["/app/api"]
+    ports:
+      - "${E2E_API_PORT:-19310}:8080"
+    environment:
+      APP_ENV: "e2e"
+      HTTP_ADDR: ":8080"
+      NATS_URL: "nats://nats:4222"
+      DATABASE_RW_URL: "postgres://app_rw:${APP_RW_PASSWORD:-localdev-rw}@postgres:5432/${POSTGRES_DB:-library_loans}?sslmode=disable"
+      DATABASE_RO_URL: "postgres://app_ro:${APP_RO_PASSWORD:-localdev-ro}@postgres:5432/${POSTGRES_DB:-library_loans}?sslmode=disable"
+      AUTH_JWT_SECRET: "${E2E_JWT_SECRET:?E2E_JWT_SECRET must be set}"
+      AUTH_JWT_ISSUER: "library-loans"
+      AUTH_JWT_AUDIENCE: "library-loans-api"
+      KEK_CURRENT_ID: "e2e-k1"
+      KEK_RING_JSON: "${E2E_KEK_RING_JSON:?E2E_KEK_RING_JSON must be set}"
+      BLIND_INDEX_SECRET: "${E2E_BLIND_INDEX_SECRET:?E2E_BLIND_INDEX_SECRET must be set}"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8080/readyz >/dev/null || exit 1"]
+      interval: 2s
+      timeout: 2s
+      retries: 30
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      nats:
+        condition: service_healthy
+    restart: "no"
+
+  worker:
+    build:
+      context: ../..
+      dockerfile: services/backend/Dockerfile
+      target: runtime
+    entrypoint: ["/app/worker"]
+    environment:
+      APP_ENV: "e2e"
+      NATS_URL: "nats://nats:4222"
+      PATRONS_WORKER_DATABASE_URL: "postgres://patrons_worker:${PATRONS_WORKER_PASSWORD:-localdev-patrons-worker}@postgres:5432/${POSTGRES_DB:-library_loans}?sslmode=disable"
+      CATALOG_WORKER_DATABASE_URL: "postgres://catalog_worker:${CATALOG_WORKER_PASSWORD:-localdev-catalog-worker}@postgres:5432/${POSTGRES_DB:-library_loans}?sslmode=disable"
+      LENDING_WORKER_DATABASE_URL: "postgres://lending_worker:${LENDING_WORKER_PASSWORD:-localdev-lending-worker}@postgres:5432/${POSTGRES_DB:-library_loans}?sslmode=disable"
+      BILLING_WORKER_DATABASE_URL: "postgres://billing_worker:${BILLING_WORKER_PASSWORD:-localdev-billing-worker}@postgres:5432/${POSTGRES_DB:-library_loans}?sslmode=disable"
+      AUDIT_WORKER_DATABASE_URL: "postgres://audit_worker:${AUDIT_WORKER_PASSWORD:-localdev-audit-worker}@postgres:5432/${POSTGRES_DB:-library_loans}?sslmode=disable"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      nats:
+        condition: service_healthy
+    restart: "no"

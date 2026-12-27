@@ -1,0 +1,132 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+env:
+  GOTOOLCHAIN: local
+  BACKEND_DIR: services/backend
+
+jobs:
+  backend:
+    name: Backend checks & security
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Setup Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: services/backend/go.mod
+          cache-dependency-path: services/backend/go.sum
+
+      - name: Check formatting (gofmt)
+        run: |
+          unformatted="$(gofmt -l "${BACKEND_DIR}")"
+          if [ -n "${unformatted}" ]; then
+            echo "Unformatted files:"
+            echo "${unformatted}"
+            exit 1
+          fi
+
+      - name: Run go vet
+        working-directory: services/backend
+        run: go vet ./...
+
+      - name: Run golangci-lint
+        uses: golangci/golangci-lint-action@7ea8a6a1a5d2fe712d3dd4b2c555144a110eb5b6 # v10.0.0
+        with:
+          working-directory: services/backend
+          version: v2.14.0
+          args: --build-tags=integration
+
+      - name: Run unit tests with race detector
+        working-directory: services/backend
+        run: go test -race -count=1 ./...
+
+      - name: Build all binaries
+        working-directory: services/backend
+        run: go build ./...
+
+      - name: Verify go generate cleanliness
+        working-directory: services/backend
+        run: |
+          go generate ./...
+          test -z "$(git status --porcelain)" || (git status && git diff && exit 1)
+
+      - name: Install verification CLIs
+        run: |
+          go install github.com/fe3dback/go-arch-lint@latest
+          go install github.com/securego/gosec/v2/cmd/gosec@latest
+          go install golang.org/x/vuln/cmd/govulncheck@latest
+
+      - name: Run go-arch-lint
+        run: go-arch-lint check --project-path "${BACKEND_DIR}"
+
+      - name: Run gosec
+        working-directory: services/backend
+        run: gosec -exclude-generated ./...
+
+      - name: Run govulncheck
+        working-directory: services/backend
+        run: govulncheck ./...
+
+      - name: Run Buf lint & breaking checks
+        working-directory: services/backend
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          if find ../../contracts/protos -name '*.proto' | grep -q .; then
+            go tool buf lint ../../contracts/protos
+            if [ -n "${BASE_REF}" ]; then
+              go tool buf breaking ../../contracts/protos --against "../../.git#branch=${BASE_REF},subdir=contracts/protos"
+            fi
+          else
+            echo "No .proto files under contracts/protos yet."
+          fi
+
+      - name: Run eventsalsa & choreo gates (when specs exist)
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          if [ -d specs ]; then
+            echo "specs/ detected; ensure eventsalsa and choreo CLIs are installed and enforce check-specs, check-events, choreo lint/verify/diff/check."
+            eventsalsa check-specs -dir .
+            if [ -n "${BASE_REF}" ]; then
+              eventsalsa check-events -dir . -against "origin/${BASE_REF}"
+            fi
+            if find specs -name '*.choreo' | grep -q .; then
+              choreo lint -strict specs
+              choreo verify specs
+            fi
+          else
+            echo "No specs/ directory yet (deferred to eventsalsa-sdd)."
+          fi
+
+  e2e:
+    name: Containerized E2E (Venom)
+    runs-on: ubuntu-latest
+    needs: backend
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Run Venom E2E suite (when suites exist)
+        run: |
+          if find testing/e2e/venom -name '*.yml' | grep -q .; then
+            curl -fsSL -o /usr/local/bin/venom \
+              "https://github.com/ovh/venom/releases/download/v1.3.0/venom.linux-amd64"
+            chmod +x /usr/local/bin/venom
+            ./testing/e2e/run.sh
+          else
+            echo "No Venom E2E suites under testing/e2e/venom/*.yml yet (deferred to eventsalsa-sdd)."
+          fi

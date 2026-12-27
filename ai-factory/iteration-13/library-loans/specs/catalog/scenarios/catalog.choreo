@@ -1,0 +1,18 @@
+scenario "catalog-book-and-copy-lifecycle" {
+  step catalog.AddBook by Librarian
+  step catalog.UpdateBook by Librarian
+  step catalog.AddCopy by Librarian
+  step catalog.RetireCopy by Librarian
+}
+
+scenario "release-quarantined-copy" {
+  step catalog.ReleaseQuarantine by Librarian
+}
+
+scenario "duplicate-isbn-rejected" {
+  step catalog.AddBook by Librarian -> rejected
+}
+
+scenario "duplicate-barcode-rejected" {
+  step catalog.AddCopy by Librarian -> rejected
+}

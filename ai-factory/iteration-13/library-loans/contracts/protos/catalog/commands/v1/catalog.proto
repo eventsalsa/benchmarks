@@ -1,0 +1,42 @@
+syntax = "proto3";
+
+package catalog.commands.v1;
+
+option go_package = "github.com/example/library-loans/services/backend/internal/component/catalog/public/commands/v1;commands";
+
+import "google/protobuf/timestamp.proto";
+
+message AddBook {
+  string book_id = 1;
+  string isbn = 2;
+  string title = 3;
+  string author = 4;
+  int64 published_year = 5;
+  google.protobuf.Timestamp added_at = 6;
+}
+
+message UpdateBook {
+  string book_id = 1;
+  string title = 2;
+  string author = 3;
+  int64 published_year = 4;
+  google.protobuf.Timestamp updated_at = 5;
+}
+
+message AddCopy {
+  string copy_id = 1;
+  string book_id = 2;
+  string barcode = 3;
+  google.protobuf.Timestamp added_at = 4;
+}
+
+message ReleaseQuarantine {
+  string copy_id = 1;
+  google.protobuf.Timestamp released_at = 2;
+}
+
+message RetireCopy {
+  string copy_id = 1;
+  string reason = 2;
+  google.protobuf.Timestamp retired_at = 3;
+}

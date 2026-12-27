@@ -1,0 +1,46 @@
+name: iter13-library-loans
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: "${POSTGRES_DB:-library_loans}"
+      POSTGRES_USER: "${POSTGRES_USER:-postgres}"
+      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:-localdev-admin}"
+      APP_MIGRATOR_PASSWORD: "${APP_MIGRATOR_PASSWORD:-localdev-migrator}"
+      APP_RW_PASSWORD: "${APP_RW_PASSWORD:-localdev-rw}"
+      APP_RO_PASSWORD: "${APP_RO_PASSWORD:-localdev-ro}"
+      PATRONS_WORKER_PASSWORD: "${PATRONS_WORKER_PASSWORD:-localdev-patrons-worker}"
+      CATALOG_WORKER_PASSWORD: "${CATALOG_WORKER_PASSWORD:-localdev-catalog-worker}"
+      LENDING_WORKER_PASSWORD: "${LENDING_WORKER_PASSWORD:-localdev-lending-worker}"
+      BILLING_WORKER_PASSWORD: "${BILLING_WORKER_PASSWORD:-localdev-billing-worker}"
+      AUDIT_WORKER_PASSWORD: "${AUDIT_WORKER_PASSWORD:-localdev-audit-worker}"
+    ports:
+      - "${DB_PORT:-19301}:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./postgres/roles.sql:/opt/db-init/roles.sql:ro
+      - ./postgres/init-roles.sh:/docker-entrypoint-initdb.d/10-init-roles.sh:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres} -d ${POSTGRES_DB:-library_loans}"]
+      interval: 2s
+      timeout: 2s
+      retries: 20
+
+  nats:
+    image: nats:2.11-alpine
+    command: ["-js", "-sd", "/data", "-m", "8222"]
+    ports:
+      - "${NATS_PORT:-19302}:4222"
+      - "${NATS_MONITOR_PORT:-19303}:8222"
+    volumes:
+      - nats_data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8222/healthz >/dev/null || exit 1"]
+      interval: 2s
+      timeout: 2s
+      retries: 20
+
+volumes:
+  postgres_data:
+  nats_data:

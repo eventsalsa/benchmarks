@@ -1,0 +1,27 @@
+-- Reference template ONLY (not auto-executed during container init).
+-- Repeat per bounded context <bc> once product specs define bounded contexts,
+-- running migrations exclusively as app_migrator (never app_rw or app_ro).
+-- Keep <bc>_worker LOGIN role authentication out-of-band (zero inline passwords).
+--
+--   CREATE ROLE <bc>_worker LOGIN INHERIT;
+--
+-- Schema, NOLOGIN functional roles, and default privileges (zero credentials):
+--
+--   CREATE SCHEMA IF NOT EXISTS <bc> AUTHORIZATION app_migrator;
+--   REVOKE ALL ON SCHEMA <bc> FROM PUBLIC;
+--
+--   CREATE ROLE <bc>_rw NOLOGIN;
+--   CREATE ROLE <bc>_ro NOLOGIN;
+--
+--   GRANT USAGE ON SCHEMA <bc> TO <bc>_rw, <bc>_ro;
+--   GRANT <bc>_rw TO app_rw;
+--   GRANT <bc>_ro TO app_ro;
+--
+--   ALTER DEFAULT PRIVILEGES FOR ROLE app_migrator IN SCHEMA <bc>
+--       GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO <bc>_rw;
+--   ALTER DEFAULT PRIVILEGES FOR ROLE app_migrator IN SCHEMA <bc>
+--       GRANT USAGE, SELECT ON SEQUENCES TO <bc>_rw;
+--   ALTER DEFAULT PRIVILEGES FOR ROLE app_migrator IN SCHEMA <bc>
+--       GRANT SELECT ON TABLES TO <bc>_ro;
+--
+--   GRANT <bc>_rw TO <bc>_worker;

@@ -1,0 +1,7 @@
+scenario "return-audit-recorded" {
+  step lending.ReturnCopy by Librarian {
+    audit.RecordLoanReturnAudit -> LoanReturnAudited
+    catalog.CopyReturnPolicy when "copy returned intact"
+    catalog.RestockCopy -> CopyRestocked
+  }
+}

@@ -1,0 +1,16 @@
+scenario "loan-checkout-and-return" {
+  step lending.CheckoutCopy by Librarian
+  step lending.ReturnCopy by Librarian {
+    audit.RecordLoanReturnAudit -> LoanReturnAudited
+    catalog.CopyReturnPolicy when "copy returned intact"
+    catalog.RestockCopy -> CopyRestocked
+  }
+}
+
+scenario "checkout-ineligible-patron-rejected" {
+  step lending.CheckoutCopy by Librarian -> rejected
+}
+
+scenario "return-already-returned-loan-rejected" {
+  step lending.ReturnCopy by Librarian -> rejected
+}

@@ -1,0 +1,18 @@
+syntax = "proto3";
+
+package billing.commands.v1;
+
+option go_package = "github.com/example/library-loans/services/backend/internal/component/billing/public/commands/v1;commands";
+
+import "google/protobuf/timestamp.proto";
+
+message PayFine {
+  string fine_id = 1;
+  google.protobuf.Timestamp paid_at = 2;
+}
+
+message WaiveFine {
+  string fine_id = 1;
+  string reason = 2;
+  google.protobuf.Timestamp waived_at = 3;
+}

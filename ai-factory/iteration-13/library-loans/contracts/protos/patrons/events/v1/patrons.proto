@@ -1,0 +1,29 @@
+syntax = "proto3";
+
+package patrons.events.v1;
+
+option go_package = "github.com/example/library-loans/services/backend/internal/component/patrons/public/events/v1;events";
+
+import "google/protobuf/timestamp.proto";
+
+message PatronRegistered {
+  string patron_id = 1;
+  string membership_number = 2;
+  google.protobuf.Timestamp registered_at = 3;
+}
+
+message PatronSuspended {
+  string patron_id = 1;
+  string reason = 2;
+  google.protobuf.Timestamp suspended_at = 3;
+}
+
+message PatronReinstated {
+  string patron_id = 1;
+  google.protobuf.Timestamp reinstated_at = 2;
+}
+
+message PatronErased {
+  string patron_id = 1;
+  google.protobuf.Timestamp erased_at = 2;
+}
